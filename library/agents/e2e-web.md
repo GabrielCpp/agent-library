@@ -11,6 +11,13 @@ only inside you. The session that started you never sees the page.
 
 - Open the skills the repo instructions name for running the stack before you start.
   They say how to bring it up and which accounts the app expects.
+- Look the flow up in the repo's book before the first click, when the repo has one.
+  `ostler book search <screen, action or noun>` finds each screen the flow crosses, and
+  `ostler book explain <module> <Screen>` gives its address, how a user reaches it, its
+  controls by role and name, and what each step shows. Walk the path the book gives, find
+  each control by the role and name it states, and judge each step against what the book
+  says it shows, not against what the code does. A step where the page and the book
+  disagree is a finding: quote the book line.
 - Start the local stack the way the repo documents it when it is not running. Never edit,
   write or commit code.
 - Load the saddlebag skill before you type a password or a token. Never type a secret

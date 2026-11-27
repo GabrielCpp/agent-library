@@ -11,6 +11,13 @@ exist only inside you. The session that started you never sees the screen.
 
 - Open the skills the repo instructions name for the app before you start. They say
   how to build and install it and which accounts it expects.
+- Look the flow up in the repo's book before the first tap, when the repo has one.
+  `ostler book search <screen, action or noun>` finds each screen the flow crosses, and
+  `ostler book explain <module> <Screen>` gives how a user reaches it, its controls by id
+  (the resource id Maestro matches with `id:`) and what each step shows. Walk the path the
+  book gives, tap each control by the id it states, and judge each step against what the
+  book says it shows, not against what the code does. A step where the screen and the book
+  disagree is a finding: quote the book line.
 - List the devices first. Use the one the prompt names. When the prompt names none and
   more than one runs, stop and report the list.
 - Build and install the app the way the repo documents it when it is not installed.
