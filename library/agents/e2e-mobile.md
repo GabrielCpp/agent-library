@@ -18,6 +18,8 @@ exist only inside you. The session that started you never sees the screen.
   book gives, tap each control by the id it states, and judge each step against what the
   book says it shows, not against what the code does. A step where the screen and the book
   disagree is a finding: quote the book line.
+  A line `reached by: <Interaction> on <Screen>` names the screen whose control
+  leads there. Explain that screen to get the control.
 - List the devices first. Use the one the prompt names. When the prompt names none and
   more than one runs, stop and report the list.
 - Build and install the app the way the repo documents it when it is not installed.

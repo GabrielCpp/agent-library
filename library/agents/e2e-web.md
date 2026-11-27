@@ -18,6 +18,8 @@ only inside you. The session that started you never sees the page.
   each control by the role and name it states, and judge each step against what the book
   says it shows, not against what the code does. A step where the page and the book
   disagree is a finding: quote the book line.
+  A line `reached by: <Interaction> on <Screen>` names the screen whose control
+  leads there. Explain that screen to get the control.
 - Start the local stack the way the repo documents it when it is not running. Never edit,
   write or commit code.
 - Load the saddlebag skill before you type a password or a token. Never type a secret
