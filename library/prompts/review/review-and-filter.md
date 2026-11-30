@@ -1,57 +1,69 @@
-Review a pull request, keep only the correctness findings a test proves, and post each as a PR comment with its failing test. Input: $ARGUMENTS (PR URL or number, defaults to the current branch's PR).
+---
+description: "Review a pull request, keep only verified correctness findings and rule breaks, and post each with its proof."
+argument-hint: "[pr-number-or-url]"
+---
 
-## 1. Review
+Review a pull request, keep only the correctness findings a test proves and the written rule breaks, and post each on the pull request. `$ARGUMENTS` names the pull request URL or number, or defaults to the current branch's pull request.
 
-Load the skills the repo's CLAUDE.md names for the touched paths. Invoke the `code-review` skill on the PR with the Skill tool and args `high <pr>`. Always pass the level, because without one the skill reuses the last level typed. Do not pass `--comment` or `--fix`. Keep the findings it returns as the work list.
+## 1. Gather context and run the review
 
-Open threads. List the unresolved review threads on the PR with `gh api graphql` (`reviewThreads`, `isResolved: false`). Add each human reviewer's comment to the work list with its author. A thread follows the same rules as any other finding.
+Load the skills the repository's instruction files name for the touched paths.{% if has_skill("change-review") %} Load {{ skill_link("change-review") }} before inspecting the diff.{% endif %}
 
-Then run four passes yourself and add their findings to the list.
+Query project memory when `ostler` is available. Run `ostler search` for each changed capability, endpoint, event, component or domain term, and read matching product pages or service decisions. Run `ostler book search` and `ostler book explain` when the workspace keeps service books. Treat documented invariants and recorded architectural decisions as written rules.
 
-Trust-boundary pass. List every read or write the diff adds or changes that is keyed by a request field (an id, a tenant, a facility, a sensor). For each one, name the check that ties the field to the caller. A key without a named check is a correctness finding. Its test sends a value that belongs to another facility or tenant. A named check still fails the pass in two cases. The first is a check that runs after the read it guards, so the read already happened for a caller who is denied. The second is error codes that differ between "the item does not exist" and "the item exists but is not yours", which tells the caller which ids exist. Its test sends an id from another facility and an id that does not exist, and asserts the same code for both.
+Invoke the `code-review` skill on the pull request with the Skill tool and args `high <pr>`. Always pass the level because omitting it reuses the previous level. Do not pass `--comment` or `--fix`. Keep the findings it returns on the work list.
 
-Authorization-completeness pass. List every handler the diff adds or changes that checks a permission or capability. For each one, answer three questions. Does every branch of a switch, oneof or type field run a check, and does the default deny? Is the check as narrow as the action, or does an any-of check let a caller who holds the permission for one type act on another type? Does the check at the edge (a gateway, a router, a UI guard) match the check the downstream service runs for the same action? A branch with no check, a default that allows, or an edge check wider than the downstream check is a correctness finding. Its test calls the handler as a caller who holds only the permission for a different type.
+List unresolved review threads on the pull request with `gh api graphql` on `reviewThreads` where `isResolved` is `false`. Add each human reviewer's comment to the work list with its author so you verify claims before duplicating or contradicting them.
 
-Cross-repo pass. List every finding or review thread whose verdict depends on state in another repo: a role or permission definition, a shared config, a client that consumes the API. Name the repo and the file you read to settle it. A claim you could not settle from a file stays on the list as "needs human check", with the repo named.
+Run the ten structural checks from `change-review` across the diff and its direct blast radius:
 
-Delivery pass. List every event, stream or queue handler the diff adds or changes. For each write it makes to a datastore (a database of any kind, a cache, a file or object store, an external API), name the guard that makes a second delivery harmless: a uniqueness constraint, a conditional write or compare-and-set, a version check, an upsert on a key derived from the event, or a processed-event record in the same transaction. An unconditional insert, overwrite or increment with no guard is a finding when the handler can run twice. A decision derived from live state on each delivery, and not read back from the stored item, is a finding. Its test delivers the same event twice with the state change between them.
+1. **Blast radius.** Read direct callers of changed signatures, sibling handlers in the same module, every switch or lookup table on a touched enum or union, and shared helpers or test doubles whose contract moved.
+2. **Trust boundary.** Verify every read or write keyed by caller input binds that key to the authenticated caller before the operation runs and returns indistinguishable errors for missing and unauthorized items.
+3. **Authorization completeness.** Verify every branch of a dispatch checks the narrowest permission for its target type, defaults deny, and edge guards match downstream service checks.
+4. **Idempotency and delivery.** Verify every queue, stream or webhook handler guards datastore writes against duplicate delivery and reads persisted decisions instead of live flags or mutable state on redelivery.
+5. **Lifecycle and state scoping.** Verify subscriptions, timers, controllers and session caches clean up on unmount, logout and tenant or account switch, and verify view state binds to item identity rather than list index.
+6. **Completeness across variants.** Search the whole tree when the diff adds or changes a variant, status, capability or mapping entry so no registry, serializer, switch or exhaustiveness test misses it.
+7. **Reuse and single source of truth.** Search the whole tree by name, domain terms and signature shape before accepting newly added helpers, constants, components or mappers.
+8. **Cross-repo contracts.** Check sibling repositories in the workspace when behavior depends on shared schemas, infrastructure configuration, role definitions or client consumers. Mark claims you cannot verify locally as `needs human check` with the repository named.
+9. **Test strength.** Verify tests exercise real production wiring and exact expected sets rather than permissive subsets, tautological mock assertions or weakened expectations.
+10. **Tech-debt restraint.** Never penalize a cohesive refactor, a root-cause cleanup in a touched file or a vertical slice across layers merely because a narrower symptom patch would touch fewer lines. Never demand splitting a coherent change into micro pull requests when splitting leaves half-migrated state or obscures how the pieces fit together.
 
 ## 2. Filter
 
 Split the findings into three groups:
 
-- Correctness: the finding claims wrong behavior for a concrete input or state. A finding that describes behavior a user or a caller observes (a flash, a stale value, state that sticks between visits, a leak, a wrong logout or error reason) is correctness, whatever class the review gave it.
-- Rule breaks: the finding breaks a written rule in the repo's CLAUDE.md or a skill it names, such as dead code, an unreachable guard or a deprecated call. A comment or doc that states behavior the code does not have also belongs here. Quote the rule or the contradicting line.
-- Other: simplification, efficiency, structure, naming, missing tests, with no written rule behind them.
+- **Correctness.** The finding demonstrates wrong behavior for a concrete input, sequence or state. User-visible flashes, stale state across navigation or account switches, authorization leaks, wrong error codes and duplicate-delivery corruption all belong here.
+- **Rule breaks.** The finding violates a written rule in the repository's instruction files, an installed skill, a service book or an `ostler` decision record. Dead code, unreachable branches, deprecated calls and comments or docs that contradict the code belong here. Quote the rule or contradicting line.
+- **Noise and debt traps.** Style preferences, micro-slicing complaints against cohesive cleanups, speculative abstractions, and suggestions that replace a root-cause fix with a symptom branch or workaround belong here.
 
-Drop the third group. Do not post it, fix it or mention it in comments. Count the dropped findings for the report. Rule breaks skip step 4 and go straight to step 5.
+Drop the third group. Count dropped items for your report and never post them. Rule breaks skip step 4 and go straight to step 5.
 
 ## 3. Isolate the work
 
-Create a worktree of the PR branch outside the user's checkout. Never edit the user's working tree. Run every later step in the worktree. Load the repo's CLAUDE.md and the test skill it names for the touched paths.
+Create a worktree of the pull request branch under `$HOME/Documents/worktrees`. Never edit the user's working tree. Run every check and test inside the worktree. Load the repository's test skill for the touched paths.
 
 ## 4. Prove each correctness finding with a test
 
-For each correctness finding:
+Run these steps for each correctness finding:
 
-1. Write the smallest test that fails because of the finding. Follow the repo's test skill and naming rules.
-2. Run it. Record the command and the failure message.
-3. If the test passes, discard the finding and record "not reproduced" with the test name and the passing run. Post nothing for it. A test that cannot reach the defect (a setup that resets the state under test) proves nothing, so fix the test first.
-4. If the test needs infrastructure you cannot run here (a local database, a queue emulator, a cloud emulator), record "unproven". Post it as a comment with the reasoning and the test you would run, without a failing-output line. Never discard it for that reason.
-5. If the test fails, keep the finding. Do not fix the code.
+1. Write the smallest test that fails because of the defect while following the repository's test conventions.
+2. Run the test and record the command and failure output.
+3. Discard the finding as `not reproduced` when the test reaches the code path and passes. Fix your test setup first when a reset or mock prevented the test from reaching the defect.
+4. Record the finding as `unproven` when the test requires external infrastructure unavailable on this machine. Keep `unproven` findings for step 5 with the exact test and reasoning, without claiming a failure output.
+5. Keep the finding when the test fails. Leave production code unedited.
 
-Put the test in the file that sits beside the code under test. Leave the tests uncommitted in the worktree.
+Place each test in the test file beside the code under test and leave the worktree uncommitted.
 
 ## 5. Post the comments
 
-Post one review on the PR with one inline comment per reproduced finding and per rule break. Anchor each comment on the finding's `file:line`.
+Post one review on the pull request with one inline comment per reproduced finding, `unproven` infrastructure finding and verified rule break. Anchor each comment on `file:line`.
 
-Each comment has this shape:
+Use this shape for each reproduced finding:
 
 ````
-<one sentence: the defect>
+<one sentence stating who hits the defect and what breaks>
 
-<one sentence: the input or state that reaches it and the wrong result>
+<one sentence naming the input or sequence that triggers it and the wrong result>
 
 <details><summary>Failing test</summary>
 
@@ -65,18 +77,18 @@ Fails with: `<first failing line of the output>`
 </details>
 ````
 
-A rule break uses the same shape with the details block replaced by the quoted rule and the file it comes from. For a dead branch, name the input that would reach it and show that no caller sends it.
+Replace the details block with the quoted rule and its source path for rule breaks, or with the proposed test and why local execution is unavailable for `unproven` findings. Show that no caller supplies the input when reporting a dead branch.
 
-Rules:
+Follow these posting rules:
 
-- Embed the complete test, not a link to it. The author must be able to paste it into the repo.
-- Use `gh api repos/{owner}/{repo}/pulls/{pr}/reviews` with `event=COMMENT` and a `comments` array. Use the PR head SHA as `commit_id`.
-- If a line is outside the diff, post that finding as a regular PR comment with `gh pr comment` and name the `file:line` in the first sentence.
-- Follow the user's prose style. No em dashes, no en dashes, no summary paragraph.
-- A finding the PR description lists as settled is a claim. Check its reason against the code. If the reason cites no evidence, or your test fails, post the finding.
+- Embed the complete test function so the author can paste it directly.
+- Call `gh api repos/{owner}/{repo}/pulls/{pr}/reviews` with `event=COMMENT`, the head SHA as `commit_id`, and a `comments` array.
+- Post findings anchored outside the diff hunks with `gh pr comment` and name `file:line` in the first sentence.
+- Obey the user's prose rules: one claim per sentence, active voice, no em or en dashes, no semicolons, no parenthetical asides and no closing restatement.
+- Verify any settled-finding table in the pull request description against the code and tests before trusting it. Post the finding when the table cites no evidence or your test fails.
 
-If no finding was reproduced, post nothing.
+Post nothing when zero findings survive filtering and verification.
 
 ## 6. Report
 
-One table, one row per correctness finding and rule break: finding, outcome (posted, unproven, not reproduced), and the test name or the quoted rule. Then the "needs human check" claims from the cross-repo pass, each with its repo. Then one line with the number of findings dropped in step 2. Then the worktree path, so the user can inspect or keep the tests. Remove the worktree only when the user asks.
+Print one table with one row per kept or tested candidate: finding, outcome, and test name or quoted rule. List `needs human check` items from the cross-repo check next, each with its repository. State the count of dropped findings in one sentence. Print the worktree path and lock it with `git worktree lock --reason` unless the user asks to remove it.

@@ -1,82 +1,86 @@
-Review a pull request, then fix what the review finds. Input: $ARGUMENTS (PR URL or number, defaults to the current branch's PR).
+---
+description: "Review a pull request, verify every finding and human comment against code and long-run design health, and fix only what holds."
+argument-hint: "[pr-number-or-url]"
+---
 
-## 1. Review
+Review a pull request, evaluate every automated finding and human comment against evidence and long-run code health, and fix what holds. `$ARGUMENTS` names the pull request URL or number, or defaults to the current branch's pull request.
 
-Invoke the `code-review` skill on the PR with the Skill tool and args `high <pr>`. Always pass the level, because without one the skill reuses the last level typed. Keep the findings it returns as the work list. Do not post comments.
+## 1. Review and gather context
 
-Open threads. List the unresolved review threads on the PR with `gh api graphql` (`reviewThreads`, `isResolved: false`). Add each human reviewer's comment to the work list with its author. A thread follows the same rules as any other finding.
+Load the skills the repository's instruction files name for the touched paths.{% if has_skill("change-review") %} Load {{ skill_link("change-review") }} before inspecting the diff.{% endif %}
 
-Then run four passes yourself, after loading the skills the repo's CLAUDE.md names for the touched paths (for example `/<repo>-events` for event handlers, `/<repo>-db` for the data layer, `/<repo>-grpc` for RPC handlers). The rules in those skills are the checklist.
+Query project memory when `ostler` is available. Run `ostler search` for each changed capability, endpoint, event, component or domain term, and read matching product pages or service decisions. Run `ostler book search` and `ostler book explain` when the workspace keeps service books.
 
-Trust-boundary pass. List every read or write the diff adds or changes that is keyed by a request field (an id, a tenant, a facility, a sensor). For each one, name the check that ties the field to the caller: the interceptor, a tenant-scoped key, or an explicit comparison with the caller's tenant and facility. A sibling path in the same handler that performs a check this one lacks counts as evidence. Every key without a named check is a correctness finding. Its test sends a value that belongs to another facility or tenant. A named check still fails the pass in two cases. The first is a check that runs after the read it guards, so the read already happened for a caller who is denied. The second is error codes that differ between "the item does not exist" and "the item exists but is not yours", which tells the caller which ids exist. Its test sends an id from another facility and an id that does not exist, and asserts the same code for both.
+Invoke the `code-review` skill on the pull request with the Skill tool and args `high <pr>`. Always pass the level because omitting it reuses the previous level. Keep the findings it returns on the work list and do not post comments.
 
-Authorization-completeness pass. List every handler the diff adds or changes that checks a permission or capability. For each one, answer three questions. Does every branch of a switch, oneof or type field run a check, and does the default deny? Is the check as narrow as the action, or does an any-of check let a caller who holds the permission for one type act on another type? Does the check at the edge (a gateway, a router, a UI guard) match the check the downstream service runs for the same action? A branch with no check, a default that allows, or an edge check wider than the downstream check is a correctness finding. Its test calls the handler as a caller who holds only the permission for a different type.
+List unresolved review threads on the pull request with `gh api graphql` on `reviewThreads` where `isResolved` is `false`. Add each human reviewer's comment to the work list with its author and thread id. Treat every comment as an unverified claim to test against the code, never as an order to obey blindly.
 
-Cross-repo pass. List every finding or review thread whose verdict depends on state in another repo: a role or permission definition, a shared config, a client that consumes the API. Name the repo and the file you read to settle it. A claim you could not settle from a file goes under the decisions for the user in step 7, with the repo named.
+Run the ten structural checks from `change-review` across the diff and its direct blast radius:
 
-Delivery pass. List every event, stream or queue handler the diff adds or changes. For each write it makes to a datastore (a database of any kind, a cache, a file or object store, an external API), name the guard that makes a second delivery harmless: a uniqueness constraint, a conditional write or compare-and-set, a version check, an upsert on a key derived from the event, or a processed-event record in the same transaction. An unconditional insert, overwrite or increment with no guard is a finding when the handler can run twice. Then ask what a second delivery does when state changed in between: a feature flag flipped, a field already set by a later event, a result already stored, a row already updated by another writer. Any decision derived from live state on each delivery, and not read back from the stored item, is a finding. Its test delivers the same event twice with the state change between them.
+1. **Blast radius.** Inspect direct callers of changed signatures, sibling handlers in the same module, every switch or lookup table on a touched enum or union, and shared helpers or test doubles whose contract moved.
+2. **Trust boundary.** Verify every read or write keyed by caller input binds that key to the authenticated caller before the operation runs and returns indistinguishable errors for missing and unauthorized items.
+3. **Authorization completeness.** Verify every branch of a dispatch checks the narrowest permission for its target type, defaults deny, and edge guards match downstream service checks.
+4. **Idempotency and delivery.** Verify every queue, stream or webhook handler guards datastore writes against duplicate delivery and reads persisted decisions instead of live flags or mutable state on redelivery.
+5. **Lifecycle and state scoping.** Verify subscriptions, timers, controllers and session caches clean up on unmount, logout and tenant or account switch, and verify view state binds to item identity rather than list index.
+6. **Completeness across variants.** Search the whole tree when the diff adds or changes a variant, status, capability or mapping entry so no registry, serializer, switch or exhaustiveness test misses it.
+7. **Reuse and single source of truth.** Search the whole tree by name, domain terms and signature shape before keeping newly added helpers, constants, components or mappers.
+8. **Cross-repo contracts.** Check sibling repositories in the workspace when behavior depends on shared schemas, infrastructure configuration, role definitions or client consumers. Put claims you cannot settle locally under user decisions in step 7 with the repository named.
+9. **Test strength.** Verify tests exercise real production wiring and exact expected sets rather than permissive subsets, tautological mock assertions or weakened expectations.
+10. **Tech-debt balance.** Protect cohesive design. Keep root-cause cleanups in touched files together with the change rather than splitting coherent work into micro pull requests. Reject symptom patches that pile branches, flags or duplicate paths onto a broken boundary.
 
 ## 2. Gather the goal
 
-Read what the PR is meant to achieve before judging any finding:
+Read what the pull request is meant to achieve before judging any finding:
 
-- The PR title, description and linked story or epic (Jira key in the title or branch, `story.md` beside the plan if one exists).
-- The repo's CLAUDE.md and the skills it names for the touched paths. Load those skills.
+- Read the pull request title, description and linked story or epic from the branch or `ostler` workspace, including both `## Acceptance Criteria` and `## Non-Functional Acceptance Criteria`.
+- Read the repository's instruction files and load the skills they name for the touched paths.
 
-Write the goal in two sentences. Every later judgement compares against it.
+Write the goal in two sentences. Compare every later judgement against that goal, against any refactoring, consolidation, compatibility or performance obligations in `## Non-Functional Acceptance Criteria`, and against long-run maintainability.
 
-The goal is the behavior the story asks for. The plan is not the goal. A finding that contradicts a plan line is still a finding: the plan may have prescribed the defect. A finding that the story or the PR description already defers to a named follow-up story is out of scope. Record it as skipped and name that story.
+The goal is the behavior the product needs, not the plan's line-by-line guess. A finding that exposes a defect the plan prescribed is still a real defect. A finding the story explicitly defers to a named follow-up story with a clean boundary is out of scope, so record it as skipped and name that story.
 
 ## 3. Isolate the work
 
-Work on the PR's own head branch. Never create a new branch. Read its name with `gh pr view <pr> --json headRefName -q .headRefName`, then `git fetch origin <branch>`.
+Work on the pull request's head branch and never create a new branch. Read the branch name with `gh pr view <pr> --json headRefName -q .headRefName`, then run `git fetch origin <branch>`.
 
-Create a worktree of that branch outside the user's checkout with `git worktree add <path> <branch>`. If the user's checkout already has the branch, use `git worktree add --detach <path> origin/<branch>` instead. Never edit the user's working tree. Run every later step in the worktree.
+Create a worktree under `$HOME/Documents/worktrees` with `git worktree add <path> <branch>`, or use `git worktree add --detach <path> origin/<branch>` when another checkout holds the branch. Never edit the user's working tree. Run every later step inside the worktree.
 
 ## 4. Correctness findings that a test can reproduce
 
-A finding that describes behavior a user or a caller observes (a flash, a stale value, state that sticks between visits, a leak, a wrong result) belongs here, whatever class the review gave it. Structure and naming findings go to step 5.
+Route every finding that claims wrong user-visible or caller-visible behavior through a test first:
 
-For each finding that claims wrong behavior:
+1. Write the smallest test that fails because of the defect while following the repository's test skill.
+2. Run the test. Discard an automated finding as `not reproduced` when the test reaches the path and passes. Keep a human comment that fails to reproduce for step 5 so you present the passing test to the user before declining it.
+3. Mark the finding `unproven` when the test requires infrastructure unavailable on this machine, and carry it into step 5 instead of dropping it.
+4. Fix the defect at its root cause when the test fails, run the test to green, and keep the test.
 
-1. Write the smallest test that fails because of the finding. Follow the repo's test skill.
-2. Run it. If it passes, discard the finding and record "not reproduced".
-3. If the test needs infrastructure you cannot run here (a local database, a queue emulator, a cloud emulator), record the finding as "unproven", keep it in the report and treat it as a judged finding in step 5. Never discard a finding because its test could not run.
-4. If it fails, fix the code until the test passes. Keep the test.
+Never edit production code for a reproducible correctness finding before watching its test fail.
 
-Never fix a correctness finding without a failing test first.
+## 5. Structure, tech debt and human comments
 
-## 5. Every other finding
+Fix written rule breaks in the repository's instruction files, installed skills, service books or `ostler` decisions unless a named story owns the migration. Fix comments or docs that state behavior the code lacks. Quote the violated rule or contradicting line.
 
-Covers simplification, efficiency, structure and any correctness claim a test cannot reproduce. A finding that breaks a written rule in the repo's CLAUDE.md or a skill it names (dead code, an unreachable guard, a deprecated call) is fixed unless the story defers it. So is a comment that states behavior the code does not have. Quote the rule or the contradicting line. For each other finding, load `whole-first`, `isolating-causes` and `root-cause`, then decide:
+Judge every structural finding, `unproven` claim and human reviewer comment with `whole-first`, `isolating-causes` and `root-cause`:
 
-- `whole-first`: does the finding serve the goal from step 2, or does it only improve a piece in isolation?
-- `isolating-causes`: what is the origin of the problem, backed by evidence from the code or logs?
-- `root-cause`: does the proposed change reach that origin, or does it patch a symptom?
+- **Verify the premise first.** Read the code, tests, docs and sibling repositories the comment or finding cites. Check whether the claim holds in this framework, runtime and architecture.
+- **Weigh long-run tech debt.** Fix root-cause structural debt in files this pull request already reshapes when the fix is bounded and makes the module simpler, rather than leaving half-migrated patterns or filing micro follow-ups nobody will schedule. Refuse changes that add a symptom workaround, duplicate an abstraction, weaken a boundary or split a cohesive refactor into artificial micro pull requests.
+- **Handle human comments explicitly.** Never silently skip a human reviewer's comment, and never blindly implement a comment that fails verification or increases tech debt. Implement the comment at its root cause when its premise holds and improves the design. Leave the code untouched when the comment is wrong, impossible in the stack or harmful to maintainability, and place it under decisions for the user in step 7 with file-and-line evidence and a concise draft reply.
 
-Every skip reason cites evidence: a file and line, a test result, or a line of the story. These never count as a reason:
-
-- The existing code does the same thing. A pattern shows what is common and does not show what is correct.
-- An assumption about runtime ("it loads once", "nobody does that") with no line of code behind it.
-- An argument against a design the finding did not propose.
-
-An open comment from a human reviewer is never skipped by you alone. Fix it, or list it under the decisions for the user with your reasoning.
-
-Your judgement is the gate. Fix the finding only when all three answers hold and the change aligns with the goal and the repo's skills. Otherwise skip it and give the reason in one sentence. A skipped finding is a valid outcome.
+Cite concrete evidence for every skip reason: a file and line, a passing test, an `ostler` decision or a named follow-up story. Never cite "existing code does the same thing", unverified runtime guesses, or strawman designs the finding never proposed.
 
 ## 6. Verify and commit
 
-- Run the repo's formatter, analyzer and the tests you touched. Fix what you broke.
-- Make one commit per fixed finding, following the repo's commit style and attribution rules.
-- Do not push. Ask the user first. Once they approve, push the commits to the PR's head branch with `git push origin HEAD:<branch>`. Never force-push. If the push is rejected, rebase on `origin/<branch>`, rerun the tests and push again.
+- Run the repository's formatter, linter, type checker and touched test suites, and fix anything red.
+- Create one commit per cohesive fix following the repository's commit conventions.
+- Stop before pushing. Present the report and wait for user approval before running `git push origin HEAD:<branch>`. Never force-push. Rebase on `origin/<branch>` and rerun verification when the remote moved.
 
 ## 7. Report
 
-One table, one row per finding: finding, class (reproduced, judged, skipped), outcome, and a reason of at most one sentence. Then list anything that needs a decision from the user. No other summary.
+Print one table with one row per finding or thread: item, source, outcome, and a one-sentence evidence summary. List every human comment you recommend declining next, each with the verified evidence and drafted reply so the user can approve or override in one glance. Print the worktree path and lock it with `git worktree lock --reason` until pushed or removed.
 
-## 8. Record skipped findings in the PR description
+## 8. Record skipped automated findings in the pull request description
 
-Later reviewers read the description before they re-raise a settled finding. Record every finding with outcome skipped or "not reproduced".
+Record skipped or `not reproduced` automated findings in the pull request body once the user approves updating the pull request, so later review passes do not re-raise settled noise:
 
 1. Read the current body with `gh pr view <pr> --json body -q .body`.
 2. Build a section delimited by `<!-- review-fix-pr:start -->` and `<!-- review-fix-pr:end -->`:
@@ -86,13 +90,9 @@ Later reviewers read the description before they re-raise a settled finding. Rec
 
 | Finding | Reason |
 |---|---|
-| <finding in one line, with file:line> | <reason in one sentence> |
+| <finding in one line, with file:line> | <evidence-backed reason in one sentence> |
 ```
 
-3. If the markers exist, replace everything between them. Otherwise append the section to the end of the body. Leave the rest of the body unchanged.
-4. If no finding was skipped, remove the section when it exists and write nothing otherwise.
-5. Apply with `gh pr edit <pr> --body-file <file>`.
-
-Rows already in the section are claims, not settled facts. Before you keep one, check its reason against the code and the rules above. Remove or fix a row whose reason cites no evidence or no longer holds.
-
-The reason states why the finding does not apply to the goal or what test showed it does not reproduce. Do not paste the review's wording.
+3. Replace the existing delimited block when present, or append it to the body otherwise. Remove the block when zero skipped findings remain.
+4. Re-verify any pre-existing rows against the current code before keeping them, and delete rows whose evidence no longer holds.
+5. Apply the updated body with `gh pr edit <pr> --body-file <file>`.
