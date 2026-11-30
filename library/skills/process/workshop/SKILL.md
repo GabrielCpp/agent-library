@@ -190,10 +190,10 @@ Propose a story breakdown from the chosen thread's analysis.
 
 **Splitting principles:**
 
-- Prefer more, sharper stories over coarse ones
-- Each story should be independently deployable and testable
-- Data model before API, API before UI, proto before codegen
-- No "pure verify" stories — verification folds into the builder story's ACs
+- Slice by coherent, independently deployable outcomes rather than micro stories that fragment one refactor across separate pull requests
+- Fold local refactoring, helper consolidation and removal of superseded code in touched modules into the story's `## Non-Functional Acceptance Criteria` instead of spinning off tiny cleanup tickets
+- Data model before API, API before UI, proto before codegen when layers ship separately
+- No "pure verify" stories because verification folds into the builder story's criteria
 
 ---
 
@@ -230,10 +230,9 @@ narrative — that's Technical Notes.>
 - <Observable, testable criterion on code this story modifies, introduces, or removes, in plain language a human reviewer reads in one pass>
 - ...
 
-## Non functional Acceptance Criteria
+## Non-Functional Acceptance Criteria
 
-- <Observable, testable criterion that remains true and unchanged, in plain language a human reviewer reads in one pass>
-- <Observable, testable criterion that remains true and unchanged, in plain language a human reviewer reads in one pass>
+- <Observable runtime, security, compatibility or performance invariant that must hold, or concrete refactoring, deduplication and cleanup obligation in the modules this story reshapes>
 - ...
 
 

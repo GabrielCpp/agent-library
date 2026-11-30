@@ -51,7 +51,7 @@ a vague AC ("cases are filtered properly", "Slack gets more detail on failure") 
 
 - **A rule that holds for every story in the epic** (no hardcoded timeouts, accessible locators only, a repeat count that proves a flake fix) goes once in `goal.md` under `## Definition of Done`, which is pasted into the Jira epic's description. Do not repeat it in each story. When `write` finds the same AC forming in a second story, move it to `goal.md` instead.
 - **How the fix is proven or built** (forcing a race, adding a component test, the repeat command, which locator to use) goes in Technical Notes. It is the implementer's method, not a criterion the reviewer approves.
-- **Non functional ACs** follow the same bar. Keep one only when a plausible change in this story could break it.
+- **Non-Functional ACs** cover two things: inherited runtime, security, compatibility or performance invariants placed at risk by this story, and cohesive refactoring, consolidation or dead-path cleanup obligations in the modules this story reshapes so agents execute and accept the cleanup as part of the contract rather than flagging it as out-of-scope churn or deferring micro debt.
 
 Worked contrast, for a story fixing an intermittent "mobile nav button" test:
 
