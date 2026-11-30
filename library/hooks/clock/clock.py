@@ -42,8 +42,72 @@ MESSAGE = (
     "Load step-back when line 2 names nothing new, when the same kind of attempt has repeated, "
     "or when a sub-task has outgrown the task it serves. "
     "Load whole-first, then vet-proposal, when the work in hand is something the request did not name. "
-    "Then retry the call."
+    "{waited}Then retry the call."
 )
+WAIT_FLOOR_S = 120
+WAIT_SHARE = 1 / 3
+WAITS_SHOWN = 3
+WAITED = (
+    "Waiting: {waited} of the {elapsed} went to {count} tool calls that each took over 2 min. "
+    "The longest: {longest}. Before you run one of them again, name the question it answers "
+    "and run the narrowest command that answers it. A suite that makes you wait this long is "
+    "a defect of its own: record it as a follow-up with its duration. "
+)
+
+
+def call_label(block: dict[str, object]) -> str:
+    tool = block.get("name")
+    entry = as_object(block.get("input")) or {}
+    text = entry.get("command") if tool == "Bash" else entry.get("description")
+    label = " ".join(str(text).split())[:80] if text else ""
+    return f"`{label}`" if label else str(tool)
+
+
+def waits(transcript: object, since: float) -> list[tuple[float, str]]:
+    if not isinstance(transcript, str) or not transcript:
+        return []
+    started: dict[str, tuple[float, str]] = {}
+    found: list[tuple[float, str]] = []
+    try:
+        with open(transcript, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    entry = as_object(parse_json(line))
+                    stamp = entry.get("timestamp") if entry else None
+                    if not entry or not isinstance(stamp, str):
+                        continue
+                    at = parse_time(stamp)
+                    message = as_object(entry.get("message")) or {}
+                    blocks = message.get("content")
+                    if at < since or not isinstance(blocks, list):
+                        continue
+                    for item in cast("list[object]", blocks):
+                        block = as_object(item) or {}
+                        if block.get("type") == "tool_use" and isinstance(block.get("id"), str):
+                            started[cast("str", block["id"])] = (at, call_label(block))
+                        elif block.get("type") == "tool_result" and block.get("tool_use_id") in started:
+                            begun, label = started.pop(cast("str", block["tool_use_id"]))
+                            if at - begun >= WAIT_FLOOR_S:
+                                found.append((at - begun, label))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    return found
+
+
+def waited_line(transcript: object, since: float, elapsed: float) -> str:
+    found = waits(transcript, since)
+    waited = sum(seconds for seconds, _ in found)
+    if not found or waited < elapsed * WAIT_SHARE:
+        return ""
+    longest = sorted(found, reverse=True)[:WAITS_SHOWN]
+    return WAITED.format(
+        waited=human(waited),
+        elapsed=human(elapsed),
+        count=len(found),
+        longest=", ".join(f"{human(seconds)} on {label}" for seconds, label in longest),
+    )
 
 
 def as_object(value: object) -> dict[str, object] | None:
@@ -222,7 +286,9 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     path.write_text(json.dumps({"request_ts": start, "last_nudge": last}), encoding="utf-8")
     if not nudge:
         return None
+    waited = waited_line(call.get("transcript_path"), start, elapsed) if harness == "claude" else ""
     return MESSAGE.format(
+        waited=waited,
         elapsed=human(elapsed),
         start=datetime.fromtimestamp(start).strftime("%H:%M"),
         interval=human(interval),

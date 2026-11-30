@@ -238,3 +238,47 @@ def test_a_missing_harness_store_falls_back_to_first_seen(tmp_path: Path) -> Non
         session = f"none-{harness}"
         assert run(tmp_path, START, None, session=session, harness=harness).returncode == 0
         assert run(tmp_path, START + 50 * MIN, None, session=session, harness=harness).returncode == 2
+
+
+def tool_use(epoch: float, ident: str, command: str) -> dict[str, object]:
+    block = {"type": "tool_use", "id": ident, "name": "Bash", "input": {"command": command}}
+    return {"type": "assistant", "timestamp": stamp(epoch), "message": {"role": "assistant", "content": [block]}}
+
+
+def tool_result(epoch: float, ident: str) -> dict[str, object]:
+    return user(epoch, [{"type": "tool_result", "tool_use_id": ident, "content": "ok"}])
+
+
+def test_long_waits_past_a_third_are_named_with_the_longest(tmp_path: Path) -> None:
+    path = write(tmp_path / "t.jsonl", [
+        user(START),
+        tool_use(START + 1 * MIN, "a", "cargo test --workspace"), tool_result(START + 21 * MIN, "a"),
+        tool_use(START + 22 * MIN, "b", "cargo test -p app --test screens"), tool_result(START + 40 * MIN, "b"),
+        tool_use(START + 41 * MIN, "c", "git status"), tool_result(START + 41 * MIN + 5, "c"),
+    ])
+    done = run(tmp_path, START + 60 * MIN, path)
+    assert done.returncode == 2
+    assert "Waiting: 38 min of the 1 h 0 min went to 2 tool calls that each took over 2 min." in done.stderr
+    assert "The longest: 20 min on `cargo test --workspace`, 18 min on `cargo test -p app --test screens`." in done.stderr
+    assert "git status" not in done.stderr
+    assert done.stderr.rstrip().endswith("Then retry the call.")
+
+
+def test_short_waits_add_no_line(tmp_path: Path) -> None:
+    path = write(tmp_path / "t.jsonl", [
+        user(START),
+        tool_use(START + 1 * MIN, "a", "cargo test"), tool_result(START + 11 * MIN, "a"),
+    ])
+    done = run(tmp_path, START + 60 * MIN, path)
+    assert done.returncode == 2
+    assert "Waiting:" not in done.stderr
+
+
+def test_waits_before_the_request_do_not_count(tmp_path: Path) -> None:
+    path = write(tmp_path / "t.jsonl", [
+        tool_use(START - 40 * MIN, "a", "cargo test"), tool_result(START - 1 * MIN, "a"),
+        user(START),
+    ])
+    done = run(tmp_path, START + 60 * MIN, path)
+    assert done.returncode == 2
+    assert "Waiting:" not in done.stderr
