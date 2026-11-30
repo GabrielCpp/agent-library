@@ -1,0 +1,50 @@
+cpp-project:
+  description: Seed a C++ project folder with a curated .gitignore, the clang-tidy checks and the clang-format style the cpp skills assume.
+  params:
+    dir: .
+  tree:
+    $dir/.gitignore: |
+      build/
+      build-*/
+      .cache/
+      .ccache/
+      CMakeUserPresets.json
+      compile_commands.json
+    $dir/.clang-tidy: |
+      Checks: >
+        -*,
+        bugprone-*,
+        clang-analyzer-*,
+        concurrency-*,
+        cppcoreguidelines-*,
+        misc-*,
+        modernize-*,
+        performance-*,
+        readability-*,
+        -bugprone-easily-swappable-parameters,
+        -cppcoreguidelines-avoid-magic-numbers,
+        -readability-magic-numbers,
+        -cppcoreguidelines-avoid-const-or-ref-data-members,
+        -misc-non-private-member-variables-in-classes,
+        -modernize-use-trailing-return-type,
+        -readability-identifier-length
+      WarningsAsErrors: '*'
+      HeaderFilterRegex: '/(include|src|tests)/'
+      FormatStyle: file
+    $dir/.clang-format: |
+      BasedOnStyle: LLVM
+      IndentWidth: 4
+      TabWidth: 4
+      UseTab: Never
+      ColumnLimit: 110
+      BreakBeforeBraces: Allman
+      AllowShortFunctionsOnASingleLine: Inline
+      PointerAlignment: Left
+      IncludeBlocks: Regroup
+      IncludeCategories:
+        - Regex: '^"'
+          Priority: 1
+        - Regex: '^<gtest/'
+          Priority: 2
+        - Regex: '^<'
+          Priority: 3

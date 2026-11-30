@@ -29,7 +29,7 @@ change for every consumer.
    (A glob that expands to several items is fine; one literal entry is not.)
 
 3. **Packs mirror the library categories.** The current set: stack packs
-   (`go`, `flutter`, `kmp`, `react-router`, `react-native`, `rust`, `python-workflow`,
+   (`cpp`, `go`, `flutter`, `kmp`, `react-router`, `react-native`, `rust`, `python-workflow`,
    `pulumi`), category packs (`general`, `infra`, `product-planning`, `research`),
    toolchain (`stablemate`, `agent-library`), and shared prompt collections
    (`qa`, `shared-docs`). A new pack must fit one of these

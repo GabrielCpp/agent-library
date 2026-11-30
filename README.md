@@ -190,7 +190,7 @@ Packs are reusable bundles only — a repo's own overlays and workflows are
 selected directly in its `agents.yml` via top-level `skills:` / `workflows:`
 (see `packs/AGENTS.md`).
 
-- `flutter`, `go`, `kmp`, `pulumi`, `react-native`, `react-router`, `rust`, `python-workflow` install the reusable stack skills.
+- `cpp`, `flutter`, `go`, `kmp`, `pulumi`, `react-native`, `react-router`, `rust`, `python-workflow` install the reusable stack skills.
 - `general` comes from stablemate's base library. It installs the language-neutral architecture, testing, UI and method skills that the stack skills build on.
 - `infra` installs cloud/env tooling conventions (GCP CI/IAM, dev-stack hardening, CLI anti-hang).
 - `product-planning` installs the epic/story planning skills and prompts.
@@ -317,7 +317,7 @@ param instead of baking a folder into the library.
 The `scaffolds:` list in a pack or in `agents.yml` names the scaffold ids available to the
 consuming repo — `farrier scaffold <id>` refuses ids outside that catalog (when the repo has no
 `agents.yml` yet, every library scaffold is available, so a repo can be bootstrapped from
-scratch). Current scaffolds: `go-service`, `flutter-app`, `kmp-app`, `pulumi-infra`, `react-router-web`, `rust-workspace`
+scratch). Current scaffolds: `cpp-project`, `go-service`, `flutter-app`, `kmp-app`, `pulumi-infra`, `react-router-web`, `rust-workspace`
 (curated per-stack `.gitignore` seeds) and `shared-docs` (the standard `docs/` knowledge
 hierarchy).
 

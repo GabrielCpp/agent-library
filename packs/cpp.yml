@@ -1,0 +1,5 @@
+description: C++20 skills for a CMake project with a host-free core library beside adapter targets, GoogleTest, sanitizer presets, container builds, threads and host plugins. Pair with the `general` pack, because the skills build on the generic hexagonal-architecture, code-structure and testing skills.
+skills:
+  - stacks/cpp/*
+scaffolds:
+  - cpp-project
