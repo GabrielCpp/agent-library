@@ -34,7 +34,7 @@ OFFER = re.compile(
     re.IGNORECASE,
 )
 PROPOSAL = re.compile(
-    r"^[\s>*_\-\d.)]*(?:possible |suggested |worth a )?(?:follow[- ]?ups?|next steps?)[*_]*\s*(?:\([^)]*\))?\s*[*_]*:"
+    r"^[\s>*_\-\d.)]*(?:possible |suggested |worth a )?(?:follow[- ]?ups?|next steps?)[*_]*\s*(?:\([^)]*\))?\s*[*_]*[:.]"
     r"|[\u2014\u2013;]\s*follow[- ]?ups?\s*:"
     r"|\b(?:a|one|another) (?:possible |natural |good )?follow-?up (?:could|would|is to|worth)\b",
     re.IGNORECASE,
@@ -107,7 +107,7 @@ def read_session(transcript: object) -> tuple[str, bool]:
 
 def closing_line(reply: str, pattern: re.Pattern[str], *, hand_back_passes: bool) -> str | None:
     """The closing sentence *pattern* finds, unless it waits on a hand-back and *hand_back_passes*."""
-    closing = CODE_SPAN.sub(" ", reply.strip()[-CLOSING_CHARS:])
+    closing = CODE_SPAN.sub(" ", reply.strip())[-CLOSING_CHARS:]
     for line in reversed([line.strip() for line in closing.splitlines() if line.strip()]):
         for sentence in re.split(r"(?<=[.?!])\s+", line):
             if pattern.search(sentence) and not (hand_back_passes and HAND_BACK.search(sentence)):

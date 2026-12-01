@@ -92,6 +92,12 @@ def test_a_proposal_heading_holds_the_turn(tmp_path: Path, closing: str) -> None
     "Follow up: the cache could move to SQLite.",
     "Follow-up (optional): the cache could move to SQLite.",
     "Landed on the branch; follow-up: the cache could move to SQLite.",
+    "**Follow-up.** The cache could move to SQLite.",
+    "Follow-up. The cache could move to SQLite.",
+    "FOLLOW-UP: the cache could move to SQLite.",
+    "**FOLLOW-UP.** The cache could move to SQLite.",
+    "follow up. the cache could move to SQLite.",
+    "NEXT STEPS: migrate acme.",
 ])
 def test_a_follow_up_label_in_any_markup_holds_the_turn(tmp_path: Path, closing: str) -> None:
     assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{closing}")])) is not None
@@ -147,3 +153,9 @@ def test_only_the_reply_after_the_last_prompt_counts(tmp_path: Path) -> None:
 def test_unreadable_input_lets_the_turn_end(tmp_path: Path) -> None:
     done = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout) == (0, "")
+
+
+def test_a_label_quoted_in_code_passes_when_the_closing_window_starts_inside_the_span(tmp_path: Path) -> None:
+    quoted = "- **Change:** the label ends in a colon or a period. So `**Follow-up.**`, `Follow-up.` and `Next steps.` count, as before."
+    for filler in range(560, 700, 7):
+        assert held(run(tmp_path, [user("fix it"), reply(f"Done.\n{quoted}\n{'z' * filler}")])) is None
