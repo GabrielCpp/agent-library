@@ -1,0 +1,5 @@
+command: python3 -I {dir}/ld_env_guard.py
+watches: [mcp]
+not_on: [codex, copilot, antigravity, opencode, pi]
+timeout: 5
+status: LaunchDarkly environment guard
