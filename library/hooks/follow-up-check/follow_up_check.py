@@ -39,6 +39,7 @@ PROPOSAL = re.compile(
     r"|\b(?:a|one|another) (?:possible |natural |good )?follow-?up (?:could|would|is to|worth)\b",
     re.IGNORECASE,
 )
+CODE_SPAN = re.compile(r"`[^`\n]*`")
 HAND_BACK = re.compile(r"\b(?:push|merge|force|publish|release|deploy|delete|remove|rm|send|post)\w*\b", re.IGNORECASE)
 WHOLE_FIRST = re.compile(
     r'"skill"\s*:\s*"(?:[\w-]*[:-])?whole-first"|<command-name>/?(?:[\w-]*[:-])?whole-first</command-name>'
@@ -106,7 +107,7 @@ def read_session(transcript: object) -> tuple[str, bool]:
 
 def closing_line(reply: str, pattern: re.Pattern[str], *, hand_back_passes: bool) -> str | None:
     """The closing sentence *pattern* finds, unless it waits on a hand-back and *hand_back_passes*."""
-    closing = reply.strip()[-CLOSING_CHARS:]
+    closing = CODE_SPAN.sub(" ", reply.strip()[-CLOSING_CHARS:])
     for line in reversed([line.strip() for line in closing.splitlines() if line.strip()]):
         for sentence in re.split(r"(?<=[.?!])\s+", line):
             if pattern.search(sentence) and not (hand_back_passes and HAND_BACK.search(sentence)):

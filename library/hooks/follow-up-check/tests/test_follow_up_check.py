@@ -97,6 +97,11 @@ def test_a_follow_up_label_in_any_markup_holds_the_turn(tmp_path: Path, closing:
     assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{closing}")])) is not None
 
 
+def test_a_follow_up_label_quoted_in_code_passes(tmp_path: Path) -> None:
+    status = "The check now reads a numbered label, `1. Follow-up:`, and `> Follow-up:` as a proposal."
+    assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{status}")])) is None
+
+
 def test_a_follow_up_passes_once_whole_first_loaded(tmp_path: Path) -> None:
     entries = [user("plan"), skill_load("whole-first"), reply("ok"), user("fix it"),
                reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
