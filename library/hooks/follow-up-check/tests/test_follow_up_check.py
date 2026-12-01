@@ -83,6 +83,20 @@ def test_a_proposal_heading_holds_the_turn(tmp_path: Path, closing: str) -> None
     assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{closing}")])) is not None
 
 
+@pytest.mark.parametrize("closing", [
+    "**Follow-up:** the cache could move to SQLite.",
+    "**Follow-up**: the cache could move to SQLite.",
+    "_Follow-up:_ the cache could move to SQLite.",
+    "> Follow-up: the cache could move to SQLite.",
+    "1. Follow-up: the cache could move to SQLite.",
+    "Follow up: the cache could move to SQLite.",
+    "Follow-up (optional): the cache could move to SQLite.",
+    "Landed on the branch; follow-up: the cache could move to SQLite.",
+])
+def test_a_follow_up_label_in_any_markup_holds_the_turn(tmp_path: Path, closing: str) -> None:
+    assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{closing}")])) is not None
+
+
 def test_a_follow_up_passes_once_whole_first_loaded(tmp_path: Path) -> None:
     entries = [user("plan"), skill_load("whole-first"), reply("ok"), user("fix it"),
                reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
