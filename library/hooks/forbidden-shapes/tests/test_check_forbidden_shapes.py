@@ -360,3 +360,45 @@ def test_allows_the_same_calls_outside_load_time(
     guard: Any, project: Path, name: str, body: str
 ) -> None:
     assert guard.hook_decision(_write(project / "src" / name, body)) is None
+
+
+def _repo(root: Path, name: str, text: str) -> Path:
+    spec = root / "tests" / name
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text(text, encoding="utf-8")
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"]):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    return spec
+
+
+def test_after_denies_a_timeout_a_script_wrote_into_a_spec(guard: Any, tmp_path: Path) -> None:
+    spec = _repo(tmp_path, "a.spec.ts", "await expect(page).toBeVisible();\n")
+    spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\n", encoding="utf-8")
+    reason = guard.after_decision({"cwd": str(tmp_path), "tool_name": "Bash"})
+    assert reason is not None
+    assert "root-cause" in reason
+
+
+def test_after_denies_a_timeout_in_a_new_untracked_spec(guard: Any, tmp_path: Path) -> None:
+    _repo(tmp_path, "a.spec.ts", "const a = 1;\n")
+    (tmp_path / "tests" / "b.spec.ts").write_text("test.slow();\n", encoding="utf-8")
+    assert guard.after_decision({"cwd": str(tmp_path), "tool_name": "Bash"}) is not None
+
+
+def test_after_allows_a_worktree_whose_shapes_did_not_grow(guard: Any, tmp_path: Path) -> None:
+    spec = _repo(tmp_path, "a.spec.ts", "await expect(page).toBeVisible({ timeout: 5_000 });\n")
+    spec.write_text("await expect(page).toBeVisible({ timeout: 5_000 });\nconst b = 2;\n", encoding="utf-8")
+    assert guard.after_decision({"cwd": str(tmp_path), "tool_name": "Bash"}) is None
+
+
+def test_after_ignores_a_timeout_in_a_file_that_is_not_a_test(guard: Any, tmp_path: Path) -> None:
+    _repo(tmp_path, "a.spec.ts", "const a = 1;\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "client.ts").write_text("fetch(url, { timeout: 30_000 });\n", encoding="utf-8")
+    assert guard.after_decision({"cwd": str(tmp_path), "tool_name": "Bash"}) is None
+
+
+def test_a_denial_asks_for_the_root_cause_skill(guard: Any, project: Path) -> None:
+    reason = guard.hook_decision(_write(project / "tests" / "test_x.py", SLEEPING_TEST))
+    assert reason is not None
+    assert "`root-cause` skill" in reason

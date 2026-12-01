@@ -48,6 +48,7 @@ import ast
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -366,17 +367,25 @@ def _quoted(offenders: list[str]) -> str:
     return shown + (f" (and {len(offenders) - 3} more)" if len(offenders) > 3 else "")
 
 
+ROOT_CAUSE = (
+    "Before any retry, load the `root-cause` skill with the Skill tool and write its numbered "
+    "why-chain for this fix in your reply to the user. Do not rephrase the shape to dodge this "
+    "check. If the chain shows the origin is out of reach, show it to the user and let them add "
+    "it by hand."
+)
+
+
 def _clock_steer(path: str, offenders: list[str]) -> str:
     return (
         f"Refusing to add a clock wait to the test file {path}: {_quoted(offenders)}. "
         f"A test never waits on the clock. The pause is a guess at how long the work takes, and "
         f"a loaded machine takes longer. Wait on the event the work produces: a line of output, "
-        f"a file, a state, a `threading.Event`, an `asyncio.Event`, `expect(locator)`. Give the "
-        f"wait a deadline of 30 s or more. Where the work offers no event, poll its condition in "
+        f"a file, a state, a `threading.Event`, an `asyncio.Event`, `expect(locator)`. Take the "
+        f"deadline from the runner's configuration, never from a `timeout` at the call. Where the work offers no event, poll its condition in "
         f"a loop the condition ends. A fake that must hold its answer blocks on an event the "
         f"test sets. Time the product counts comes from an injected clock the test advances. "
         f"A claim that nothing happened waits for a second piece of work and then asserts the "
-        f"first left no trace. Deleting or moving an existing wait is allowed."
+        f"first left no trace. Deleting or moving an existing wait is allowed. {ROOT_CAUSE}"
     )
 
 
@@ -450,15 +459,20 @@ def changes(payload: dict[str, object]) -> list[Change]:
     return [change for change in found if comments.code_suffix(change.path)]
 
 
-def shape_decision(payload: dict[str, object]) -> str | None:
-    """The denial for a payload that grows the count of a clock wait or a load-time effect."""
-    for change in changes(payload):
+def grown_shape(found: list[Change]) -> str | None:
+    """The denial for the first change whose text holds more of a forbidden shape than before."""
+    for change in found:
         for count, steer in SHAPES:
             before, after = count(change, change.before), count(change, change.after)
             if before is None or after is None or after.total() <= before.total():
                 continue
             return steer(comments._relative(change.path), sorted((after - before).elements()))
     return None
+
+
+def shape_decision(payload: dict[str, object]) -> str | None:
+    """The denial for a payload that grows the count of a clock wait or a load-time effect."""
+    return grown_shape(changes(payload))
 
 
 def hook_decision(payload: dict[str, object]) -> str | None:
@@ -468,7 +482,49 @@ def hook_decision(payload: dict[str, object]) -> str | None:
     return comments.hook_decision(payload) or shape_decision(payload)
 
 
+def _git(cwd: str, *args: str) -> str | None:
+    done = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=False)
+    return done.stdout if done.returncode == 0 else None
+
+
+def worktree_changes(cwd: str) -> list[Change]:
+    """Every test file the worktree holds that differs from HEAD, with its text before and after."""
+    changed = _git(cwd, "diff", "--name-only", "-z", "HEAD")
+    fresh = _git(cwd, "ls-files", "-o", "--exclude-standard", "-z")
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    if changed is None or fresh is None or top is None:
+        return []
+    root = top.strip()
+    found: list[Change] = []
+    for rel in sorted(set((changed + fresh).split("\0")) - {""}):
+        if not is_test_file(rel) or not comments.code_suffix(rel):
+            continue
+        after = _on_disk(f"{root}/{rel}")
+        if after is None:
+            continue
+        found.append(Change(f"{root}/{rel}", _git(root, "show", f"HEAD:{rel}") or "", after, True))
+    return found
+
+
+def after_decision(payload: dict[str, object]) -> str | None:
+    """The reason for a PostToolUse payload whose worktree holds more of a forbidden shape than HEAD."""
+    cwd = payload.get("cwd")
+    if _off() or not isinstance(cwd, str):
+        return None
+    return grown_shape(worktree_changes(cwd))
+
+
 def main(argv: list[str]) -> int:
+    if "--after" in argv:
+        try:
+            payload = json.load(sys.stdin)
+            reason = after_decision(payload) if isinstance(payload, dict) else None
+        except Exception as error:
+            print(f"forbidden-shapes: the check failed and let the call through: {error!r}", file=sys.stderr)
+            return 0
+        if reason is not None:
+            print(json.dumps({"decision": "block", "reason": reason}))
+        return 0
     if "--hook" not in argv:
         print(__doc__, file=sys.stderr)
         return 2
