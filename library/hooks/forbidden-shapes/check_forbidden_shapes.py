@@ -71,6 +71,8 @@ SPELLED_WAIT = re.compile(
     r"|\bcy\.wait\s*\(\s*\d",
     re.IGNORECASE,
 )
+JS_TIMEOUT = re.compile(r"\btimeout\s*:\s*[\w.$]|\btest\.slow\s*\(")
+JS_SUFFIXES = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
 LOAD_CALLS = frozenset(
     {
         "sys.path.insert",
@@ -272,7 +274,11 @@ def clock_waits(change: Change, text: str) -> Counter[str] | None:
     return Counter(
         line
         for line, bare, headers in scanned(text)
-        if SPELLED_WAIT.search(bare) and not _paced(headers)
+        if (
+            SPELLED_WAIT.search(bare)
+            or (suffix in JS_SUFFIXES and JS_TIMEOUT.search(bare))
+        )
+        and not _paced(headers)
     )
 
 

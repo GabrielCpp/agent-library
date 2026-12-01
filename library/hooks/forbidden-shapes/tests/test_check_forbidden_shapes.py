@@ -105,6 +105,9 @@ def test_rewriting_a_file_that_already_sleeps_passes(guard: Any, project: Path) 
     ("name", "line"),
     [
         ("a.spec.ts", "await page.waitForTimeout(500);"),
+        ("a.spec.ts", "await expect(page.getByRole('heading')).toBeVisible({ timeout: 30_000 });"),
+        ("a.spec.ts", "await expect(page).toHaveURL(url, { timeout: LANDING_TIMEOUT });"),
+        ("a.spec.ts", "test.slow();"),
         ("a.test.ts", "await new Promise((resolve) => setTimeout(resolve, 500));"),
         ("a_test.go", "time.Sleep(2 * time.Second)"),
         ("ATest.kt", "Thread.sleep(500)"),
