@@ -16,32 +16,26 @@ cli = "opencode"
 [profiles.opencode.powers.high]
 model = "minimax/MiniMax-M3"
 effort = "high"
-timeout_scale = 3.0
 
 [profiles.opencode.powers.medium]
 model = "minimax/MiniMax-M3"
 effort = "medium"
-timeout_scale = 3.0
 
 [profiles.opencode.powers.low]
 model = "minimax/MiniMax-M2.7"
 effort = "low"
-timeout_scale = 3.0
 
 [profiles.opencode.powers.max]
 model = "minimax/MiniMax-M3"
 effort = "high"
-timeout_scale = 3.0
 
 [profiles.opencode.powers.ultra]
 model = "minimax/MiniMax-M3"
 effort = "xhigh"
-timeout_scale = 3.0
 
 [profiles.opencode.default]
 model = "minimax/MiniMax-M3"
 effort = "medium"
-timeout_scale = 3.0
 
 [profiles.claude]
 cli = "claude"
