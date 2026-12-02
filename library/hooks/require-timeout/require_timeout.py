@@ -34,7 +34,6 @@ The cache lives in ``$REQUIRE_TIMEOUT_CACHE``, else ``$XDG_CACHE_HOME/agent-hook
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -43,10 +42,32 @@ import shutil
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar, cast
+from typing import IO, TypeVar, cast
+
+if sys.platform == "win32":
+    import msvcrt
+
+    @contextmanager
+    def _exclusive(lock: IO[str]) -> Iterator[None]:
+        _ = lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        try:
+            yield
+        finally:
+            _ = lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    @contextmanager
+    def _exclusive(lock: IO[str]) -> Iterator[None]:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 T = TypeVar("T")
 parse_json: Callable[[str], object] = json.loads
@@ -240,8 +261,10 @@ class Cache:
     def _locked(self, change: Callable[[Entries], tuple[T, bool]], default: T) -> T:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path.with_suffix(".lock"), "w", encoding="utf-8") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
+            with (
+                open(self.path.with_suffix(".lock"), "w", encoding="utf-8") as lock,
+                _exclusive(lock),
+            ):
                 entries = self._load()
                 result, changed = change(entries)
                 if changed:
