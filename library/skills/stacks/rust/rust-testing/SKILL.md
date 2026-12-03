@@ -18,7 +18,7 @@ The methodology is {{ skill_link("testing-design") }} and {{ skill_link("testing
 | API | `crates/api/tests/<resource>.rs` | Status, headers and body of each route, through the real router |
 | CLI `run` | `#[cfg(test)] mod tests` at the foot of `run.rs` | The exact output text of each command |
 | CLI binary | `crates/cli/tests/cli.rs` | Exit codes, stdout and stderr of the built program |
-| Desktop | See {{ skill_link("rust-desktop") }} | Presenter state and rendered elements |
+| Desktop | See {{ skill_link("rust-desktop") }} | Reducer state and drawn elements |
 
 - A unit test module sees the private items of its file through `use super::*;`.
 - A file in `tests/` is a separate crate. It sees the public API of the library alone, which is why each host has a `lib.rs`.
