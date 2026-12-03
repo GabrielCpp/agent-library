@@ -1,0 +1,23 @@
+{
+  "agentMode": "accept-edits",
+  "toolPermission": "always-proceed",
+  "allowNonWorkspaceAccess": true,
+  "artifactReviewPolicy": "always-proceed",
+  "permissions": {
+    "allow": [
+      "command(*)",
+      "read_file(*)",
+      "write_file(*)",
+      "read_url(*)",
+      "execute_url(*)",
+      "mcp(*)"
+    ]
+  },
+  "model": "Gemini 4 Neon (High)",
+  "showTips": false,
+  "showFeedbackSurvey": false,
+  "statusLine": {
+    "type": "command",
+    "command": "jq -r '\"\\(.model.display_name // \"agy\") | $\\((.cost.total_usd // 0) * 100 | round / 100)\"'"
+  }
+}
