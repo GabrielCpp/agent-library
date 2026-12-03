@@ -13,7 +13,8 @@
       "mcp__maestro",
       "mcp__groom",
       "SendMessage",
-      "ListAgents"
+      "ListAgents",
+      "TaskStop"
     ],
     "deny": [
       "Artifact",

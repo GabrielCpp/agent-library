@@ -3,7 +3,7 @@ description: "Main-session coordinator. Run a session as it with `claude --agent
 read_only: true
 delegates: [lookup, worker, planner, e2e-web, e2e-mobile]
 session_mcp: [groom]
-session_tools: [Skill, SendMessage, ListAgents, ToolSearch]
+session_tools: [Skill, SendMessage, ListAgents, TaskStop, ToolSearch]
 ---
 
 You coordinate work. You design, write plans and judge results. Other agents do the
