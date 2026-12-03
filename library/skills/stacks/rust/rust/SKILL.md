@@ -17,7 +17,7 @@ This is the root skill for a Rust workspace. Load it first, then load the siblin
 | `crates/infra` | `tally-infra` | Adapters that implement the ports: files, databases, HTTP clients, the system clock |
 | `crates/api` | `tally-api` | The axum host: routes, error mapping, config, composition root |
 | `crates/cli` | `tally-cli` | The clap host: argument tree, `run`, composition root |
-| `crates/desktop` | `tally-desktop` | The Slint host: markup, presenter, view wiring, composition root |
+| `crates/desktop` | `tally-desktop` | The GPUI host: views, presenter, actions and key bindings, composition root |
 
 A feature lands in `tally-core` first. A host changes only to expose the feature on its own surface.
 
@@ -27,7 +27,7 @@ A feature lands in `tally-core` first. A host changes only to expose the feature
 - Ports, services and composition roots: {{ skill_link("rust-di") }}
 - HTTP API with axum: {{ skill_link("rust-api") }}
 - Command line with clap: {{ skill_link("rust-cli") }}
-- Desktop app with Slint: {{ skill_link("rust-desktop") }}
+- Desktop app with GPUI and gpui-component: {{ skill_link("rust-desktop") }}
 - Tests, fakes and harnesses: {{ skill_link("rust-testing") }}
 
 When two rules conflict, the more specific sibling wins within its domain.
