@@ -36,8 +36,8 @@ signal handler, an exit hook, the root logger, a global. Each language has its o
 Python is read through `ast`. The others go through a line scanner that tracks the open blocks,
 so a nested statement is judged by the headers above it.
 
-**A forwarding function.** A function whose whole body calls one other function, passing on
-only names, adds no logic: `function hasPlayheadMoved() { return player.seeking(); }`. The
+**A forwarding function.** A function whose whole body calls one other function with its
+own parameters, all of them, in order, adds no logic: `function hasPlayheadMoved() { return player.seeking(); }`. The
 caller reads the callee's name instead. A call with a literal, an operator, a nested call or a
 second statement is logic and passes. So do a decorated Python function, a dunder method, a
 constructor and a call to `super`. A forwarder that already exists stays editable. Each language exempts the form that may satisfy
@@ -435,14 +435,23 @@ def load_effects(change: Change, text: str) -> Counter[str] | None:
 
 def _passes_parameters(call: ast.Call, node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     spec = node.args
-    own = {
-        arg.arg
-        for arg in [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, spec.vararg, spec.kwarg]
-        if arg is not None
-    }
+    positional = [arg.arg for arg in [*spec.posonlyargs, *spec.args]]
+    if positional and positional[0] in ("self", "cls"):
+        positional = positional[1:]
+    if spec.vararg is not None:
+        positional.append(spec.vararg.arg)
     passed = [arg.value if isinstance(arg, ast.Starred) else arg for arg in call.args]
-    passed += [keyword.value for keyword in call.keywords]
-    return all(isinstance(arg, ast.Name) and arg.id in own for arg in passed)
+    if not all(isinstance(arg, ast.Name) for arg in passed):
+        return False
+    if [arg.id for arg in passed] != positional:
+        return False
+    keywords = {(keyword.arg, keyword.value.id) for keyword in call.keywords if isinstance(keyword.value, ast.Name)}
+    if len(keywords) != len(call.keywords):
+        return False
+    expected = {(arg.arg, arg.arg) for arg in spec.kwonlyargs}
+    if spec.kwarg is not None:
+        expected.add((None, spec.kwarg.arg))
+    return keywords == expected
 
 
 def _forwarded_call(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.Call | None:
@@ -477,11 +486,59 @@ def _satisfies_contract(match: re.Match[str], suffix: str) -> bool:
     return False
 
 
-def _passes_names(match: re.Match[str]) -> bool:
+def _split_parameters(params: str) -> list[str]:
+    pieces: list[str] = []
+    depth = 0
+    current = ""
+    for char in params:
+        if char in "<[(":
+            depth += 1
+        elif char in ">])":
+            depth -= 1
+        if char == "," and depth == 0:
+            pieces.append(current)
+            current = ""
+        else:
+            current += char
+    if current.strip():
+        pieces.append(current)
+    return [piece.strip() for piece in pieces]
+
+
+def _parameter_names(params: str, suffix: str) -> list[str]:
+    pieces = [piece.split("=", 1)[0].strip() for piece in _split_parameters(params)]
+    names: list[str] = []
+    if suffix == ".go":
+        typed = any(len(piece.split()) > 1 for piece in pieces)
+        for piece in pieces:
+            words = piece.split()
+            if len(words) > 1 or typed:
+                names.append(words[0].removeprefix("..."))
+            else:
+                return []
+        return names
+    for piece in pieces:
+        if suffix == ".java":
+            bare = re.sub(r"@\w+(?:\([^)]*\))?|<[^<>]*>|\[\]|\bfinal\b|\.\.\.", " ", piece)
+            found = IDENTIFIER.findall(bare)
+        else:
+            found = IDENTIFIER.findall(re.sub(r"\b(?:val|var|mut|vararg|readonly|public|private|protected)\b", " ", piece.split(":", 1)[0]))
+        if not found:
+            return []
+        names.append(found[-1] if suffix == ".java" else found[0])
+    if suffix == ".rs":
+        names = [name for name in names if name != "self"]
+    return [name for name in names if name != "this"]
+
+
+def _passes_names(match: re.Match[str], suffix: str) -> bool:
     groups = match.groupdict()
-    own = set(IDENTIFIER.findall(groups.get("params") or "")) | {groups.get("single") or ""}
-    passed = IDENTIFIER.findall((match.group("args") or "").replace("...", " "))
-    return all(name in own for name in passed)
+    if groups.get("single"):
+        names = [groups["single"]]
+    else:
+        names = _parameter_names(groups.get("params") or "", suffix)
+    passed = [name.strip().removeprefix("...") for name in (match.group("args") or "").split(",") if name.strip()]
+    return passed == names
 
 
 def forwarders(change: Change, text: str) -> Counter[str] | None:
@@ -508,7 +565,7 @@ def forwarders(change: Change, text: str) -> Counter[str] | None:
         if match.group("name") not in FORWARD_KEYWORDS
         and match.group("callee") not in FORWARD_CALLEES
         and match.group("callee") != match.group("name")
-        and _passes_names(match)
+        and _passes_names(match, suffix)
         and not _satisfies_contract(match, suffix)
     )
 
