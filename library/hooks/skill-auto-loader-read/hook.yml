@@ -1,0 +1,4 @@
+command: python3 {dir}/../skill-auto-loader/skill_auto_loader.py --mode read
+watches: [read]
+not_on: [claude, antigravity, codex]
+timeout: 5
