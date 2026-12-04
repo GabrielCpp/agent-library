@@ -520,6 +520,8 @@ def test_denies_a_forwarding_function(guard: Any, project: Path, name: str, body
         ("a.ts", "items.map((x) => { return g(x); });\n"),
         ("a.ts", "function f() {\n    return f();\n}\n"),
         ("a.go", "func f() bool {\n\tif ok { return g() }\n\treturn h()\n}\n"),
+        ("a.go", "func f() int {\n\tif As(err, &code) { return code.Status() }\n\treturn 0\n}\n"),
+        ("a.ts", "function f() {\n    if (check(x)) { return y.z(x); }\n}\n"),
         ("a.py", "def f(x):\n    return g(x + 1)\n"),
         ("a.py", "def f():\n    return g(CONSTANT)\n"),
         ("a.ts", "function f() {\n    return g(outer);\n}\n"),

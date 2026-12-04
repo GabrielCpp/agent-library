@@ -130,7 +130,8 @@ _CALL = (
 )
 IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
 FORWARD_DECLARATION = re.compile(
-    r"^[ \t]*(?:(?:export|default|public|private|protected|internal|static|async|override|final"
+    r"^[ \t]*(?!(?:else|if|while|for|switch|return|case|do|try|catch|throw|await|yield)\b)"
+    r"(?:(?:export|default|public|private|protected|internal|static|async|override|final"
     r"|abstract|suspend|pub|get|set)\s+)*"
     r"(?:(?:function|func|fun|fn)\s*\*?\s+(?:\([^)]*\)\s*)?|(?:[\w$<>\[\],.?*&]+\s+)?)"
     r"(?P<name>[\w$]+)\s*(?:<[^>(){}]*>)?\s*\((?P<params>[^(){};]*)\)\s*"
