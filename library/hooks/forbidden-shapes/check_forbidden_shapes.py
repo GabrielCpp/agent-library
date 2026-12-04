@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deny a tool call that adds a forbidden shape to a file.
 
-A forbidden shape is a rule with no counter-case, so a machine can hold it. Three are held here.
+A forbidden shape is a rule with no counter-case, so a machine can hold it. Four are held here.
 
 **A code comment.** `check_no_comments.py` owns that rule and its reasons.
 
@@ -10,6 +10,11 @@ under any module, Playwright's `wait_for_timeout`, a `setTimeout` wrapped in a p
 is a guess at how long the work takes. A loaded machine takes longer than the guess. A pause
 inside a loop is poll pacing and passes, and so does `sleep(0)`, which only yields. A Rust source
 file is a test file from its `#[cfg(test)]` line down.
+
+**A tolerance match.** Product code gains a constant named for a tolerance or an epsilon, or a
+comparison of a distance against one. An event handler that guesses who caused an event from how
+close two values are reads fewer inputs than the question needs, and a case inside the window is
+misjudged. A test file passes, because a test may compare floats.
 
 **A load-time effect.** Code that runs when a module loads gains a statement that changes
 something the module does not own: the import path, the environment, the working directory, a
@@ -74,6 +79,11 @@ SPELLED_WAIT = re.compile(
 )
 JS_TIMEOUT = re.compile(r"\btimeout\s*:\s*[\w.$]|\btest\.slow\s*\(")
 JS_SUFFIXES = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
+TOLERANCE_MATCH = re.compile(
+    r"\b\w*(?:TOLERANCE|EPSILON)\w*\s*(?::[^=]+)?=(?!=)"
+    r"|\b(?:Math\.)?abs\s*\(.*\)\s*[<>]=?\s*\w*(?:TOLERANCE|EPSILON)",
+    re.IGNORECASE,
+)
 LOAD_CALLS = frozenset(
     {
         "sys.path.insert",
@@ -283,6 +293,13 @@ def clock_waits(change: Change, text: str) -> Counter[str] | None:
     )
 
 
+def tolerance_matches(change: Change, text: str) -> Counter[str] | None:
+    """Each tolerance constant or tolerance comparison in `text`, or None for a test file."""
+    if is_test_file(change.path):
+        return None
+    return Counter(line for line, bare, _ in scanned(text) if TOLERANCE_MATCH.search(bare))
+
+
 def _is_entry_block(node: ast.stmt) -> bool:
     return (
         isinstance(node, ast.If)
@@ -389,6 +406,16 @@ def _clock_steer(path: str, offenders: list[str]) -> str:
     )
 
 
+def _tolerance_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to add a tolerance match to {path}: {_quoted(offenders)}. "
+        f"A value that is close to another says nothing about who caused an event, and a case "
+        f"inside the window is misjudged. Carry the cause on the event: report from the input "
+        f"that made it, such as the pointer or key handler, or mark the call that issued it and "
+        f"clear the mark on the event that answers it. {ROOT_CAUSE}"
+    )
+
+
 def _load_steer(path: str, offenders: list[str]) -> str:
     return (
         f"Refusing to add a load-time effect to {path}: {_quoted(offenders)}. "
@@ -402,7 +429,11 @@ def _load_steer(path: str, offenders: list[str]) -> str:
     )
 
 
-SHAPES = ((clock_waits, _clock_steer), (load_effects, _load_steer))
+SHAPES = (
+    (clock_waits, _clock_steer),
+    (tolerance_matches, _tolerance_steer),
+    (load_effects, _load_steer),
+)
 
 
 def _on_disk(raw: str) -> str | None:

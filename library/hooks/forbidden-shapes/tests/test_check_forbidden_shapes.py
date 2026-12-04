@@ -402,3 +402,41 @@ def test_a_denial_asks_for_the_root_cause_skill(guard: Any, project: Path) -> No
     reason = guard.hook_decision(_write(project / "tests" / "test_x.py", SLEEPING_TEST))
     assert reason is not None
     assert "`root-cause` skill" in reason
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "const SEEK_MATCH_TOLERANCE = 0.5;",
+        "const epsilon: number = 0.1;",
+        "return Math.abs(player.currentTime() - target) <= SEEK_TOLERANCE;",
+        "if abs(a - b) < MATCH_EPSILON:",
+    ],
+)
+def test_denies_a_tolerance_match_in_product_code(guard: Any, project: Path, line: str) -> None:
+    reason = guard.hook_decision(_write(project / "src" / "player.ts", f"{line}\n"))
+    assert reason is not None
+    assert "tolerance match" in reason
+
+
+def test_allows_a_tolerance_in_a_test_file(guard: Any, project: Path) -> None:
+    body = "const TOLERANCE = 0.01;\nexpect(Math.abs(a - b)).toBeLessThan(TOLERANCE);\n"
+    assert guard.hook_decision(_write(project / "tests" / "close.test.ts", body)) is None
+
+
+def test_allows_a_tolerance_that_was_already_in_the_file(guard: Any, project: Path) -> None:
+    path = project / "src" / "player.ts"
+    path.write_text("const FRAME_TOLERANCE = 0.2;\nlet a = 1;\n", encoding="utf-8")
+    assert guard.hook_decision(_edit(path, "let a = 1;", "let a = 2;")) is None
+
+
+def test_denies_a_second_tolerance_in_a_file_that_has_one(guard: Any, project: Path) -> None:
+    path = project / "src" / "player.ts"
+    path.write_text("const FRAME_TOLERANCE = 0.2;\nlet a = 1;\n", encoding="utf-8")
+    reason = guard.hook_decision(_edit(path, "let a = 1;", "const SEEK_TOLERANCE = 0.5;"))
+    assert reason is not None
+
+
+def test_allows_a_tolerance_word_in_a_string(guard: Any, project: Path) -> None:
+    body = 'const label = "TOLERANCE = 1";\n'
+    assert guard.hook_decision(_write(project / "src" / "label.ts", body)) is None
