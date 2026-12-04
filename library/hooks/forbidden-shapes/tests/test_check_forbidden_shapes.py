@@ -362,6 +362,48 @@ def test_allows_the_same_calls_outside_load_time(
     assert guard.hook_decision(_write(project / "src" / name, body)) is None
 
 
+@pytest.mark.parametrize(
+    ("name", "body", "shown"),
+    [
+        ("a.ts", "const url = new URL((await link.getAttribute('href'))!);\n", "getAttribute('href'))!"),
+        ("a.ts", "const id = credentials!.id;\n", "credentials!.id"),
+        ("a.tsx", "const first = items![0];\n", "items![0]"),
+        ("a.spec.ts", "await run(credentials!);\n", "run(credentials!)"),
+        ("a.mts", "const n = map.get(key)! as number;\n", "map.get(key)!"),
+    ],
+)
+def test_denies_a_non_null_assertion_in_typescript(
+    guard: Any, project: Path, name: str, body: str, shown: str
+) -> None:
+    reason = guard.hook_decision(_write(project / "src" / name, body))
+    assert reason is not None
+    assert "non-null assertion" in reason
+    assert shown in reason
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("a.ts", "if (a !== b || c != d) {\n  stop();\n}\n"),
+        ("a.ts", "const ok = !flag && !(a || b) && !!value;\n"),
+        ("a.ts", "class A {\n  name!: string;\n}\n"),
+        ("a.ts", "const message = 'done!';\nconst other = `wait!`;\n"),
+        ("a.js", "const id = credentials!.id;\n"),
+        ("a.svelte", "<p>Hello world!</p>\n"),
+    ],
+)
+def test_allows_what_is_not_a_non_null_assertion(guard: Any, project: Path, name: str, body: str) -> None:
+    assert guard.hook_decision(_write(project / "src" / name, body)) is None
+
+
+def test_a_file_that_already_holds_a_non_null_assertion_stays_editable(guard: Any, project: Path) -> None:
+    target = project / "src" / "a.ts"
+    target.write_text("const a = x!.y;\nconst b = 1;\n", encoding="utf-8")
+    assert guard.hook_decision(_edit(target, "const b = 1;", "const b = 2;")) is None
+    assert guard.hook_decision(_edit(target, "const b = 1;", "const b = z!.w;")) is not None
+    assert guard.hook_decision(_edit(target, "x!.y", "x?.y")) is None
+
+
 def _repo(root: Path, name: str, text: str) -> Path:
     spec = root / "tests" / name
     spec.parent.mkdir(parents=True, exist_ok=True)

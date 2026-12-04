@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Deny a tool call that adds a forbidden shape to a file.
 
-A forbidden shape is a rule with no counter-case, so a machine can hold it. Four are held here.
+A forbidden shape is a rule with no counter-case, so a machine can hold it. Five are held here.
+
+**A non-null assertion.** A TypeScript file (`.ts`, `.tsx`, `.mts`, `.cts`) gains a `value!`.
+The `!` silences the compiler without checking the value. `!=`, `!==` and a definite-assignment
+`name!: Type` are not assertions.
 
 **A code comment.** `check_no_comments.py` owns that rule and its reasons.
 
@@ -56,6 +60,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,6 +82,8 @@ SPELLED_WAIT = re.compile(
     r"|\bcy\.wait\s*\(\s*\d",
     re.IGNORECASE,
 )
+NON_NULL = re.compile(r"(?<=[\w)\]])!(?![=:])")
+SINGLE_QUOTED = re.compile(r"'(?:\\.|[^'\\])*'")
 JS_TIMEOUT = re.compile(r"\btimeout\s*:\s*[\w.$]|\btest\.slow\s*\(")
 JS_SUFFIXES = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
 TOLERANCE_MATCH = re.compile(
@@ -300,6 +307,11 @@ def tolerance_matches(change: Change, text: str) -> Counter[str] | None:
     return Counter(line for line, bare, _ in scanned(text) if TOLERANCE_MATCH.search(bare))
 
 
+def non_null_assertions(change: Change, text: str) -> Counter[str]:
+    """Each `value!` assertion that `text` holds."""
+    return Counter(line for line, bare, _ in scanned(text) if NON_NULL.search(SINGLE_QUOTED.sub("", bare)))
+
+
 def _is_entry_block(node: ast.stmt) -> bool:
     return (
         isinstance(node, ast.If)
@@ -429,10 +441,65 @@ def _load_steer(path: str, offenders: list[str]) -> str:
     )
 
 
-SHAPES = (
-    (clock_waits, _clock_steer),
-    (tolerance_matches, _tolerance_steer),
-    (load_effects, _load_steer),
+def _non_null_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to add a non-null assertion to {path}: {_quoted(offenders)}. "
+        f"A `!` tells the compiler a value is present and checks nothing, so a missing value "
+        f"fails later as a `TypeError` far from its cause. Narrow the type instead: test the "
+        f"value and return or throw on the missing case, or give the code a function that "
+        f"throws a message naming what was missing, such as `required(value, 'the Insights "
+        f"link href')`. Where the value is present by construction, change the type that "
+        f"allows its absence. Deleting or rewriting an existing `!` is allowed."
+    )
+
+
+def _grew(
+    change: Change,
+    count: Callable[[Change, str], Counter[str] | None],
+    steer: Callable[[str, list[str]], str],
+) -> str | None:
+    before, after = count(change, change.before), count(change, change.after)
+    if before is None or after is None or after.total() <= before.total():
+        return None
+    return steer(comments._relative(change.path), sorted((after - before).elements()))
+
+
+def check_clock_waits(change: Change) -> str | None:
+    return _grew(change, clock_waits, _clock_steer)
+
+
+def check_tolerance_matches(change: Change) -> str | None:
+    return _grew(change, tolerance_matches, _tolerance_steer)
+
+
+def check_load_effects(change: Change) -> str | None:
+    return _grew(change, load_effects, _load_steer)
+
+
+def check_non_null_assertions(change: Change) -> str | None:
+    return _grew(change, non_null_assertions, _non_null_steer)
+
+
+@dataclass(frozen=True)
+class Check:
+    """A rule and the files it reads: `run` returns the denial for a change, or None."""
+
+    files: re.Pattern[str]
+    run: Callable[[Change], str | None]
+
+    def __init__(self, files: str, run: Callable[[Change], str | None]) -> None:
+        object.__setattr__(self, "files", re.compile(files))
+        object.__setattr__(self, "run", run)
+
+    def denial(self, change: Change) -> str | None:
+        return self.run(change) if self.files.search(change.path) else None
+
+
+CHECKS = (
+    Check(r"", check_clock_waits),
+    Check(r"", check_tolerance_matches),
+    Check(r"\.(?:py|go|java|kt|kts|rs|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_load_effects),
+    Check(r"\.(?:ts|tsx|mts|cts)$", check_non_null_assertions),
 )
 
 
@@ -493,11 +560,10 @@ def changes(payload: dict[str, object]) -> list[Change]:
 def grown_shape(found: list[Change]) -> str | None:
     """The denial for the first change whose text holds more of a forbidden shape than before."""
     for change in found:
-        for count, steer in SHAPES:
-            before, after = count(change, change.before), count(change, change.after)
-            if before is None or after is None or after.total() <= before.total():
-                continue
-            return steer(comments._relative(change.path), sorted((after - before).elements()))
+        for check in CHECKS:
+            reason = check.denial(change)
+            if reason is not None:
+                return reason
     return None
 
 
