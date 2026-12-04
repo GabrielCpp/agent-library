@@ -188,6 +188,13 @@ def test_ui_files_trigger_design_a11y_and_async_context_skills(tmp_path: Path) -
     )
     assert (plain_js.returncode, plain_js.stderr) == (0, "")
 
+    non_web_template = run(
+        tmp_path,
+        edit_call("/repo/templates/stablemate-config.toml", "", "concurrency = 1", session="s-toml"),
+    )
+    assert (non_web_template.returncode, non_web_template.stderr) == (0, "")
+    assert run(tmp_path, {"session_id": "s-toml"}, mode="done").stdout == ""
+
 
 def test_apply_patch_triggers_rules_for_codex_copilot_opencode(tmp_path: Path) -> None:
     patch = (
