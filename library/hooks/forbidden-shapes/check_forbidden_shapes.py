@@ -40,7 +40,10 @@ so a nested statement is judged by the headers above it.
 only names, adds no logic: `function hasPlayheadMoved() { return player.seeking(); }`. The
 caller reads the callee's name instead. A call with a literal, an operator, a nested call or a
 second statement is logic and passes. So do a decorated Python function, a dunder method, a
-constructor and a call to `super`. A forwarder that already exists stays editable.
+constructor and a call to `super`. A forwarder that already exists stays editable. Each language exempts the form that may satisfy
+an interface or override a parent: a Go method with a receiver, a Rust function that takes
+`self`, a Java method under `@Override`, a Kotlin `override`, and a TypeScript or JavaScript
+method, as against a `function` declaration or a named arrow.
 
 Each rule is asymmetric the way the comment rule is. A change passes when its count of a shape
 does not grow, so a file that already carries one stays editable and a tree never gains another.
@@ -128,6 +131,11 @@ _CALL = (
     r"\(\s*(?P<args>(?:\.\.\.)?[A-Za-z_$][\w$]*(?:\s*,\s*(?:\.\.\.)?[A-Za-z_$][\w$]*)*)?\s*\)"
     r"(?:\.await)?\s*;?"
 )
+GO_METHOD = re.compile(r"^\s*func\s*\(")
+RUST_SELF = re.compile(r"\bself\b")
+KOTLIN_OVERRIDE = re.compile(r"\boverride\b")
+JAVA_OVERRIDE = re.compile(r"@Override\s*$")
+JS_FUNCTION = re.compile(r"\bfunction\b")
 IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
 FORWARD_DECLARATION = re.compile(
     r"^[ \t]*(?!(?:else|if|while|for|switch|return|case|do|try|catch|throw|await|yield)\b)"
@@ -453,6 +461,22 @@ def _forwarded_call(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.Call | 
     return value
 
 
+def _satisfies_contract(match: re.Match[str], suffix: str) -> bool:
+    """Whether the language marks this forwarder as one an interface or a parent may require."""
+    head = match.group(0)
+    if suffix == ".go":
+        return GO_METHOD.search(head) is not None
+    if suffix == ".rs":
+        return RUST_SELF.search(match.groupdict().get("params") or "") is not None
+    if suffix in (".kt", ".kts"):
+        return KOTLIN_OVERRIDE.search(head) is not None
+    if suffix == ".java":
+        return JAVA_OVERRIDE.search(match.string[: match.start()]) is not None
+    if suffix in JS_SUFFIXES:
+        return match.re is FORWARD_DECLARATION and JS_FUNCTION.search(head) is None
+    return False
+
+
 def _passes_names(match: re.Match[str]) -> bool:
     groups = match.groupdict()
     own = set(IDENTIFIER.findall(groups.get("params") or "")) | {groups.get("single") or ""}
@@ -485,6 +509,7 @@ def forwarders(change: Change, text: str) -> Counter[str] | None:
         and match.group("callee") not in FORWARD_CALLEES
         and match.group("callee") != match.group("name")
         and _passes_names(match)
+        and not _satisfies_contract(match, suffix)
     )
 
 
