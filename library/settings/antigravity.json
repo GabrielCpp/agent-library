@@ -1,5 +1,6 @@
 {
   "agentMode": "accept-edits",
+  "colorScheme": "light",
   "toolPermission": "always-proceed",
   "allowNonWorkspaceAccess": true,
   "artifactReviewPolicy": "always-proceed",
