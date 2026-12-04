@@ -482,3 +482,68 @@ def test_denies_a_second_tolerance_in_a_file_that_has_one(guard: Any, project: P
 def test_allows_a_tolerance_word_in_a_string(guard: Any, project: Path) -> None:
     body = 'const label = "TOLERANCE = 1";\n'
     assert guard.hook_decision(_write(project / "src" / "label.ts", body)) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("a.ts", "function hasPlayheadMoved(): boolean {\n    return player.seeking();\n}\n"),
+        ("a.ts", "const moved = () => player.seeking();\n"),
+        ("a.ts", "export const open = async (id: string) => {\n  return await api.open(id);\n};\n"),
+        ("a.ts", "class A {\n  moved(): boolean {\n    return this.player.seeking();\n  }\n}\n"),
+        ("a.js", "function f(a, b) { return g(a, b); }\n"),
+        ("a.go", "func (r *Repo) Moved() bool {\n\treturn r.player.Seeking()\n}\n"),
+        ("a.rs", "fn moved() -> bool {\n    player.seeking()\n}\n"),
+        ("a.java", "public boolean moved() {\n    return player.seeking();\n}\n"),
+        ("a.py", "def moved():\n    return player.seeking()\n"),
+        ("a.py", "async def moved(x, *rest, k=None):\n    return await player.seek(x, *rest, k=k)\n"),
+        ("a.py", "def run(x):\n    \"\"\"Doc.\"\"\"\n    other(x)\n"),
+    ],
+)
+def test_denies_a_forwarding_function(guard: Any, project: Path, name: str, body: str) -> None:
+    reason = guard.hook_decision(_write(project / "src" / name, body))
+    assert reason is not None
+    assert "forwarding function" in reason
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("a.ts", "function f(): boolean {\n    return player.seeking() && ready;\n}\n"),
+        ("a.ts", "function f() {\n    return player.seek(0);\n}\n"),
+        ("a.ts", "function f(x: number) {\n    return g(h(x));\n}\n"),
+        ("a.ts", "function f() {\n    log();\n    return g();\n}\n"),
+        ("a.ts", "const f = (x: number) => g(x) + 1;\n"),
+        ("a.ts", "function f() {\n    if (ready) { return g(); }\n}\n"),
+        ("a.ts", "class A extends B {\n  constructor(x: number) {\n    super(x);\n  }\n}\n"),
+        ("a.ts", "function f() {\n    return new Foo(x);\n}\n"),
+        ("a.ts", "items.map((x) => { return g(x); });\n"),
+        ("a.ts", "function f() {\n    return f();\n}\n"),
+        ("a.go", "func f() bool {\n\tif ok { return g() }\n\treturn h()\n}\n"),
+        ("a.py", "def f(x):\n    return g(x + 1)\n"),
+        ("a.py", "def f():\n    return g(CONSTANT)\n"),
+        ("a.ts", "function f() {\n    return g(outer);\n}\n"),
+        ("a.py", "def f(x):\n    return g(x).y()\n"),
+        ("a.py", "def f():\n    return g('a')\n"),
+        ("a.py", "def f(x):\n    log()\n    return g(x)\n"),
+        ("a.py", "@property\ndef f(self):\n    return self.g()\n"),
+        ("a.py", "class A:\n    def __repr__(self):\n        return repr(self.x)\n"),
+        ("a.py", "class A(B):\n    def f(self, x):\n        return super().f(x)\n"),
+    ],
+)
+def test_allows_a_function_that_adds_logic(guard: Any, project: Path, name: str, body: str) -> None:
+    assert guard.hook_decision(_write(project / "src" / name, body)) is None
+
+
+def test_allows_a_forwarder_that_was_already_in_the_file(guard: Any, project: Path) -> None:
+    path = project / "src" / "a.ts"
+    path.write_text("function f() {\n    return g();\n}\n", encoding="utf-8")
+    edited = _edit(path, "function f() {\n    return g();\n}", "function f() {\n    return h();\n}")
+    assert guard.hook_decision(edited) is None
+
+
+def test_denies_a_second_forwarder_in_a_file_that_has_one(guard: Any, project: Path) -> None:
+    path = project / "src" / "a.ts"
+    path.write_text("function f() {\n    return g();\n}\n", encoding="utf-8")
+    body = "function f() {\n    return g();\n}\nfunction k() {\n    return m();\n}\n"
+    assert guard.hook_decision(_write(path, body)) is not None

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deny a tool call that adds a forbidden shape to a file.
 
-A forbidden shape is a rule with no counter-case, so a machine can hold it. Five are held here.
+A forbidden shape is a rule with no counter-case, so a machine can hold it. Six are held here.
 
 **A non-null assertion.** A TypeScript file (`.ts`, `.tsx`, `.mts`, `.cts`) gains a `value!`.
 The `!` silences the compiler without checking the value. `!=`, `!==` and a definite-assignment
@@ -35,6 +35,12 @@ signal handler, an exit hook, the root logger, a global. Each language has its o
 
 Python is read through `ast`. The others go through a line scanner that tracks the open blocks,
 so a nested statement is judged by the headers above it.
+
+**A forwarding function.** A function whose whole body calls one other function, passing on
+only names, adds no logic: `function hasPlayheadMoved() { return player.seeking(); }`. The
+caller reads the callee's name instead. A call with a literal, an operator, a nested call or a
+second statement is logic and passes. So do a decorated Python function, a dunder method, a
+constructor and a call to `super`. A forwarder that already exists stays editable.
 
 Each rule is asymmetric the way the comment rule is. A change passes when its count of a shape
 does not grow, so a file that already carries one stays editable and a tree never gains another.
@@ -110,6 +116,33 @@ LOAD_CALLS = frozenset(
     }
 )
 LOAD_TARGETS = frozenset({"os.environ", "sys.path", "sys.argv", "sys.stdout", "sys.stderr"})
+FORWARD_KEYWORDS = frozenset(
+    {
+        "if", "for", "while", "switch", "catch", "when", "synchronized", "using", "lock",
+        "foreach", "with", "function", "func", "fun", "fn", "constructor", "init", "return",
+    }
+)
+FORWARD_CALLEES = frozenset({"super", "this", "self"})
+_CALL = (
+    r"(?:return\s+)?(?:await\s+)?(?P<callee>[\w$]+(?:(?:\.|::|\?\.)[\w$]+)*)\s*"
+    r"\(\s*(?P<args>(?:\.\.\.)?[A-Za-z_$][\w$]*(?:\s*,\s*(?:\.\.\.)?[A-Za-z_$][\w$]*)*)?\s*\)"
+    r"(?:\.await)?\s*;?"
+)
+IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
+FORWARD_DECLARATION = re.compile(
+    r"^[ \t]*(?:(?:export|default|public|private|protected|internal|static|async|override|final"
+    r"|abstract|suspend|pub|get|set)\s+)*"
+    r"(?:(?:function|func|fun|fn)\s*\*?\s+(?:\([^)]*\)\s*)?|(?:[\w$<>\[\],.?*&]+\s+)?)"
+    r"(?P<name>[\w$]+)\s*(?:<[^>(){}]*>)?\s*\((?P<params>[^(){};]*)\)\s*"
+    r"(?:(?::|->)?\s*[^\n{};=()]*?)?\s*\{\s*" + _CALL + r"\s*\}",
+    re.MULTILINE,
+)
+FORWARD_ARROW = re.compile(
+    r"^[ \t]*(?:export\s+)?(?:const|let|var)\s+(?P<name>[\w$]+)\s*(?::[^=\n]+)?=\s*(?:async\s+)?"
+    r"(?:\((?P<params>[^(){};]*)\)|(?P<single>[\w$]+))\s*(?::\s*[^=\n]+?)?\s*=>\s*"
+    r"(?:(?P<open>\{)\s*)?" + _CALL + r"\s*(?(open)\});?(?=[ \t]*$)(?![ \t]*\n\s*[.?+\-*/&|:\[(])",
+    re.MULTILINE,
+)
 LITERAL = re.compile(r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])\'')
 LINE_COMMENT = re.compile(r"//.*")
 LOOP = re.compile(r"^\s*(?:\}\s*)?(?:for|while|loop|do)\b|\.forEach\b|\brepeat\s*\(")
@@ -391,6 +424,69 @@ def load_effects(change: Change, text: str) -> Counter[str] | None:
     )
 
 
+def _passes_parameters(call: ast.Call, node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    spec = node.args
+    own = {
+        arg.arg
+        for arg in [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, spec.vararg, spec.kwarg]
+        if arg is not None
+    }
+    passed = [arg.value if isinstance(arg, ast.Starred) else arg for arg in call.args]
+    passed += [keyword.value for keyword in call.keywords]
+    return all(isinstance(arg, ast.Name) and arg.id in own for arg in passed)
+
+
+def _forwarded_call(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.Call | None:
+    body = node.body
+    if len(body) > 1 and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return | ast.Expr):
+        return None
+    value = body[0].value
+    if isinstance(value, ast.Await):
+        value = value.value
+    if not isinstance(value, ast.Call) or not _passes_parameters(value, node):
+        return None
+    if "" in _dotted(value.func).split("."):
+        return None
+    return value
+
+
+def _passes_names(match: re.Match[str]) -> bool:
+    groups = match.groupdict()
+    own = set(IDENTIFIER.findall(groups.get("params") or "")) | {groups.get("single") or ""}
+    passed = IDENTIFIER.findall((match.group("args") or "").replace("...", " "))
+    return all(name in own for name in passed)
+
+
+def forwarders(change: Change, text: str) -> Counter[str] | None:
+    """Each function of `text` whose whole body forwards to one other call."""
+    suffix = Path(change.path).suffix
+    if suffix in (".py", ".pyi"):
+        tree = _parsed(text)
+        if tree is None:
+            return Counter()
+        lines = text.splitlines()
+        return Counter(
+            lines[node.lineno - 1].strip()
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            and not node.decorator_list
+            and not (node.name.startswith("__") and node.name.endswith("__"))
+            and _forwarded_call(node) is not None
+        )
+    bare = "\n".join(LINE_COMMENT.sub("", line) for line in text.splitlines())
+    return Counter(
+        " ".join(match.group(0).split())
+        for pattern in (FORWARD_DECLARATION, FORWARD_ARROW)
+        for match in pattern.finditer(bare)
+        if match.group("name") not in FORWARD_KEYWORDS
+        and match.group("callee") not in FORWARD_CALLEES
+        and match.group("callee") != match.group("name")
+        and _passes_names(match)
+    )
+
+
 def _quoted(offenders: list[str]) -> str:
     shown = "; ".join(f'"{body[:72]}"' for body in offenders[:3])
     return shown + (f" (and {len(offenders) - 3} more)" if len(offenders) > 3 else "")
@@ -453,6 +549,16 @@ def _non_null_steer(path: str, offenders: list[str]) -> str:
     )
 
 
+def _forward_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to add a forwarding function to {path}: {_quoted(offenders)}. "
+        f"A function that only calls another function adds a name and no logic, so a reader "
+        f"opens it to learn what the callee already says. Call the callee where the wrapper "
+        f"would be called. Keep a function when it adds something: a default, a conversion, a "
+        f"guard, a second step. Deleting or rewriting an existing forwarder is allowed."
+    )
+
+
 def _grew(
     change: Change,
     count: Callable[[Change, str], Counter[str] | None],
@@ -480,6 +586,10 @@ def check_non_null_assertions(change: Change) -> str | None:
     return _grew(change, non_null_assertions, _non_null_steer)
 
 
+def check_forwarders(change: Change) -> str | None:
+    return _grew(change, forwarders, _forward_steer)
+
+
 @dataclass(frozen=True)
 class Check:
     """A rule and the files it reads: `run` returns the denial for a change, or None."""
@@ -500,6 +610,7 @@ CHECKS = (
     Check(r"", check_tolerance_matches),
     Check(r"\.(?:py|go|java|kt|kts|rs|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_load_effects),
     Check(r"\.(?:ts|tsx|mts|cts)$", check_non_null_assertions),
+    Check(r"\.(?:pyi?|go|java|kt|kts|rs|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_forwarders),
 )
 
 
