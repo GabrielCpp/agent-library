@@ -98,25 +98,14 @@ cli = "claude"
 deny = []
 
 [groom.dispatch.loop-runner]
-command = "workhorse-loop-runner"
 concurrency = 1
-
-[[groom.dispatch.loop-runner.params]]
-name = "plan"
-label = "Plan path"
-required = true
-template = "/goal implement all phases of plan {value}. Commit your work before finishing"
-
-[[groom.dispatch.loop-runner.params]]
-name = "cli"
-label = "Agent CLI"
-type = "select"
 
 [user_library.claude]
 packs = [
     "general",
     "stablemate",
 ]
+prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check"]
 agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile"]
@@ -128,6 +117,7 @@ packs = [
     "general",
     "stablemate",
 ]
+prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker"]
@@ -139,6 +129,7 @@ packs = [
     "general",
     "stablemate",
 ]
+prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile"]
@@ -149,6 +140,11 @@ roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker"]
 mcp = ["maestro"]
+
+[user_library.antigravity]
+roots = ["personal-rules"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check"]
+settings = ["antigravity"]
 
 [profiles.codex.delegates.lookup]
 model = "@gpt-6-luna"
