@@ -118,7 +118,7 @@ packs = [
     "stablemate",
 ]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "method-skill-edits", "follow-up-check"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check"]
 agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile"]
 mcp = ["groom"]
 settings = ["claude"]
@@ -129,7 +129,7 @@ packs = [
     "stablemate",
 ]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker"]
 mcp = ["playwright", "maestro"]
 settings = ["codex"]
@@ -140,13 +140,13 @@ packs = [
     "stablemate",
 ]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile"]
 settings = ["copilot"]
 
 [user_library.opencode]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker"]
 mcp = ["maestro"]
 

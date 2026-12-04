@@ -1,0 +1,250 @@
+max_per_block: 3
+rules:
+  - id: root-cause-escape-hatch
+    skill: root-cause
+    when: edit
+    paths:
+      - "**/*.py"
+      - "**/*.pyi"
+      - "**/*.ts"
+      - "**/*.tsx"
+      - "**/*.js"
+      - "**/*.jsx"
+      - "**/*.mjs"
+      - "**/*.go"
+      - "**/*.dart"
+      - "**/*.kt"
+      - "**/*.kts"
+      - "**/*.java"
+      - "**/*.swift"
+      - "**/*.rs"
+      - "**/*.php"
+      - "**/*.rb"
+      - "**/*.sh"
+      - "**/*.bash"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/spec/**"
+      - "**/e2e/**"
+      - "**/test_*"
+      - "**/*_test.*"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+    moves:
+      - what: a broad except
+        pattern: '\bexcept\s*(?:\(?\s*(?:Base)?Exception\b[^:]*)?:'
+      - what: an empty catch
+        pattern: '\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}'
+      - what: a retry
+        pattern: '\bretr(?:y|ies|ying)\b|\bmax_attempts\b|\bbackoff\b'
+        ignore_case: true
+      - what: a sleep
+        pattern: '\btime\.sleep\(|\basyncio\.sleep\(|\btime\.Sleep\(|\bThread\.sleep\('
+      - what: a fallback
+        pattern: '\bfall_?back\b'
+        ignore_case: true
+      - what: a lint or type ignore
+        pattern: '#\s*(?:noqa|type:\s*ignore|ty:\s*ignore|pyright:\s*ignore)|@ts-(?:ignore|expect-error|nocheck)|eslint-disable|//\s*nolint|@Suppress\(|@SuppressWarnings\('
+      - what: a waiver
+        pattern: '\bwaive[rds]?\b|\ballow_?list\b|\bexempt(?:ion)?s?\b|\bknown_failures?\b'
+        ignore_case: true
+      - what: a shell error swallowed
+        pattern: '\|\|\s*true\b'
+    message: >-
+      This edit adds {what} to {path}. That is an escape hatch, the move the root-cause
+      skill exists for. Load root-cause and write the why-chain for this fix before the
+      edit. If the chain ends at a core property of the problem, retry the edit unchanged.
+      Otherwise fix the origin instead. This check fires once per session.
+
+  - id: root-cause-skipped-test
+    skill: root-cause
+    when: edit
+    paths:
+      - "**/*.py"
+      - "**/*.pyi"
+      - "**/*.ts"
+      - "**/*.tsx"
+      - "**/*.js"
+      - "**/*.jsx"
+      - "**/*.mjs"
+      - "**/*.go"
+      - "**/*.dart"
+      - "**/*.kt"
+      - "**/*.kts"
+      - "**/*.java"
+      - "**/*.swift"
+      - "**/*.rs"
+      - "**/*.php"
+      - "**/*.rb"
+      - "**/*.sh"
+      - "**/*.bash"
+    moves:
+      - what: a skipped test
+        pattern: '\bpytest\.mark\.(?:skip|skipif|xfail)\b|\bpytest\.(?:skip|xfail)\(|\b(?:it|test|describe)\.(?:skip|todo)\(|\bt\.Skip\(|@(?:Disabled|Ignore)\b'
+    message: >-
+      This edit adds {what} to {path}. That is an escape hatch, the move the root-cause
+      skill exists for. Load root-cause and write the why-chain for this fix before the
+      edit. If the chain ends at a core property of the problem, retry the edit unchanged.
+      Otherwise fix the origin instead. This check fires once per session.
+
+  - id: vet-proposal-carrier
+    skill: vet-proposal
+    when: edit
+    paths:
+      - "**/*.py"
+      - "**/*.pyi"
+      - "**/*.ts"
+      - "**/*.tsx"
+      - "**/*.js"
+      - "**/*.jsx"
+      - "**/*.mjs"
+      - "**/*.go"
+      - "**/*.dart"
+      - "**/*.kt"
+      - "**/*.kts"
+      - "**/*.java"
+      - "**/*.swift"
+      - "**/*.rs"
+      - "**/*.php"
+      - "**/*.rb"
+      - "**/*.sh"
+      - "**/*.bash"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/spec/**"
+      - "**/e2e/**"
+      - "**/test_*"
+      - "**/*_test.*"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+    moves:
+      - what: a command-line flag
+        pattern: '\badd_argument\(\s*[''"]-|@click\.option\(|\btyper\.Option\(|\bflag\.(?:String|Bool|Int|Duration|Float)(?:Var)?\('
+      - what: a setting read from the environment
+        pattern: '\bos\.environ\.get\(|\bos\.getenv\(|\bos\.environ\[|\bprocess\.env\.\w|\bos\.Getenv\('
+      - what: a set of kinds
+        pattern: '\bLiteral\[|\bclass\s+\w+\((?:Str|Int)?Enum\)'
+    message: >-
+      This edit adds {what} to {path}. A new carrier is the move the vet-proposal skill
+      exists for. Load vet-proposal and vet it: name who needs it and the variable it
+      stands for. Then retry the edit, or drop it. This check fires once per session.
+
+  - id: vet-proposal-plan-row
+    skill: vet-proposal
+    when: edit
+    ignore_write: true
+    paths:
+      - "**/plans/*.md"
+      - "**/plan/*.md"
+      - "**/stories/*.md"
+      - "**/epics/*.md"
+      - "**/*plan*.md"
+    moves:
+      - what: a row to a plan
+        pattern: '^\s*(?:[-*+] |\d+\. |\|(?!\s*-+\s*\|))'
+        multiline: true
+    message: >-
+      This edit adds {what} to {path}. A new carrier is the move the vet-proposal skill
+      exists for. Load vet-proposal and vet it: name who needs it and the variable it
+      stands for. Then retry the edit, or drop it. This check fires once per session.
+
+  - id: ui-design-system-surface
+    skill: ui-design-system
+    when: edit
+    paths:
+      - "**/*.css"
+      - "**/*.scss"
+      - "**/*.html"
+      - "**/*.jsx"
+      - "**/*.tsx"
+      - "**/*.vue"
+      - "**/*.svelte"
+      - "**/templates/**"
+      - "**/assets/**/*.js"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+    message: >-
+      This edit touches UI file {path}. Load ui-design-system before styling or modifying
+      UI surfaces so tokens, dark-theme native controls, and contrast stay consistent.
+      Then retry the edit. This check fires once per session.
+
+  - id: ui-accessibility-surface
+    skill: ui-accessibility
+    when: edit
+    paths:
+      - "**/*.html"
+      - "**/*.jsx"
+      - "**/*.tsx"
+      - "**/*.vue"
+      - "**/*.svelte"
+      - "**/templates/**"
+      - "**/assets/**/*.js"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+    message: >-
+      This edit touches UI file {path}. Load ui-accessibility before changing interactive
+      markup or widgets so roles, names, focus, keyboard use, and contrast are built in.
+      Then retry the edit. This check fires once per session.
+
+  - id: ui-context-ownership-async
+    skill: ui-context-ownership
+    when: edit
+    paths:
+      - "**/*.jsx"
+      - "**/*.tsx"
+      - "**/*.vue"
+      - "**/*.svelte"
+      - "**/assets/**/*.js"
+      - "**/assets/**/*.ts"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+    moves:
+      - what: an async UI flow
+        pattern: '\bfetch\(|\basync\b|\bawait\b|\baddEventListener\('
+    message: >-
+      This edit adds {what} in {path}. Load ui-context-ownership before writing async UI
+      handlers or write locks so stale responses and split locks cannot slip in. Then
+      retry the edit. This check fires once per session.
+
+  - id: proof-of-work-ui-visual
+    skill: proof-of-work
+    when: done
+    paths:
+      - "**/*.css"
+      - "**/*.scss"
+      - "**/*.html"
+      - "**/*.jsx"
+      - "**/*.tsx"
+      - "**/*.vue"
+      - "**/*.svelte"
+      - "**/templates/**"
+      - "**/assets/**/*.js"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+    evidence:
+      image_read: true
+    message: >-
+      This session edited web UI file(s) ({paths}) with no screenshot inspected after the
+      last UI edit. Load proof-of-work (references/surfaces.md, Interactive UI), capture
+      and inspect screenshots at 1920x1080 and 1280x720 with populated data, verify modal
+      bounds and dark-theme controls, and run axe on opened states before ending the turn.
