@@ -345,3 +345,25 @@ def test_claude_style_heredoc_message_still_gets_the_checks(
     assert run(env, rewritten(env, CLAUDE_MESSAGE, repo), repo) == 0
 
     assert check_log(env)[0][4] == "tracked.txt,"
+
+
+def test_antigravity_allows_a_plain_commit_with_the_rewrite(env: dict[str, str], repo: Path) -> None:
+    command = "cd sub && git add kept.txt && git commit -m x"
+    out = guard(env, command, repo, harness="antigravity")
+    assert out is not None
+    hook = out["hookSpecificOutput"]
+    assert hook["permissionDecision"] == "allow"
+    assert hook["updatedInput"]["command"].endswith("&& git commit -m x")
+    assert "timeout" not in hook["updatedInput"]
+
+
+def test_antigravity_refuses_any_other_commit_and_hands_back_the_rewrite(
+    env: dict[str, str], repo: Path
+) -> None:
+    out = guard(env, "make lint && git commit -m x", repo, harness="antigravity")
+    assert out is not None
+    hook = out["hookSpecificOutput"]
+    assert hook["permissionDecision"] == "deny"
+    assert "make lint && (cd " in hook["permissionDecisionReason"]
+    replay = hook["permissionDecisionReason"].split("\n", 1)[1]
+    assert guard(env, replay, repo, harness="antigravity") is None

@@ -343,11 +343,11 @@ def approved(command: str) -> bool:
 def answer(harness: str, call: dict, rewritten: str, original: str, budget: float) -> dict:
     tool_input = dict(call.get("tool_input") or {})
     tool_input["command"] = rewritten
-    if harness != "codex":
+    if harness not in ("codex", "antigravity"):
         timeout = tool_input.get("timeout")
         base = timeout if isinstance(timeout, (int, float)) and timeout > 0 else DEFAULT_TIMEOUT_MS
         tool_input["timeout"] = int(min(MAX_TIMEOUT_MS, base + budget * 1000))
-    if harness == "codex" or call.get("permission_mode") == "auto":
+    if harness in ("codex", "antigravity") or call.get("permission_mode") == "auto":
         if approved(original):
             return {
                 "hookSpecificOutput": {
