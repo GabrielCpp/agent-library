@@ -26,7 +26,17 @@
       "SendToProject",
       "SendToProjectContext",
       "LSP",
-      "AskUserQuestion"
+      "AskUserQuestion",
+      "Workflow",
+      "ScheduleWakeup",
+      "ReportFindings",
+      "ShareOnboardingGuide",
+      "Agent(Explore)",
+      "Agent(Plan)",
+      "Agent(general-purpose)",
+      "Agent(claude)",
+      "Agent(statusline-setup)",
+      "Agent(claude-code-guide)"
     ]
   },
   "model": "claude-opus-5-5",

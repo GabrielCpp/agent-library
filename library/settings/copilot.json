@@ -1,6 +1,18 @@
 {
-  "model": "claude-opus-5.5",
+  "model": "gemini-4-neon",
   "effortLevel": "medium",
   "connectors": false,
-  "banner": "never"
+  "banner": "never",
+  "experimental": false,
+  "toolSearch": true,
+  "askUser": false,
+  "imageGeneration": false,
+  "memory": false,
+  "extensions": {
+    "enabled": false
+  },
+  "disabledMcpServers": [
+    "github-mcp-server",
+    "githubiq"
+  ]
 }
