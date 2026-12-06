@@ -42,7 +42,11 @@ PROPOSAL = re.compile(
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 HAND_BACK = re.compile(r"\b(?:push|merge|force|publish|release|deploy|delete|remove|rm|send|post)\w*\b", re.IGNORECASE)
 WHOLE_FIRST = re.compile(
-    r'"skill"\s*:\s*"(?:[\w-]*[:-])?whole-first"|<command-name>/?(?:[\w-]*[:-])?whole-first</command-name>'
+    r'"skill"\s*:\s*"(?:[\w-]*[:-])?whole-first"'
+    r'|<command-name>/?(?:[\w-]*[:-])?whole-first</command-name>'
+    r'|<USER_REQUEST>(?:\s|\\n)*/(?:[\w-]*[:-])?whole-first\b'
+    r'|[/\\](?:[\w-]*[:-])?whole-first[/\\]SKILL\.md',
+    re.IGNORECASE,
 )
 REASON = (
     "Your reply ends by offering or proposing more work: \"{line}\". That is the move the "
@@ -68,6 +72,8 @@ def message_text(entry: dict[str, object]) -> str:
 
 
 def is_human_prompt(entry: dict[str, object]) -> bool:
+    if entry.get("source") == "USER_EXPLICIT" and entry.get("type") == "USER_INPUT":
+        return True
     if entry.get("type") != "user" or entry.get("isMeta") is True or entry.get("isSidechain") is True:
         return False
     message = as_object(entry.get("message")) or {}
@@ -101,6 +107,10 @@ def read_session(transcript: object) -> tuple[str, bool]:
             if entry.get("type") == "assistant":
                 said = message_text(entry)
                 if said.strip():
+                    reply = said
+            elif entry.get("type") == "PLANNER_RESPONSE":
+                said = entry.get("content")
+                if isinstance(said, str) and said.strip():
                     reply = said
     return reply, loaded
 

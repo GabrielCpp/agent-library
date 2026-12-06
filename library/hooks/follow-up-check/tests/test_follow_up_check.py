@@ -159,3 +159,54 @@ def test_a_label_quoted_in_code_passes_when_the_closing_window_starts_inside_the
     quoted = "- **Change:** the label ends in a colon or a period. So `**Follow-up.**`, `Follow-up.` and `Next steps.` count, as before."
     for filler in range(560, 700, 7):
         assert held(run(tmp_path, [user("fix it"), reply(f"Done.\n{quoted}\n{'z' * filler}")])) is None
+
+
+def agy_user(text: str) -> dict[str, object]:
+    return {"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": f"<USER_REQUEST>\n{text}\n</USER_REQUEST>"}
+
+
+def agy_reply(text: str) -> dict[str, object]:
+    return {"source": "MODEL", "type": "PLANNER_RESPONSE", "content": text}
+
+
+def agy_skill_read(path: str) -> dict[str, object]:
+    return {"source": "MODEL", "type": "PLANNER_RESPONSE", "tool_calls": [{"name": "read_file", "args": {"Path": json.dumps(path)}}]}
+
+
+def test_antigravity_offer_and_follow_up_hold_the_turn(tmp_path: Path) -> None:
+    offer = held(run(tmp_path, [agy_user("fix it"), agy_reply("Fixed.\n\nWant me to add tests too?")]))
+    assert offer is not None
+    assert "Load whole-first" in offer
+
+    follow_up = held(run(tmp_path, [agy_user("fix it"), agy_reply("Fixed.\n\nFollow-up: move cache to SQLite.")]))
+    assert follow_up is not None
+
+
+def test_antigravity_whole_first_read_and_slash_clear_follow_up_not_offer(tmp_path: Path) -> None:
+    read_entries = [
+        agy_user("plan"),
+        agy_skill_read("/home/u/.agents/skills/whole-first/SKILL.md"),
+        agy_reply("ok"),
+        agy_user("fix it"),
+        agy_reply("Fixed.\n\nFollow-up: move cache to SQLite."),
+    ]
+    assert held(run(tmp_path, read_entries)) is None
+
+    slash_entries = [
+        agy_user("/whole-first check it"),
+        agy_reply("Fixed.\n\nFollow-up: move cache to SQLite."),
+    ]
+    assert held(run(tmp_path, slash_entries)) is None
+
+    offer_entries = [
+        agy_user("plan"),
+        agy_skill_read("/home/u/.agents/skills/whole-first/SKILL.md"),
+        agy_user("fix it"),
+        agy_reply("Fixed.\n\nShall I add the cache too?"),
+    ]
+    assert held(run(tmp_path, offer_entries)) is not None
+
+
+def test_antigravity_only_reply_after_latest_user_input_counts(tmp_path: Path) -> None:
+    entries = [agy_user("one"), agy_reply("Want me to add tests?"), agy_user("no, fix it"), agy_reply("Fixed.")]
+    assert held(run(tmp_path, entries)) is None
