@@ -75,6 +75,7 @@ parse_json: Callable[[str], object] = json.loads
 MAX_TIMEOUT_MS = 600_000
 KILL_AFTER_SECONDS = 5
 NATIVE_HARNESSES = {"claude", "opencode"}
+REFUSE_ONLY_HARNESSES = {"antigravity"}
 TIMEOUT_PROGRAMS = ("timeout", "gtimeout")
 TIMEOUT_VALUE_OPTIONS = {"-k", "-s", "--kill-after", "--signal"}
 SHELLS = {"bash", "sh"}
@@ -412,6 +413,11 @@ WRAPPED_REFUSAL = (
     "Blocked: estimate how long this command will take and start it with `timeout <seconds>`"
     " set to ~2x that estimate (max 600), or run it in the background for long jobs. Then retry."
 )
+LEARNED_REFUSAL = (
+    "Blocked: this command usually needs `timeout {seconds}` (learned from past runs)."
+    " Start it with `timeout {seconds}` (or another estimate, max 600), or run it as a daemon"
+    " for long jobs. Then retry."
+)
 
 
 def refuse(reason: str) -> Output:
@@ -448,12 +454,15 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
         cache.record([name for name in (exact, sig) if name], own_ms)
         margin = valid_timeout(own_ms + KILL_AFTER_SECONDS * 1000)
         return rewrite(dict(tool_input, timeout=margin))
-    program = None if native else timeout_program()
-    if not native and program is None:
+    refuse_only = harness in REFUSE_ONLY_HARNESSES
+    program = None if (native or refuse_only) else timeout_program()
+    if not native and not refuse_only and program is None:
         return None
     timeout = cache.lookup(exact, sig)
     if timeout is None:
-        return refuse(WRAPPED_REFUSAL if program else NATIVE_REFUSAL)
+        return refuse(WRAPPED_REFUSAL if (program or refuse_only) else NATIVE_REFUSAL)
+    if refuse_only:
+        return refuse(LEARNED_REFUSAL.format(seconds=-(-timeout // 1000)))
     if program is None:
         return rewrite(dict(tool_input, timeout=timeout))
     return rewrite(dict(tool_input, command=wrapped(command, timeout, program)))
