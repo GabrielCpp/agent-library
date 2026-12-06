@@ -1,5 +1,5 @@
 command: python3 {dir}/follow_up_check.py
 when: done
-not_on: [codex, copilot, opencode]
+not_on: [codex, copilot, opencode, pi]
 timeout: 10
 status: Checking the reply for an offer of more work
