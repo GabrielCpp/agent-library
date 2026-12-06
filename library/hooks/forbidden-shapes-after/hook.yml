@@ -1,6 +1,0 @@
-command: python3 -B {dir}/../forbidden-shapes/check_forbidden_shapes.py --after
-when: after
-watches: [edit, shell]
-not_on: [copilot, antigravity, opencode, pi]
-timeout: 10
-status: Checking the worktree for forbidden shapes

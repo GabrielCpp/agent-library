@@ -798,9 +798,9 @@ def worktree_changes(cwd: str) -> list[Change]:
 
 
 def after_decision(payload: dict[str, object]) -> str | None:
-    """The reason for a PostToolUse payload whose worktree holds more of a forbidden shape than HEAD."""
+    """The reason for a Stop payload whose worktree holds more of a forbidden shape than HEAD."""
     cwd = payload.get("cwd")
-    if _off() or not isinstance(cwd, str):
+    if _off() or payload.get("stop_hook_active") or not isinstance(cwd, str):
         return None
     return grown_shape(worktree_changes(cwd))
 

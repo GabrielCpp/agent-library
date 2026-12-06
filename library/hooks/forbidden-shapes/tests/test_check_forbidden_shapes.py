@@ -440,6 +440,12 @@ def test_after_ignores_a_timeout_in_a_file_that_is_not_a_test(guard: Any, tmp_pa
     assert guard.after_decision({"cwd": str(tmp_path), "tool_name": "Bash"}) is None
 
 
+def test_after_allows_when_stop_hook_is_already_active(guard: Any, tmp_path: Path) -> None:
+    spec = _repo(tmp_path, "a.spec.ts", "await expect(page).toBeVisible();\n")
+    spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\n", encoding="utf-8")
+    assert guard.after_decision({"cwd": str(tmp_path), "stop_hook_active": True}) is None
+
+
 def test_a_denial_asks_for_the_root_cause_skill(guard: Any, project: Path) -> None:
     reason = guard.hook_decision(_write(project / "tests" / "test_x.py", SLEEPING_TEST))
     assert reason is not None
