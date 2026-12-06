@@ -295,3 +295,29 @@ def test_off_switch_and_unreadable_input_pass(tmp_path: Path) -> None:
         check=False,
     )
     assert bad.returncode == 0
+
+
+def test_multi_edit_triggers_rule_on_second_chunk_and_replace_file_content_counts_at_done(tmp_path: Path) -> None:
+    multi = {
+        "session_id": "s-multi",
+        "tool_name": "MultiEdit",
+        "tool_input": {
+            "file_path": "/repo/app/core.py",
+            "edits": [
+                {"old_string": "a = 1", "new_string": "a = 2"},
+                {"old_string": "go()", "new_string": "time.sleep(1)\ngo()"},
+            ],
+        },
+    }
+    hit = run(tmp_path, multi)
+    assert hit.returncode == 2
+    assert "Load root-cause" in hit.stderr
+
+    loaded = [agy_skill_read("/home/u/.agents/skills/ui-design-system/SKILL.md")]
+    assert run(tmp_path, edit_call("/repo/styles/dashboard.css", "", ".a {}", session="s-rfc"), transcript=loaded).returncode == 0
+    stale = [
+        {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "read_file", "args": {"Path": '"/tmp/old.png"'}}]},
+        {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "replace_file_content", "args": {"TargetFile": '"/repo/styles/dashboard.css"'}}]},
+    ]
+    blocked = run(tmp_path, {"session_id": "s-rfc"}, mode="done", transcript=stale)
+    assert json.loads(blocked.stdout)["decision"] == "block"

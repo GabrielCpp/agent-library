@@ -344,7 +344,10 @@ def image_inspected_after_edits(transcript: object, edited_paths: list[str], sta
     try:
         with open(transcript, encoding="utf-8", errors="ignore") as lines:
             for idx, line in enumerate(lines):
-                is_edit = any(tok in line for tok in ('"edit_file"', '"write_file"', '"Edit"', '"Write"', '"MultiEdit"', '"apply_patch"'))
+                is_edit = any(tok in line for tok in (
+                    '"edit_file"', '"write_file"', '"replace_file_content"', '"multi_replace_file_content"',
+                    '"write_to_file"', '"Edit"', '"Write"', '"MultiEdit"', '"apply_patch"',
+                ))
                 if is_edit and any(name in line for name in basenames):
                     last_edit_line = idx
                 is_read = any(tok in line for tok in ('"read_file"', '"view_file"', '"Read"'))
