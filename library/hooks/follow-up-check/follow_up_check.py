@@ -45,7 +45,7 @@ WHOLE_FIRST = re.compile(
     r'"skill"\s*:\s*"(?:[\w-]*[:-])?whole-first"'
     r'|<command-name>/?(?:[\w-]*[:-])?whole-first</command-name>'
     r'|<USER_REQUEST>(?:\s|\\n)*/(?:[\w-]*[:-])?whole-first\b'
-    r'|[/\\](?:[\w-]*[:-])?whole-first[/\\]SKILL\.md',
+    r'|"(?:file_path|path|Path)"\s*:\s*"(?:\\")?[^"\s]*[/\\](?:[\w-]*[:-])?whole-first[/\\]SKILL\.md(?:\\")?"',
     re.IGNORECASE,
 )
 REASON = (

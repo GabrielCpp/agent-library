@@ -114,6 +114,24 @@ def test_a_follow_up_passes_once_whole_first_loaded(tmp_path: Path) -> None:
     assert held(run(tmp_path, entries)) is None
 
 
+def test_a_follow_up_holds_when_whole_first_is_only_a_path_in_a_command(tmp_path: Path) -> None:
+    listing = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+               "input": {"command": "wc -l method/whole-first/SKILL.md method/grill/SKILL.md"}}]}}
+    output = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
+              "tool_use_id": "t1", "content": "  185 method/whole-first/SKILL.md"}]}}
+    entries = [user("plan"), listing, output, reply("ok"), user("fix it"),
+               reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
+    assert held(run(tmp_path, entries)) is not None
+
+
+def test_a_follow_up_passes_once_whole_first_read_as_a_file(tmp_path: Path) -> None:
+    read = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read",
+            "input": {"file_path": "/home/u/.claude/skills/whole-first/SKILL.md"}}]}}
+    entries = [user("plan"), read, reply("ok"), user("fix it"),
+               reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
+    assert held(run(tmp_path, entries)) is None
+
+
 def test_an_offer_holds_even_after_whole_first_loaded(tmp_path: Path) -> None:
     entries = [user("plan"), skill_load("whole-first"), reply("ok"), user("fix it"),
                reply("Fixed.\n\nWant me to add the cache too?")]
