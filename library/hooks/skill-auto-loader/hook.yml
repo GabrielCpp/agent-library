@@ -1,4 +1,13 @@
-command: python3 {dir}/skill_auto_loader.py --mode edit
-watches: [edit]
-timeout: 5
-status: Checking whether the edit needs a skill
+- command: python3 {dir}/skill_auto_loader.py --mode edit
+  watches: [edit]
+  timeout: 5
+  status: Checking whether the edit needs a skill
+- command: python3 {dir}/skill_auto_loader.py --mode read
+  watches: [read]
+  not_on: [claude, antigravity, codex]
+  timeout: 5
+- command: python3 {dir}/skill_auto_loader.py --mode done
+  when: done
+  not_on: [opencode, pi]
+  timeout: 10
+  status: Checking required verification before stopping

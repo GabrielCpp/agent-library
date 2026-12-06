@@ -1,5 +1,0 @@
-command: python3 {dir}/../skill-auto-loader/skill_auto_loader.py --mode done
-when: done
-not_on: [opencode, pi]
-timeout: 10
-status: Checking required verification before stopping
