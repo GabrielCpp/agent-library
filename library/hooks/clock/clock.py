@@ -53,6 +53,8 @@ WAITED = (
     "and run the narrowest command that answers it. A suite that makes you wait this long is "
     "a defect of its own: record it as a follow-up with its duration. "
 )
+AGY_CREATED = re.compile(r"^Created At:\s*(\S+)", re.MULTILINE)
+AGY_COMPLETED = re.compile(r"^Completed At:\s*(\S+)", re.MULTILINE)
 
 
 def call_label(block: dict[str, object]) -> str:
@@ -96,8 +98,66 @@ def waits(transcript: object, since: float) -> list[tuple[float, str]]:
     return found
 
 
-def waited_line(transcript: object, since: float, elapsed: float) -> str:
-    found = waits(transcript, since)
+def agy_call_label(block: dict[str, object]) -> str:
+    tool = str(block.get("name") or "")
+    args = as_object(block.get("args")) or {}
+    raw = args.get("CommandLine") if tool == "run_command" else args.get("toolSummary")
+    if isinstance(raw, str):
+        try:
+            unquoted = parse_json(raw)
+            if isinstance(unquoted, str):
+                raw = unquoted
+        except ValueError:
+            pass
+        label = " ".join(raw.split())[:80]
+        if label:
+            return f"`{label}`"
+    return tool
+
+
+def agy_waits(transcript: object, since: float) -> list[tuple[float, str]]:
+    if not isinstance(transcript, str) or not transcript:
+        return []
+    pending: list[str] = []
+    found: list[tuple[float, str]] = []
+    try:
+        with open(transcript, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    entry = as_object(parse_json(line))
+                    if not entry:
+                        continue
+                    kind = entry.get("type")
+                    if kind == "PLANNER_RESPONSE":
+                        calls = entry.get("tool_calls")
+                        pending = [
+                            agy_call_label(item)
+                            for item in (cast("list[object]", calls) if isinstance(calls, list) else [])
+                            if isinstance(item, dict)
+                        ]
+                        continue
+                    if kind != "GENERIC":
+                        continue
+                    label = pending.pop(0) if pending else "tool"
+                    content = entry.get("content")
+                    if not isinstance(content, str):
+                        continue
+                    m_start = AGY_CREATED.search(content[:200])
+                    m_end = AGY_COMPLETED.search(content[:200])
+                    if not m_start or not m_end:
+                        continue
+                    begun, ended = parse_time(m_start.group(1)), parse_time(m_end.group(1))
+                    if begun >= since and ended - begun >= WAIT_FLOOR_S:
+                        found.append((ended - begun, label))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    return found
+
+
+def waited_line(transcript: object, since: float, elapsed: float, harness: str = "claude") -> str:
+    found = agy_waits(transcript, since) if harness == "antigravity" else waits(transcript, since)
     waited = sum(seconds for seconds, _ in found)
     if not found or waited < elapsed * WAIT_SHARE:
         return ""
@@ -286,7 +346,7 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     path.write_text(json.dumps({"request_ts": start, "last_nudge": last}), encoding="utf-8")
     if not nudge:
         return None
-    waited = waited_line(call.get("transcript_path"), start, elapsed) if harness == "claude" else ""
+    waited = waited_line(call.get("transcript_path"), start, elapsed, harness) if harness in ("claude", "antigravity") else ""
     return MESSAGE.format(
         waited=waited,
         elapsed=human(elapsed),

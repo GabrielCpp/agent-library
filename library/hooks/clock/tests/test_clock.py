@@ -282,3 +282,48 @@ def test_waits_before_the_request_do_not_count(tmp_path: Path) -> None:
     done = run(tmp_path, START + 60 * MIN, path)
     assert done.returncode == 2
     assert "Waiting:" not in done.stderr
+
+
+def agy_planner_tools(epoch: float, calls: list[dict[str, object]]) -> dict[str, object]:
+    created = datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": created, "tool_calls": calls}
+
+
+def agy_generic(created: float, completed: float) -> dict[str, object]:
+    start_s = datetime.fromtimestamp(created, UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    end_s = datetime.fromtimestamp(completed, UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    return {
+        "source": "MODEL",
+        "type": "GENERIC",
+        "created_at": datetime.fromtimestamp(created, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "content": f"Created At: {start_s}\nCompleted At: {end_s}\nCommand exited with code 0.\n",
+    }
+
+
+def test_antigravity_long_waits_past_a_third_are_named_with_the_longest(tmp_path: Path) -> None:
+    path = write(tmp_path / "transcript.jsonl", [
+        agy_step(START, "USER_EXPLICIT", "USER_INPUT"),
+        agy_planner_tools(START + 1 * MIN, [
+            {"name": "run_command", "args": {"CommandLine": json.dumps("cargo test --workspace")}},
+            {"name": "run_command", "args": {"CommandLine": json.dumps("git status")}},
+        ]),
+        agy_generic(START + 1 * MIN, START + 25 * MIN),
+        agy_generic(START + 1 * MIN, START + 1 * MIN + 5),
+    ])
+    done = run(tmp_path, START + 60 * MIN, path, harness="antigravity")
+    assert done.returncode == 2
+    assert "Waiting: 24 min of the 1 h 0 min went to 1 tool calls that each took over 2 min." in done.stderr
+    assert "The longest: 24 min on `cargo test --workspace`." in done.stderr
+    assert "git status" not in done.stderr
+
+
+def test_antigravity_waits_before_latest_request_do_not_count(tmp_path: Path) -> None:
+    path = write(tmp_path / "transcript.jsonl", [
+        agy_step(START - 50 * MIN, "USER_EXPLICIT", "USER_INPUT"),
+        agy_planner_tools(START - 40 * MIN, [{"name": "run_command", "args": {"CommandLine": json.dumps("cargo test")}}]),
+        agy_generic(START - 40 * MIN, START - 5 * MIN),
+        agy_step(START, "USER_EXPLICIT", "USER_INPUT"),
+    ])
+    done = run(tmp_path, START + 60 * MIN, path, harness="antigravity")
+    assert done.returncode == 2
+    assert "Waiting:" not in done.stderr
