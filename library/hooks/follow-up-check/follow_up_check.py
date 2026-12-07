@@ -34,7 +34,7 @@ OFFER = re.compile(
     re.IGNORECASE,
 )
 PROPOSAL = re.compile(
-    r"^[\s>*_\-\d.)]*(?:possible |suggested |worth a )?(?:follow[- ]?ups?|next steps?)[*_]*\s*(?:\([^)]*\))?\s*[*_]*[:.]"
+    r"^[\s>*_\-\d.)]*(?:(?:a|one|another) )?(?:possible |suggested |worth a )?(?:follow[- ]?ups?|next steps?)[*_]*\s*(?:\([^)]*\))?\s*[*_]*[:.]"
     r"|[\u2014\u2013;]\s*follow[- ]?ups?\s*:"
     r"|\b(?:a|one|another) (?:possible |natural |good )?follow-?up (?:could|would|is to|worth)\b",
     re.IGNORECASE,

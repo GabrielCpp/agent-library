@@ -98,6 +98,8 @@ def test_a_proposal_heading_holds_the_turn(tmp_path: Path, closing: str) -> None
     "**FOLLOW-UP.** The cache could move to SQLite.",
     "follow up. the cache could move to SQLite.",
     "NEXT STEPS: migrate acme.",
+    "One follow-up: other test files reuse the same ids, so they could fail under load.",
+    "Another follow-up: the cache could move to SQLite.",
 ])
 def test_a_follow_up_label_in_any_markup_holds_the_turn(tmp_path: Path, closing: str) -> None:
     assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{closing}")])) is not None
