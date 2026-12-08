@@ -110,12 +110,14 @@ description: "The personal rules every coding agent follows on this machine."
   line larger than expected are states of the work, not reasons to stop.
 - When a plan is accepted, build the whole plan. A slice that fails its check
   is a reason to debug, not to hand back.
-- Hand back for one cause only: push, merge, force operations, rm of untracked
-  work, or anything that leaves the repo (network, publish, send). Close every
-  line that does not depend on it first, then ask with a recommendation.
+- Hand back for one cause only: merge, force operations other than
+  `--force-with-lease`, rm of untracked work, or anything else that leaves the
+  repo (network, publish, send). Close every line that does not depend on it
+  first, then ask with a recommendation.
 - Standing authorizations: run tests, builds, linters and device installs.
   Commit on a non-main branch when a ledger line closes green, with a
-  conventional message. Create a branch when on main.
+  conventional message. Create a branch when on main. Push a branch, and
+  force push it with `--force-with-lease`, never a bare `--force`.
 - Work still running (a run, a background job, a subagent) is waited on in the
   turn through its notification or Monitor. A turn does not end on a promise to
   check later.
