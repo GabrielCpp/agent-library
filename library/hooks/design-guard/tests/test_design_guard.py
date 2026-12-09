@@ -32,10 +32,6 @@ manuals: steps
 
 The coder walks one story through steps.
 
-## In practice
-
-`coder check` judges a step.
-
 ## Never knows
 
 The run.
@@ -179,7 +175,7 @@ def test_a_proposed_node_governs_no_code(world: dict[str, Path]) -> None:
 
 def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
     (world["product"] / "system-design" / "index.md").write_text(
-        "status: current\n\n# Index\n\nStablemate runs stories.\n\n## In practice\n\n`coder` takes one.\n\n"
+        "status: current\n\n# Index\n\nStablemate runs stories.\n\n"
         "## Never knows\n\nThe code.\n\n## Words\n\n- **Story**: one piece of work.\n",
         encoding="utf-8",
     )

@@ -16,10 +16,6 @@ A page reads:
 
     One execution of a workflow, from launch to its end, under one id.
 
-    ## In practice
-
-    `groom dispatch enqueue coder` starts one, with the folder `.agents/runs/coder-<id>/`.
-
     ## Kinds
 
     - **Dry Run**: a run that answers every step with a stub.
@@ -44,7 +40,7 @@ A page reads:
 The header keys are `status` (`current` or `proposed`) and `manuals`, a comma list of manual slugs
 in the product's `manuals/`. The `#` heading is the concept: one to three words, the first
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
-it is its statement. `In practice` and `Never knows` are required. `Kinds` and `Words` define names,
+it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Kinds` and `Words` define names,
 one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
 beyond the system and its pages cite, such as another tool or one workflow used as an example. A
 page cites only what the system defines: a word in bold, the first word of a code span, and a
@@ -74,15 +70,17 @@ from pathlib import Path
 
 HEADER_KEYS = ("status", "manuals")
 STATUSES = ("current", "proposed")
-REQUIRED = ("in practice", "never knows")
+REQUIRED = ("never knows",)
+SYSTEM_REQUIRED = ("parts", "how it works")
 DEFINING = ("kinds", "words", "outside")
 NAME = re.compile(r"^(?:[A-Z][a-z0-9]*|[A-Z]{2,})(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
+OPERATION = re.compile(r"^- `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`[:.]?\s+(\S.*)$")
 DEFINITION = re.compile(r"^- \*\*([^*]+)\*\*:\s*(\S.*)$")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
 CODE = re.compile(r"`([^`]+)`")
 LINKED = re.compile(r"\[[^\]]*\]\([^)]*\)")
-LIST_MARK = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
+LIST_MARK = re.compile(r"^\s*(?:[-*]|\d+\.|#+)\s+")
 RULE_ITEM = re.compile(r"^- (?:([a-z0-9][a-z0-9-]*)\s+)?(R\d+)\b")
 RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
@@ -96,11 +94,11 @@ class Node:
     manuals: list[str]
     concept: str
     statement: str
-    practice: str = ""
     never_knows: str = ""
     kinds: dict[str, str] = field(default_factory=dict)
     words: dict[str, str] = field(default_factory=dict)
     outside: dict[str, str] = field(default_factory=dict)
+    operations: dict[str, str] = field(default_factory=dict)
     links: list[str] = field(default_factory=list)
     bold: list[tuple[int, str]] = field(default_factory=list)
     cited: list[tuple[int, str]] = field(default_factory=list)
@@ -128,10 +126,16 @@ class Tree:
         return [n for n in self.nodes if n.split("/")[0] in (system, "index")]
 
     def vocabulary(self, name: str) -> set[str]:
-        return {w for n in self.system_nodes(name) for named in self.nodes[n].owned() for w in split_words(named)}
+        return {
+            w for n in self.system_nodes(name) for named in (*self.nodes[n].owned(), *self.nodes[n].operations)
+            for w in split_words(named)
+        }
 
     def citable(self, name: str) -> set[str]:
-        return {w for n in self.system_nodes(name) for named in self.nodes[n].named() for w in split_words(named)}
+        return {
+            w for n in self.system_nodes(name) for named in (*self.nodes[n].named(), *self.nodes[n].operations)
+            for w in split_words(named)
+        }
 
     def reading_order(self, system: str) -> list[str]:
         order = [system]
@@ -222,7 +226,19 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     for required in REQUIRED:
         if not sections.get(required):
             findings.append(f"{rel}: `## {required.capitalize()}` is required and holds text")
-    node.practice = " ".join(line.strip() for _, line in sections.get("in practice", []))
+    if "/" in node.name and not (sections.get("contract") or sections.get("holds")):
+        findings.append(f"{rel}: a concept states its interface under `## Contract`, `## Holds` or both")
+    if "/" not in node.name and node.name != "index":
+        for needed in SYSTEM_REQUIRED:
+            if not sections.get(needed):
+                findings.append(f"{rel}: a system page needs `## {needed.capitalize()}`")
+    for number, line in sections.get("contract", []):
+        match = OPERATION.match(line)
+        if not match:
+            if line.startswith("- "):
+                findings.append(f"{rel}:{number}: a `Contract` line is `- `operation(inputs)` what it does and guarantees`")
+            continue
+        node.operations[match.group(1)] = f"{match.group(1)}{match.group(2)}: {match.group(3)}"
     node.never_knows = " ".join(line.strip() for _, line in sections.get("never knows", []))
     for section in DEFINING:
         for number, line in sections.get(section, []):
@@ -257,13 +273,13 @@ def _cited(line: str) -> list[str]:
     text = match.group(2) if match else LIST_MARK.sub("", line)
     cited: list[str] = []
     for code in CODE.findall(text):
-        head = code.split()[0].strip("\"'(),:;")
+        head = re.split(r"[\s(:]", code.strip())[0].strip("\"'),;")
         if head and head[0].isalpha() and not any(c in head for c in "./=<>{}[]$0123456789"):
             cited.append(head)
     prose = BOLD.sub(" ", LINKED.sub(" ", CODE.sub(" ", text)))
     start = True
     for token in prose.split():
-        word = token.strip("\"'(),:;.!?")
+        word = token.strip("\"'(),:;.!?").removesuffix("'s")
         if word[:1].isupper() and not start and not any(c.isdigit() for c in word):
             cited.append(word)
         start = token.endswith((".", ":", "!", "?"))

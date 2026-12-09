@@ -12,10 +12,14 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "design_tree.py"
 
 
+SHAPE = "## Parts\n\nOne process.\n\n## How it works\n\n1. It runs.\n\n## Holds\n\nIts records.\n"
+
+
 def page(name: str, statement: str, body: str = "") -> str:
     return (
-        f"status: current\n\n# {name}\n\n{statement}\n\n## In practice\n\nA person sees it on screen.\n\n"
+        f"status: current\n\n# {name}\n\n{statement}\n\n"
         f"## Never knows\n\nThe code.\n{body}\n## Why\n\nProse the vocabulary skips: budget, advisor.\n"
+        f"\n{SHAPE}"
     )
 
 
@@ -56,7 +60,6 @@ def test_dump_extracts_each_page(tree: Path) -> None:
     assert sorted(pages) == ["index", "ostler", "ostler/play"]
     assert pages["ostler"]["links"] == ["ostler/play"]
     assert pages["ostler/play"]["kinds"] == {"Dry Play": "a play that touches no surface."}
-    assert pages["ostler/play"]["practice"] == "A person sees it on screen."
 
 
 def test_the_outline_follows_the_links(tree: Path) -> None:
@@ -105,7 +108,7 @@ def test_a_kind_that_links_its_own_page_is_one_name(tree: Path) -> None:
         (page("Play Run Lap Loop", "One run."), "a concept is one to three words"),
         (page("Replay", "One run."), "the concept `Replay` lives in `replay.md`"),
         (page("Play", "One run.", "\n## Words\n\n- Lap: one try.\n"), "a `Words` line is `- **Name**: what it means`"),
-        (page("Play", "One run.").replace("## In practice", "## Seen"), "`## In practice` is required and holds text"),
+        (page("Play", "One run.").replace("## Never knows", "## Hidden"), "`## Never knows` is required and holds text"),
         (page("Play", "One run.", "\n## Relations\n\n- uses [Film](film.md).\n"), "it links `ostler/film.md`, a page the tree lacks"),
     ],
 )
@@ -155,3 +158,29 @@ def test_an_outside_name_is_citable_and_no_code_word(tree: Path) -> None:
     (tree / "ostler" / "play.md").write_text(page("Play", "One run, as the QA needs."), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
     assert "qa" not in run("words", str(tree), "ostler").stdout.split()
+
+
+@pytest.mark.parametrize(
+    ("drop", "where", "finding"),
+    [
+        ("## Parts", "ostler.md", "ostler.md: a system page needs `## Parts`"),
+        ("## How it works", "ostler.md", "ostler.md: a system page needs `## How it works`"),
+        ("## Holds", "ostler/play.md", "a concept states its interface under `## Contract`, `## Holds` or both"),
+    ],
+)
+def test_a_page_without_its_interface_is_refused(tree: Path, drop: str, where: str, finding: str) -> None:
+    path = tree / where
+    path.write_text(path.read_text(encoding="utf-8").replace(drop, "## Notes"), encoding="utf-8")
+    assert finding in findings(tree)
+
+
+def test_a_contract_operation_is_citable_and_a_code_word(tree: Path) -> None:
+    text = page("Play", "One run.", "\n## Contract\n\n- `replay(element)` plays one element again.\n\n## Why\n\nA `replay` is cheap.\n")
+    (tree / "ostler" / "play.md").write_text(text, encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+    assert "replay" in run("words", str(tree), "ostler").stdout.split()
+
+
+def test_a_contract_line_that_names_no_operation_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", "\n## Contract\n\n- plays an element.\n"), encoding="utf-8")
+    assert "a `Contract` line is `- `operation(inputs)` what it does and guarantees`" in findings(tree)
