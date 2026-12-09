@@ -343,7 +343,7 @@ def test_denies_a_load_time_effect_in_each_supported_language(
         ("A.kt", 'fun main() {\n  System.setProperty("a", "b")\n}\n'),
         ("a.rs", 'fn main() {\n    std::env::set_var("A", "b");\n}\n'),
         ("a.ts", 'export function start() {\n  process.env.MODE = "run";\n}\n'),
-        ("a.ts", 'if (process.env.MODE === "run") {\n  start();\n}\nconst mode = process.env.MODE;\n'),
+        ("a.ts", 'if (process.env.MODE === "run") {\n  start();\n}\nconst level = process.env.LEVEL;\n'),
         ("vitest.setup.ts", "globalThis.fetch = fake;\n"),
     ],
 )
