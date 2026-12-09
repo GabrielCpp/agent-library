@@ -26,15 +26,17 @@ A node file is a header, a blank line, a statement line, then sections:
     |---|---|
     | Error | a refusal a concept raises |
 
-The header keys are `date`, `status` (`current` or `proposed`) and `manuals`, a comma list of
-manual slugs in the product's `manuals/`. `## Concepts` and `## Terms` are tables with exactly those
+The header keys are `date`, `status` (`current` or `proposed`) and `manuals`, a comma list of manual
+slugs in the product's `manuals/`. `## Concepts` and `## Terms` are tables with exactly those
 columns. Any other `##` section is prose the parser keeps out of the vocabulary. A concept is one to
-three capitalised words. Its `Rules` cell cites rules of the node's manuals: `R2` when it names one
-manual, `coder-steps R2` otherwise. A concept appears once in the whole tree.
+three words, the first capitalised, such as `Step` or `Agent CLI`. Its `Rules` cell cites rules of
+the node's manuals: `R2` when it names one manual, `coder-steps R2` otherwise. A concept appears
+once in the whole tree.
 
-A node's **vocabulary** is the lowercase words of its concepts and terms, and of every parent's. A
-code name is in the vocabulary when each of its words is, read singular: `StepCheck`, `step_check`
-and `checks` split into words the same way.
+A node's **vocabulary** is the lowercase words of its concepts and terms, of every parent's and of
+every child's. A part speaks its system's words, and a system speaks every part's. A code name is in
+the vocabulary when each of its words is, read singular: `StepCheck`, `step_check` and `checks`
+split into words the same way.
 
     design_tree.py check TREE           # exit 1 and one line per finding when the tree is malformed
     design_tree.py dump TREE            # every node, concept and term as JSON
@@ -52,7 +54,7 @@ from pathlib import Path
 HEADER_KEYS = ("date", "status", "manuals")
 STATUSES = ("current", "proposed")
 TABLES = {"concepts": ("concept", "owns", "never knows", "rules"), "terms": ("term", "means")}
-CONCEPT_NAME = re.compile(r"^[A-Z][a-z0-9]*(?: [A-Za-z][a-z0-9]*){0,2}$")
+CONCEPT_NAME = re.compile(r"^[A-Z][a-z0-9]*(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
 TERM_NAME = re.compile(r"^[A-Z][a-z0-9]*$")
 RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
 RULE_CITE = re.compile(r"^(?:([a-z0-9][a-z0-9-]*)\s+)?(R\d+)$")
@@ -91,7 +93,8 @@ class Tree:
 
     def vocabulary(self, name: str) -> set[str]:
         words: set[str] = set()
-        for node_name in (*self.parents(name), name):
+        children = [n for n in self.nodes if n.startswith(f"{name}/") or (name == "index" and n != name)]
+        for node_name in (*self.parents(name), name, *children):
             node = self.nodes[node_name]
             for concept in node.concepts:
                 words |= set(split_words(concept.name))
@@ -182,7 +185,7 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
             node.terms[cells[0]] = cells[1]
             continue
         name, owns, never, rules = cells
-        if not CONCEPT_NAME.match(name):
+        if not CONCEPT_NAME.match(name) or len(name.split()) > 3:
             findings.append(f"{rel}:{number}: a concept is one to three words, the first capitalised: `{name}`")
         if not owns or " and " in f" {owns} ":
             findings.append(f"{rel}:{number}: `{name}` owns one thing, written without `and`")

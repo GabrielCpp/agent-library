@@ -110,8 +110,10 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
             continue
         words = tree.vocabulary(node.name)
         before = _git(top, "show", f"HEAD:{rel}")
+        reported: set[str] = set()
         if before is None:
             missing = unknown_words(_path_words(rel[len(folder) + 1 :]), words)
+            reported = set(missing)
             if missing:
                 findings.append(
                     f"`{rel}` is named with {', '.join(f'`{w}`' for w in missing)}, which the design node "
@@ -120,7 +122,7 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
         gained = public_types(suffix, disk.read_text(encoding="utf-8")) - public_types(suffix, before or "")
         for name in sorted(gained):
             missing = unknown_words(name, words)
-            if missing:
+            if set(missing) - reported:
                 findings.append(
                     f"`{rel}` gains the type `{name}`, and {', '.join(f'`{w}`' for w in missing)} is no word of the "
                     f"design node `{node.name}`. Fold it into the concept that owns its work, or add the concept."

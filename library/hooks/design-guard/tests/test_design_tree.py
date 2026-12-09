@@ -59,9 +59,11 @@ def test_dump_extracts_every_node_and_concept(tree: Path) -> None:
     assert nodes["ostler"]["statement"] == "Plays books."
 
 
-def test_a_node_speaks_its_parents_words_and_no_prose(tree: Path) -> None:
+def test_a_node_speaks_its_parents_and_childrens_words_and_no_prose(tree: Path) -> None:
+    (tree / "farrier.md").write_text(NODE.format(statement="Installs.", rows="| Pack | skills | play | |"), encoding="utf-8")
     assert run("words", str(tree), "ostler/playing").stdout.split() == ["book", "element", "play", "story"]
-    assert run("words", str(tree), "index").stdout.split() == ["story"]
+    assert run("words", str(tree), "ostler").stdout.split() == ["book", "element", "play", "story"]
+    assert run("words", str(tree), "farrier").stdout.split() == ["pack", "story"]
 
 
 @pytest.mark.parametrize(
@@ -85,3 +87,9 @@ def test_a_header_line_outside_the_keys_is_refused(tree: Path) -> None:
     out = run("check", str(tree)).stdout
     assert "a header line is one of date, status, manuals: `code: a:b`" in out
     assert "`status:` is current or proposed, not `live`" in out
+
+
+def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
+    (tree / "ostler" / "playing.md").write_text(NODE.format(statement="Drives.", rows="| Play CLI | one run | surface | |"), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+    assert "cli" in run("words", str(tree), "ostler/playing").stdout.split()

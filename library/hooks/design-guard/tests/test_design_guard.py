@@ -119,6 +119,14 @@ def test_a_new_file_named_outside_the_design_is_sent_back(world: dict[str, Path]
     assert reason is not None and "`src/coder/advisor.py` is named with `advisor`" in reason
 
 
+def test_a_new_files_type_is_not_refused_twice_for_one_word(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "advisor.py").write_text(
+        "class Advisor:\n    pass\n\nclass StepBudget:\n    pass\n", encoding="utf-8"
+    )
+    reason = stop(world)
+    assert reason is not None and "type `Advisor`" not in reason and "type `StepBudget`" in reason
+
+
 def test_a_folder_named_outside_the_design_is_sent_back(world: dict[str, Path]) -> None:
     (world["code"] / "src" / "coder" / "laps").mkdir()
     (world["code"] / "src" / "coder" / "laps" / "steps.py").write_text("", encoding="utf-8")
