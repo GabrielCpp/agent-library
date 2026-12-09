@@ -28,16 +28,21 @@ MANUAL = """# Steps
 DESIGN = """date: 2026-12-09
 status: {status}
 manuals: steps
-code: acme:src/coder
 
-The coder walks four steps.
+The coder walks one story through steps.
 
 ## Concepts
 
-| Concept | Part | Owns | Never knows | Rules | Code |
-|---|---|---|---|---|---|
-| Step | Loop | one brief | the run | R1 | `steps.py: Step` |
-| Check | Loop | findings | the brief | {check_rules} | `checks.py: Check, Finding` |
+| Concept | Owns | Never knows | Rules |
+|---|---|---|---|
+| Step | one brief | the run | R1 |
+| Check | the findings of one step | the brief | {check_rules} |
+
+## Terms
+
+| Term | Means |
+|---|---|
+| Finding | one thing a check refuses |
 """
 
 
@@ -55,6 +60,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
     code = tmp_path / "acme"
     (code / "src" / "coder").mkdir(parents=True)
     (code / "src" / "coder" / "steps.py").write_text("class Step:\n    pass\n", encoding="utf-8")
+    (code / ".agent-checks.toml").write_text('[design-guard]\n"src/coder" = "coder"\n', encoding="utf-8")
     git(code, "init", "-q")
     commit_all(code)
     artifacts = tmp_path / "artifacts"
@@ -91,27 +97,41 @@ def stop(world: dict[str, Path], active: bool = False) -> str | None:
     return json.loads(done.stdout)["reason"] if done.stdout.strip() else None
 
 
+def design(world: dict[str, Path]) -> Path:
+    return world["product"] / "system-design" / "coder.md"
+
+
 def test_a_clean_worktree_stops(world: dict[str, Path]) -> None:
     assert stop(world) is None
 
 
-def test_a_file_the_design_lists_stops(world: dict[str, Path]) -> None:
-    (world["code"] / "src" / "coder" / "checks.py").write_text("class Check:\n    pass\n", encoding="utf-8")
+def test_a_file_and_types_in_the_designs_words_stop(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "step_checks.py").write_text(
+        "class StepCheck:\n    pass\n\nclass Findings:\n    pass\n", encoding="utf-8"
+    )
+    (world["code"] / "src" / "coder" / "__init__.py").write_text("", encoding="utf-8")
     assert stop(world) is None
 
 
-def test_a_new_file_no_concept_lists_is_sent_back(world: dict[str, Path]) -> None:
+def test_a_new_file_named_outside_the_design_is_sent_back(world: dict[str, Path]) -> None:
     (world["code"] / "src" / "coder" / "advisor.py").write_text("def advise():\n    pass\n", encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "`src/coder/advisor.py` is a new file" in reason
+    assert reason is not None and "`src/coder/advisor.py` is named with `advisor`" in reason
 
 
-def test_a_class_no_concept_names_is_sent_back(world: dict[str, Path]) -> None:
+def test_a_folder_named_outside_the_design_is_sent_back(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "laps").mkdir()
+    (world["code"] / "src" / "coder" / "laps" / "steps.py").write_text("", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and "named with `lap`" in reason
+
+
+def test_a_type_with_a_word_outside_the_design_is_sent_back(world: dict[str, Path]) -> None:
     (world["code"] / "src" / "coder" / "steps.py").write_text(
-        "class Step:\n    pass\n\nclass Lap:\n    pass\n\nclass _Inner:\n    pass\n", encoding="utf-8"
+        "class Step:\n    pass\n\nclass StepBudget:\n    pass\n\nclass _Inner:\n    pass\n", encoding="utf-8"
     )
     reason = stop(world)
-    assert reason is not None and "the type `Lap`" in reason and "_Inner" not in reason
+    assert reason is not None and "the type `StepBudget`, and `budget`" in reason and "_Inner" not in reason
 
 
 def test_a_new_function_and_a_test_file_stay_free(world: dict[str, Path]) -> None:
@@ -123,43 +143,64 @@ def test_a_new_function_and_a_test_file_stay_free(world: dict[str, Path]) -> Non
     assert stop(world) is None
 
 
-def test_code_outside_the_root_stays_free(world: dict[str, Path]) -> None:
+def test_code_outside_a_mapped_folder_stays_free(world: dict[str, Path]) -> None:
     (world["code"] / "src" / "other.py").write_text("class Other:\n    pass\n", encoding="utf-8")
     assert stop(world) is None
 
 
-def test_a_proposed_design_governs_no_code(world: dict[str, Path]) -> None:
-    (world["product"] / "system-design" / "coder.md").write_text(
-        DESIGN.format(status="proposed", check_rules="R2"), encoding="utf-8"
-    )
+def test_a_folder_mapped_to_a_missing_node_is_sent_back(world: dict[str, Path]) -> None:
+    (world["code"] / ".agent-checks.toml").write_text('[design-guard]\n"src/coder" = "runner"\n', encoding="utf-8")
+    (world["code"] / "src" / "coder" / "checks.py").write_text("", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and "maps `src/coder` to `runner`" in reason
+
+
+def test_a_proposed_node_governs_no_code(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(status="proposed", check_rules="R2"), encoding="utf-8")
+    commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
     assert stop(world) is None
 
 
-def test_a_rule_no_concept_builds_is_sent_back(world: dict[str, Path]) -> None:
-    (world["product"] / "system-design" / "coder.md").write_text(
-        DESIGN.format(status="current", check_rules="R1"), encoding="utf-8"
+def test_a_parent_node_lends_its_words(world: dict[str, Path]) -> None:
+    (world["product"] / "system-design" / "index.md").write_text(
+        "date: 2026-12-09\nstatus: current\n\nStablemate runs stories.\n\n## Terms\n\n| Term | Means |\n|---|---|\n"
+        "| Story | one piece of work |\n",
+        encoding="utf-8",
     )
+    commit_all(world["product"].parents[1])
+    (world["code"] / "src" / "coder" / "story_steps.py").write_text("class StoryStep:\n    pass\n", encoding="utf-8")
+    assert stop(world) is None
+
+
+def test_a_rule_no_concept_builds_is_sent_back(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(status="current", check_rules="R1"), encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "`steps R2` is built by no concept" in reason
+    assert reason is not None and "the rule `steps R2` is built by no concept" in reason
 
 
 def test_a_cite_the_manual_lacks_is_sent_back(world: dict[str, Path]) -> None:
-    (world["product"] / "system-design" / "coder.md").write_text(
-        DESIGN.format(status="current", check_rules="R2, R9"), encoding="utf-8"
-    )
+    design(world).write_text(DESIGN.format(status="current", check_rules="R2, R9"), encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "`steps R9`, a rule the manual lacks" in reason
+    assert reason is not None and "cites `R9`, a rule `steps` lacks" in reason
 
 
-def test_a_new_concept_in_a_current_design_is_named_to_the_operator(world: dict[str, Path]) -> None:
-    path = world["product"] / "system-design" / "coder.md"
-    path.write_text(
-        path.read_text(encoding="utf-8") + "| Advisor | Loop | advice | the check | R2 | `advisor.py: Advisor` |\n",
-        encoding="utf-8",
-    )
+def test_a_malformed_table_is_sent_back(world: dict[str, Path]) -> None:
+    text = DESIGN.format(status="current", check_rules="R2").replace("| Concept | Owns |", "| Concept | Holds |")
+    design(world).write_text(text, encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "gains the concepts `Advisor`" in reason and "`New concepts`" in reason
+    assert reason is not None and "the concepts table has the columns concept | owns | never knows | rules" in reason
+
+
+def test_a_new_concept_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
+    text = DESIGN.format(status="current", check_rules="R2").replace(
+        "| Check |", "| Advisor | advice on one step | the check | R2 |\n| Check |"
+    )
+    design(world).write_text(text, encoding="utf-8")
+    (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and "gains the words `Advisor` in `coder`" in reason and "`New design words`" in reason
+    assert "advisor.py" not in reason
 
 
 def test_a_stop_already_sent_back_passes(world: dict[str, Path]) -> None:
@@ -179,7 +220,7 @@ def test_no_product_lets_the_stop_through(world: dict[str, Path]) -> None:
         ("steps.go", "package coder\n\ntype Step struct{}\n", "package coder\n\ntype Step struct{}\ntype (\n\tLap struct{}\n\tinner int\n)\n", "Lap"),
         ("steps.ts", "export class Step {}\n", "export class Step {}\nexport default interface Lap {}\nclass Inner {}\n", "Lap"),
         ("steps.tsx", "export class Step {}\n", "export class Step {}\nexport type Lap = { a: number }\nconst Inner = () => <div/>\n", "Lap"),
-        ("steps.rs", "pub struct Step;\n", "pub struct Step;\nstruct Inner;\npub mod laps {\n    pub(crate) enum Lap {}\n}\n#[cfg(test)]\nmod tests {\n    pub struct Nested;\n}\n", "Lap"),
+        ("steps.rs", "pub struct Step;\n", "pub struct Step;\nstruct Inner;\npub mod checks {\n    pub(crate) enum Lap {}\n}\n#[cfg(test)]\nmod tests {\n    pub struct Nested;\n}\n", "Lap"),
     ],
 )
 def test_a_public_type_in_each_language_is_sent_back(
@@ -188,10 +229,15 @@ def test_a_public_type_in_each_language_is_sent_back(
     path = world["code"] / "src" / "coder" / name
     path.write_text(before, encoding="utf-8")
     commit_all(world["code"])
-    design = world["product"] / "system-design" / "coder.md"
-    design.write_text(design.read_text(encoding="utf-8").replace("`steps.py: Step`", f"`{name}: Step`"), encoding="utf-8")
-    commit_all(world["product"].parents[1])
     path.write_text(after, encoding="utf-8")
     reason = stop(world)
     assert reason is not None and f"the type `{gained}`" in reason
     assert all(other not in reason for other in ("inner", "Inner", "Nested"))
+
+
+def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
+    design(world).write_text(
+        DESIGN.format(status="current", check_rules="R2") + "| Budget | the cost a step may spend |\n", encoding="utf-8"
+    )
+    reason = stop(world)
+    assert reason is not None and "gains the words `Budget` in `coder`" in reason
