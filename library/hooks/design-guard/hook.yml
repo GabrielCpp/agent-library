@@ -1,0 +1,5 @@
+command: python3 -B {dir}/design_guard.py
+when: done
+not_on: [opencode, pi]
+timeout: 10
+status: Checking the work against the system design
