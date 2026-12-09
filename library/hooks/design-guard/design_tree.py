@@ -173,8 +173,13 @@ def _key(name: str) -> str:
 def _sections(lines: list[str], start: int) -> dict[str, list[tuple[int, str]]]:
     sections: dict[str, list[tuple[int, str]]] = {"": []}
     current = sections[""]
+    fenced = False
     for number, line in enumerate(lines[start:], start + 1):
-        if line.startswith("## "):
+        if line.startswith("```"):
+            fenced = not fenced
+        elif fenced:
+            continue
+        elif line.startswith("## "):
             current = sections.setdefault(line[3:].strip().lower(), [])
         elif line.strip():
             current.append((number, line.rstrip()))
@@ -232,6 +237,8 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
         for needed in SYSTEM_REQUIRED:
             if not sections.get(needed):
                 findings.append(f"{rel}: a system page needs `## {needed.capitalize()}`")
+        if not any(line.startswith("```mermaid") for line in lines):
+            findings.append(f"{rel}: a system page draws its parts in a ```mermaid diagram")
     for number, line in sections.get("contract", []):
         match = OPERATION.match(line)
         if not match:
@@ -282,7 +289,7 @@ def _cited(line: str) -> list[str]:
         word = token.strip("\"'(),:;.!?").removesuffix("'s")
         if word[:1].isupper() and not start and not any(c.isdigit() for c in word):
             cited.append(word)
-        start = token.endswith((".", ":", "!", "?"))
+        start = token.endswith((".", ":", "!", "?", "|"))
     return cited
 
 
@@ -331,8 +338,7 @@ def _rule_findings(tree: Tree) -> list[str]:
     findings: list[str] = []
     rules: dict[str, set[str]] = {}
     cited: dict[str, set[str]] = {}
-    for name, node in tree.nodes.items():
-        scope = list(dict.fromkeys(m for n in ("index", node.system, name) if n in tree.nodes for m in tree.nodes[n].manuals))
+    for node in tree.nodes.values():
         for manual in node.manuals:
             if manual in rules:
                 continue
@@ -342,6 +348,8 @@ def _rule_findings(tree: Tree) -> list[str]:
             else:
                 rules[manual] = found
                 cited[manual] = set()
+    for name, node in tree.nodes.items():
+        scope = list(dict.fromkeys(m for n in ("index", node.system, name) if n in tree.nodes for m in tree.nodes[n].manuals))
         for manual, rule in node.rules:
             manual = manual or (scope[0] if len(scope) == 1 else "")
             cite = f"{manual} {rule}".strip()

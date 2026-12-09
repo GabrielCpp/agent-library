@@ -12,7 +12,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "design_tree.py"
 
 
-SHAPE = "## Parts\n\nOne process.\n\n## How it works\n\n1. It runs.\n\n## Holds\n\nIts records.\n"
+SHAPE = "```mermaid\nflowchart LR\n    Operator --> Run\n```\n\n## Parts\n\nOne process.\n\n## How it works\n\n1. It runs.\n\n## Holds\n\nIts records.\n"
 
 
 def page(name: str, statement: str, body: str = "") -> str:
@@ -184,3 +184,32 @@ def test_a_contract_operation_is_citable_and_a_code_word(tree: Path) -> None:
 def test_a_contract_line_that_names_no_operation_is_refused(tree: Path) -> None:
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", "\n## Contract\n\n- plays an element.\n"), encoding="utf-8")
     assert "a `Contract` line is `- `operation(inputs)` what it does and guarantees`" in findings(tree)
+
+
+def test_a_system_page_without_a_diagram_is_refused(tree: Path) -> None:
+    path = tree / "ostler.md"
+    path.write_text(path.read_text(encoding="utf-8").replace("```mermaid", "```text"), encoding="utf-8")
+    assert "ostler.md: a system page draws its parts in a ```mermaid diagram" in findings(tree)
+
+
+def test_a_name_inside_a_code_block_is_never_cited(tree: Path) -> None:
+    body = "\n## Holds\n\n```json\n{\"Ledger\": \"Advisor\"}\n```\n"
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+
+
+def test_a_table_header_cites_nothing(tree: Path) -> None:
+    body = "\n## Map\n\n| Use case | What moves | Read |\n| --- | --- | --- |\n"
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+
+
+def test_a_concept_builds_a_rule_of_its_system_manual(tree: Path) -> None:
+    (tree.parent / "manuals").mkdir()
+    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- **R1.** A play ends.\n", encoding="utf-8")
+    system = tree / "ostler.md"
+    system.write_text("status: current\nmanuals: plays\n" + system.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+    play = tree / "ostler" / "play.md"
+    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- R1\n", encoding="utf-8")
+    done = run("check", str(tree))
+    assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
