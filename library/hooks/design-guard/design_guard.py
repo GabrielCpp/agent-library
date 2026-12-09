@@ -18,10 +18,7 @@ The hook judges the worktree against HEAD, as the session leaves it:
 
 1. A new source file under a code root that no `Code` cell lists is refused.
 2. A source file under a code root that gains a public top-level type no `Code` cell names is
-   refused. A public type is a Python class with no leading underscore, a Go type whose name
-   starts upper case, a TypeScript class, interface, type or enum under `export`, and a Rust
-   `pub` struct, enum, trait, type or union at the top of the file. A Go type inside a
-   `type (` group is not read.
+   refused. `public_types.py` says what is public in each language and reads it with a parser.
 3. A changed design whose concept cites a rule its manuals lack, or no rule, is refused.
 4. A changed design that leaves a rule of its manuals cited by no concept is refused.
 5. A concept row new to a current design is refused, so the reply names it to the operator.
@@ -37,7 +34,6 @@ system design, the stop passes.
 
 from __future__ import annotations
 
-import ast
 import json
 import os
 import re
@@ -46,20 +42,12 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from public_types import public_types
+
 SOURCE_SUFFIXES = frozenset(
     {".py", ".ts", ".tsx", ".js", ".jsx", ".mts", ".go", ".rs", ".kt", ".java", ".svelte"}
 )
 TEST_FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test"})
-TS_TYPE = re.compile(
-    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:class|interface|type|enum)\s+(\w+)", re.MULTILINE
-)
-PUBLIC_TYPES = {
-    ".go": re.compile(r"^type\s+([A-Z]\w*)\b", re.MULTILINE),
-    ".ts": TS_TYPE,
-    ".tsx": TS_TYPE,
-    ".mts": TS_TYPE,
-    ".rs": re.compile(r"^pub(?:\([^)]*\))?\s+(?:struct|enum|trait|type|union)\s+(\w+)", re.MULTILINE),
-}
 RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
 RULE_CITE = re.compile(r"(?:([a-z0-9][a-z0-9-]*)\s+)?\b(R\d+)\b")
 
@@ -182,21 +170,6 @@ def is_test_file(rel: str) -> bool:
         or name.endswith(("_test.py", "_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.js", ".spec.js"))
         or name == "conftest.py"
     )
-
-
-def public_types(suffix: str, text: str) -> set[str]:
-    if suffix == ".py":
-        return top_classes(text)
-    pattern = PUBLIC_TYPES.get(suffix)
-    return set(pattern.findall(text)) if pattern else set()
-
-
-def top_classes(text: str) -> set[str]:
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return set()
-    return {node.name for node in tree.body if isinstance(node, ast.ClassDef) and not node.name.startswith("_")}
 
 
 def code_findings(cwd: str, designs: list[Design]) -> list[str]:

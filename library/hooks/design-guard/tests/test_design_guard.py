@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "design_guard.py"
+HOOK = Path(__file__).resolve().parents[1]
+COMMAND = shlex.split(
+    (HOOK / "hook.yml").read_text(encoding="utf-8").split("command:", 1)[1].splitlines()[0].replace("{dir}", str(HOOK))
+)
 
 MANUAL = """# Steps
 
@@ -73,14 +76,16 @@ def world(tmp_path: Path) -> dict[str, Path]:
 
 
 def stop(world: dict[str, Path], active: bool = False) -> str | None:
-    env = {**os.environ, "PATH": f"{world['bin']}{os.pathsep}{os.environ['PATH']}"}
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    env["PATH"] = f"{world['bin']}{os.pathsep}{env['PATH']}"
     payload = {"cwd": str(world["code"]), "stop_hook_active": active}
     done = subprocess.run(
-        [sys.executable, "-B", str(SCRIPT)],
+        COMMAND,
         input=json.dumps(payload),
         capture_output=True,
         text=True,
         env=env,
+        cwd=world["code"],
         check=True,
     )
     return json.loads(done.stdout)["reason"] if done.stdout.strip() else None
@@ -171,9 +176,10 @@ def test_no_product_lets_the_stop_through(world: dict[str, Path]) -> None:
 @pytest.mark.parametrize(
     ("name", "before", "after", "gained"),
     [
-        ("steps.go", "package coder\n\ntype Step struct{}\n", "package coder\n\ntype Step struct{}\ntype Lap struct{}\ntype inner struct{}\n", "Lap"),
-        ("steps.ts", "export class Step {}\n", "export class Step {}\nexport interface Lap {}\nclass Inner {}\n", "Lap"),
-        ("steps.rs", "pub struct Step;\n", "pub struct Step;\npub(crate) enum Lap {}\nstruct Inner;\nmod t {\n    pub struct Nested;\n}\n", "Lap"),
+        ("steps.go", "package coder\n\ntype Step struct{}\n", "package coder\n\ntype Step struct{}\ntype (\n\tLap struct{}\n\tinner int\n)\n", "Lap"),
+        ("steps.ts", "export class Step {}\n", "export class Step {}\nexport default interface Lap {}\nclass Inner {}\n", "Lap"),
+        ("steps.tsx", "export class Step {}\n", "export class Step {}\nexport type Lap = { a: number }\nconst Inner = () => <div/>\n", "Lap"),
+        ("steps.rs", "pub struct Step;\n", "pub struct Step;\nstruct Inner;\npub mod laps {\n    pub(crate) enum Lap {}\n}\n#[cfg(test)]\nmod tests {\n    pub struct Nested;\n}\n", "Lap"),
     ],
 )
 def test_a_public_type_in_each_language_is_sent_back(

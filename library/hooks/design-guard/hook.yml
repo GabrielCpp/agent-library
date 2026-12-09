@@ -1,5 +1,5 @@
-command: python3 -B {dir}/design_guard.py
+command: uv run --quiet --no-project --with tree-sitter==0.27.0 --with tree-sitter-go==0.25.0 --with tree-sitter-rust==0.24.2 --with tree-sitter-typescript==0.23.2 python3 -B {dir}/design_guard.py
 when: done
 not_on: [opencode, pi]
-timeout: 10
+timeout: 20
 status: Checking the work against the system design
