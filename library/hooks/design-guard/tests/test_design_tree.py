@@ -206,11 +206,11 @@ def test_a_table_header_cites_nothing(tree: Path) -> None:
 
 def test_a_concept_builds_a_rule_of_its_system_manual(tree: Path) -> None:
     (tree.parent / "manuals").mkdir()
-    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- **R1.** A play ends.\n", encoding="utf-8")
+    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- <a id=\"r1\"></a>**R1.** A play ends.\n", encoding="utf-8")
     system = tree / "ostler.md"
     system.write_text("status: current\nmanuals: plays\n" + system.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
     play = tree / "ostler" / "play.md"
-    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- R1\n", encoding="utf-8")
+    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- [R1](../../manuals/plays.md#r1)\n", encoding="utf-8")
     done = run("check", str(tree))
     assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
 
@@ -228,3 +228,21 @@ def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
     body = "\n## Map\n\n- [U1](../../manuals/gone.md#u1) plays once.\n"
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
     assert "`../../manuals/gone.md#u1` is no manual in `manuals/`" in findings(tree)
+
+
+def test_a_bare_rule_id_is_refused(tree: Path) -> None:
+    (tree.parent / "manuals").mkdir()
+    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- <a id=\"r1\"></a>**R1.** A play ends.\n", encoding="utf-8")
+    play = tree / "ostler" / "play.md"
+    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- R1\n", encoding="utf-8")
+    assert "a `Rules` line links its rule" in findings(tree)
+
+
+def test_a_manual_rule_without_an_anchor_is_refused(tree: Path) -> None:
+    (tree.parent / "manuals").mkdir()
+    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- **R1.** A play ends.\n", encoding="utf-8")
+    system = tree / "ostler.md"
+    system.write_text("status: current\nmanuals: plays\n" + system.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+    play = tree / "ostler" / "play.md"
+    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- [R1](../../manuals/plays.md#r1)\n", encoding="utf-8")
+    assert '`R1` needs the anchor `<a id="r1"></a>` before it' in findings(tree)

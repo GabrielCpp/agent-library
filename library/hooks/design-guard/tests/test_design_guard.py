@@ -21,8 +21,8 @@ COMMAND = shlex.split(
 
 MANUAL = """# Steps
 
-- **R1.** Every command takes the story id.
-- **R2.** `coder check` judges the step.
+- <a id="r1"></a>**R1.** Every command takes the story id.
+- <a id="r2"></a>**R2.** `coder check` judges the step.
 """
 
 DESIGN = """status: {status}
@@ -44,7 +44,7 @@ The run.
 
 ## Rules
 
-- R1
+- [R1](../manuals/steps.md#r1)
 {rules}
 """
 
@@ -72,7 +72,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
     (product / "system-design").mkdir()
     (product / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
     (product / "system-design" / "coder.md").write_text(
-        DESIGN.format(status="current", rules="- R2"), encoding="utf-8"
+        DESIGN.format(status="current", rules="- [R2](../manuals/steps.md#r2)"), encoding="utf-8"
     )
     git(artifacts, "init", "-q")
     commit_all(artifacts)
@@ -167,7 +167,7 @@ def test_a_folder_mapped_to_a_missing_node_is_sent_back(world: dict[str, Path]) 
 
 
 def test_a_proposed_node_governs_no_code(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="proposed", rules="- R2"), encoding="utf-8")
+    design(world).write_text(DESIGN.format(status="proposed", rules="- [R2](../manuals/steps.md#r2)"), encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
     assert stop(world) is None
@@ -191,20 +191,20 @@ def test_a_rule_no_concept_builds_is_sent_back(world: dict[str, Path]) -> None:
 
 
 def test_a_cite_the_manual_lacks_is_sent_back(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="current", rules="- R2\n- R9"), encoding="utf-8")
+    design(world).write_text(DESIGN.format(status="current", rules="- [R2](../manuals/steps.md#r2)\n- [R9](../manuals/steps.md#r9)"), encoding="utf-8")
     reason = stop(world)
     assert reason is not None and "cites `R9`, a rule `steps` lacks" in reason
 
 
 def test_a_malformed_word_is_sent_back(world: dict[str, Path]) -> None:
-    text = DESIGN.format(status="current", rules="- R2").replace("- **Finding**:", "- Finding:")
+    text = DESIGN.format(status="current", rules="- [R2](../manuals/steps.md#r2)").replace("- **Finding**:", "- Finding:")
     design(world).write_text(text, encoding="utf-8")
     reason = stop(world)
     assert reason is not None and "a `Words` line is `- **Name**: what it means`" in reason
 
 
 def test_a_new_concept_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
-    text = DESIGN.format(status="current", rules="- R2").replace(
+    text = DESIGN.format(status="current", rules="- [R2](../manuals/steps.md#r2)").replace(
         "- **Check**", "- **Advisor**: advice on one step.\n- **Check**"
     )
     design(world).write_text(text, encoding="utf-8")
@@ -248,7 +248,7 @@ def test_a_public_type_in_each_language_is_sent_back(
 
 def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
     design(world).write_text(
-        DESIGN.format(status="current", rules="- R2").replace(
+        DESIGN.format(status="current", rules="- [R2](../manuals/steps.md#r2)").replace(
             "## Rules", "- **Budget**: the cost a step may spend.\n\n## Rules"
         ),
         encoding="utf-8",

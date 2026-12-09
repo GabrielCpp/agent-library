@@ -35,7 +35,7 @@ A page reads:
 
     ## Rules
 
-    - R2
+    - [R2](../manuals/coder-steps.md#r2)
 
 The header keys are `status` (`current` or `proposed`) and `manuals`, a comma list of manual slugs
 in the product's `manuals/`. The `#` heading is the concept: one to three words, the first
@@ -46,8 +46,8 @@ beyond the system and its pages cite, such as another tool or one workflow used 
 page cites only what the system defines: a word in bold, the first word of a code span, and a
 capitalised word inside a sentence are each a defined name, and a link points at a page of the
 tree. A value with a digit, such as `ACME-12`, is an example and no citation. Every concept page is reached by links
-from its system page. `Rules` cites the rules of the manuals the page or its system names: `R2` when
-one manual is in scope, `coder-steps R2` otherwise. Any other `##` section is prose.
+from its system page. `Rules` links each rule it builds in a manual the page or its system names, such as
+`- [R2](../manuals/coder-steps.md#r2)`, and the manual puts `<a id="r2"></a>` before `**R2.**`. Any other `##` section is prose.
 
 A system's **vocabulary** is the lowercase words of every name its pages define: the concepts, their
 kinds and their words, plus those of `index.md`. An `Outside` name is citable and stays out of it. A kind with a page of its own is linked from the line
@@ -81,8 +81,8 @@ BOLD = re.compile(r"\*\*([^*]+)\*\*")
 CODE = re.compile(r"`([^`]+)`")
 LINKED = re.compile(r"\[[^\]]*\]\([^)]*\)")
 LIST_MARK = re.compile(r"^\s*(?:[-*]|\d+\.|#+)\s+")
-RULE_ITEM = re.compile(r"^- (?:([a-z0-9][a-z0-9-]*)\s+)?(R\d+)\b")
-RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
+RULE_ITEM = re.compile(r"^- \[(R\d+)\]\(([^)#\s]+)#(r\d+)\)")
+RULE_LINE = re.compile(r"^\s*-\s+(<a id=\"(r\d+)\"></a>\s*)?\*\*(R\d+)\.\*\*", re.MULTILINE)
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
 
 
@@ -256,10 +256,11 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
             getattr(node, section)[match.group(1)] = match.group(2)
     for number, line in sections.get("rules", []):
         match = RULE_ITEM.match(line)
-        if not match:
-            findings.append(f"{rel}:{number}: a `Rules` line is `- R2` or `- <manual> R2`")
+        target = (path.parent / match.group(2)).resolve() if match else None
+        if not match or target is None or target.parent != (root / ".." / "manuals").resolve() or target.suffix != ".md" or match.group(3) != match.group(1).lower():
+            findings.append(f"{rel}:{number}: a `Rules` line links its rule, `- [R2](../manuals/<manual>.md#r2)`")
             continue
-        node.rules.append((match.group(1) or "", match.group(2)))
+        node.rules.append((target.stem, match.group(1)))
     for section, body in sections.items():
         for number, line in body:
             for link in LINK.findall(line):
@@ -298,9 +299,13 @@ def _cited(line: str) -> list[str]:
     return cited
 
 
-def _manual_rules(root: Path, manual: str) -> set[str] | None:
+def _manual_rules(root: Path, manual: str) -> tuple[set[str], list[str]] | None:
     path = root.parent / "manuals" / f"{manual}.md"
-    return set(RULE_LINE.findall(path.read_text(encoding="utf-8"))) if path.is_file() else None
+    if not path.is_file():
+        return None
+    found = RULE_LINE.findall(path.read_text(encoding="utf-8"))
+    unanchored = [rule for anchor, rid, rule in found if not anchor or rid != rule.lower()]
+    return {rule for _, _, rule in found}, unanchored
 
 
 def _shape_findings(tree: Tree) -> list[str]:
@@ -351,13 +356,13 @@ def _rule_findings(tree: Tree) -> list[str]:
             if found is None:
                 findings.append(f"{node.path}: the manual `{manual}` is not in `manuals/`")
             else:
-                rules[manual] = found
+                rules[manual] = found[0]
                 cited[manual] = set()
+                findings += [f"manuals/{manual}.md: `{rule}` needs the anchor `<a id=\"{rule.lower()}\"></a>` before it" for rule in found[1]]
     for name, node in tree.nodes.items():
         scope = list(dict.fromkeys(m for n in ("index", node.system, name) if n in tree.nodes for m in tree.nodes[n].manuals))
         for manual, rule in node.rules:
-            manual = manual or (scope[0] if len(scope) == 1 else "")
-            cite = f"{manual} {rule}".strip()
+            cite = f"{manual} {rule}"
             if manual not in scope or manual not in rules:
                 findings.append(f"{node.path}: `{node.concept}` cites `{cite}`, outside the manuals in its scope")
             elif rule not in rules[manual]:
