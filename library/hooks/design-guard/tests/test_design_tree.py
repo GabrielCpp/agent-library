@@ -14,8 +14,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / "design_tree.py"
 
 def page(name: str, statement: str, body: str = "") -> str:
     return (
-        f"status: current\n\n# {name}\n\n{statement}\n\n## In practice\n\n`ostler book run` shows it.\n\n"
-        f"## Never knows\n\nThe code.\n{body}\n## Why\n\nProse the vocabulary skips: Budget, Advisor.\n"
+        f"status: current\n\n# {name}\n\n{statement}\n\n## In practice\n\nA person sees it on screen.\n\n"
+        f"## Never knows\n\nThe code.\n{body}\n## Why\n\nProse the vocabulary skips: budget, advisor.\n"
     )
 
 
@@ -56,7 +56,7 @@ def test_dump_extracts_each_page(tree: Path) -> None:
     assert sorted(pages) == ["index", "ostler", "ostler/play"]
     assert pages["ostler"]["links"] == ["ostler/play"]
     assert pages["ostler/play"]["kinds"] == {"Dry Play": "a play that touches no surface."}
-    assert pages["ostler/play"]["practice"] == "`ostler book run` shows it."
+    assert pages["ostler/play"]["practice"] == "A person sees it on screen."
 
 
 def test_the_outline_follows_the_links(tree: Path) -> None:
@@ -129,3 +129,29 @@ def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
     (tree / "ostler" / "play-cli.md").write_text(page("Play CLI", "One run."), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
     assert "cli" in run("words", str(tree), "ostler/play-cli").stdout.split()
+
+
+@pytest.mark.parametrize(
+    ("statement", "cited"),
+    [
+        ("Run by `groom status`.", "`groom`"),
+        ("One run of a Surface.", "`Surface`"),
+        ("One run. Groom shows it.", None),
+        ("One run of `ACME-12` in `coder-47effc862641`.", None),
+    ],
+)
+def test_a_citation_no_page_defines_is_refused(tree: Path, statement: str, cited: str | None) -> None:
+    (tree / "ostler" / "play.md").write_text(page("Play", statement), encoding="utf-8")
+    done = run("check", str(tree))
+    if cited is None:
+        assert done.returncode == 0, done.stdout
+    else:
+        assert f"{cited} is cited and no `ostler` page defines it" in done.stdout
+
+
+def test_an_outside_name_is_citable_and_no_code_word(tree: Path) -> None:
+    text = (tree / "ostler.md").read_text(encoding="utf-8")
+    (tree / "ostler.md").write_text(text + "\n## Outside\n\n- **QA**: proof a story works.\n", encoding="utf-8")
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run, as the QA needs."), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+    assert "qa" not in run("words", str(tree), "ostler").stdout.split()

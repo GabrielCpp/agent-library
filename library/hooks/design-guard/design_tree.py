@@ -45,13 +45,16 @@ The header keys are `status` (`current` or `proposed`) and `manuals`, a comma li
 in the product's `manuals/`. The `#` heading is the concept: one to three words, the first
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
 it is its statement. `In practice` and `Never knows` are required. `Kinds` and `Words` define names,
-one per line, and a name is defined once in the tree. A word in bold anywhere on a page is a name
-the system defines, and a link points at a page of the tree. Every concept page is reached by links
+one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
+beyond the system and its pages cite, such as another tool or one workflow used as an example. A
+page cites only what the system defines: a word in bold, the first word of a code span, and a
+capitalised word inside a sentence are each a defined name, and a link points at a page of the
+tree. A value with a digit, such as `ACME-12`, is an example and no citation. Every concept page is reached by links
 from its system page. `Rules` cites the rules of the manuals the page or its system names: `R2` when
 one manual is in scope, `coder-steps R2` otherwise. Any other `##` section is prose.
 
 A system's **vocabulary** is the lowercase words of every name its pages define: the concepts, their
-kinds and their words, plus those of `index.md`. A kind with a page of its own is linked from the line
+kinds and their words, plus those of `index.md`. An `Outside` name is citable and stays out of it. A kind with a page of its own is linked from the line
 that names it, such as `- **Turn**: a step an agent takes. See [Turn](turn.md).` A code name is in the vocabulary when each of its
 words is, read singular: `StepCheck`, `step_check` and `checks` split into words the same way.
 
@@ -72,11 +75,14 @@ from pathlib import Path
 HEADER_KEYS = ("status", "manuals")
 STATUSES = ("current", "proposed")
 REQUIRED = ("in practice", "never knows")
-DEFINING = ("kinds", "words")
-NAME = re.compile(r"^[A-Z][a-z0-9]*(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
+DEFINING = ("kinds", "words", "outside")
+NAME = re.compile(r"^(?:[A-Z][a-z0-9]*|[A-Z]{2,})(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
 DEFINITION = re.compile(r"^- \*\*([^*]+)\*\*:\s*(\S.*)$")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
+CODE = re.compile(r"`([^`]+)`")
+LINKED = re.compile(r"\[[^\]]*\]\([^)]*\)")
+LIST_MARK = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
 RULE_ITEM = re.compile(r"^- (?:([a-z0-9][a-z0-9-]*)\s+)?(R\d+)\b")
 RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
@@ -94,8 +100,10 @@ class Node:
     never_knows: str = ""
     kinds: dict[str, str] = field(default_factory=dict)
     words: dict[str, str] = field(default_factory=dict)
+    outside: dict[str, str] = field(default_factory=dict)
     links: list[str] = field(default_factory=list)
     bold: list[tuple[int, str]] = field(default_factory=list)
+    cited: list[tuple[int, str]] = field(default_factory=list)
     rules: list[tuple[str, str]] = field(default_factory=list)
 
     @property
@@ -103,6 +111,9 @@ class Node:
         return self.name.split("/")[0]
 
     def named(self) -> list[str]:
+        return [n for n in (self.concept, *self.kinds, *self.words, *self.outside) if n]
+
+    def owned(self) -> list[str]:
         return [n for n in (self.concept, *self.kinds, *self.words) if n]
 
 
@@ -117,6 +128,9 @@ class Tree:
         return [n for n in self.nodes if n.split("/")[0] in (system, "index")]
 
     def vocabulary(self, name: str) -> set[str]:
+        return {w for n in self.system_nodes(name) for named in self.nodes[n].owned() for w in split_words(named)}
+
+    def citable(self, name: str) -> set[str]:
         return {w for n in self.system_nodes(name) for named in self.nodes[n].named() for w in split_words(named)}
 
     def reading_order(self, system: str) -> list[str]:
@@ -231,10 +245,29 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
                     findings.append(f"{rel}:{number}: `{link}` is no page of the tree")
                     continue
                 node.links.append(target.relative_to(root.resolve()).as_posix().removesuffix(".md"))
+            node.cited += [(number, c) for c in _cited(line)]
             if section in DEFINING or section == "invariants":
                 continue
             node.bold += [(number, b) for b in BOLD.findall(line) if not b.endswith(".")]
     return node, findings
+
+
+def _cited(line: str) -> list[str]:
+    match = DEFINITION.match(line)
+    text = match.group(2) if match else LIST_MARK.sub("", line)
+    cited: list[str] = []
+    for code in CODE.findall(text):
+        head = code.split()[0].strip("\"'(),:;")
+        if head and head[0].isalpha() and not any(c in head for c in "./=<>{}[]$0123456789"):
+            cited.append(head)
+    prose = BOLD.sub(" ", LINKED.sub(" ", CODE.sub(" ", text)))
+    start = True
+    for token in prose.split():
+        word = token.strip("\"'(),:;.!?")
+        if word[:1].isupper() and not start and not any(c.isdigit() for c in word):
+            cited.append(word)
+        start = token.endswith((".", ":", "!", "?"))
+    return cited
 
 
 def _manual_rules(root: Path, manual: str) -> set[str] | None:
@@ -263,6 +296,10 @@ def _shape_findings(tree: Tree) -> list[str]:
             if link not in tree.nodes:
                 findings.append(f"{node.path}: it links `{link}.md`, a page the tree lacks")
         known = {_key(n) for other in tree.system_nodes(name) for n in tree.nodes[other].named()}
+        citable = tree.citable(name)
+        for number, cited in dict.fromkeys(node.cited):
+            if unknown_words(cited, citable):
+                findings.append(f"{node.path}:{number}: `{cited}` is cited and no `{node.system}` page defines it")
         for number, bold in node.bold:
             if _key(bold) not in known:
                 findings.append(f"{node.path}:{number}: **{bold}** is no name the `{node.system}` pages define")
