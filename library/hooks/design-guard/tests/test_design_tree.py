@@ -11,21 +11,12 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "design_tree.py"
 
-NODE = """date: 2026-12-09
-status: current
 
-{statement}
-
-## Concepts
-
-| Concept | Owns | Never knows | Rules |
-|---|---|---|---|
-{rows}
-
-## Why
-
-Prose the vocabulary skips: Budget, Advisor.
-"""
+def page(name: str, statement: str, body: str = "") -> str:
+    return (
+        f"status: current\n\n# {name}\n\n{statement}\n\n## In practice\n\n`ostler book run` shows it.\n\n"
+        f"## Never knows\n\nThe code.\n{body}\n## Why\n\nProse the vocabulary skips: Budget, Advisor.\n"
+    )
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
@@ -36,60 +27,105 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 def tree(tmp_path: Path) -> Path:
     root = tmp_path / "system-design"
     (root / "ostler").mkdir(parents=True)
-    (root / "index.md").write_text(NODE.format(statement="The product.", rows="| Story | one piece of work | code | |"), encoding="utf-8")
-    (root / "ostler.md").write_text(NODE.format(statement="Plays books.", rows="| Book Element | one behaviour | play | |"), encoding="utf-8")
-    (root / "ostler" / "playing.md").write_text(NODE.format(statement="Drives a surface.", rows="| Play | one run of an element | surface | |"), encoding="utf-8")
+    (root / "index.md").write_text(page("Index", "The product.", "\n## Words\n\n- **Story**: one piece of work.\n"), encoding="utf-8")
+    (root / "ostler.md").write_text(
+        page("Ostler", "Plays books.", "\n## Relations\n\n- plays each **book element** through a [Play](ostler/play.md).\n\n"
+             "## Words\n\n- **Book Element**: one behaviour the book states.\n"),
+        encoding="utf-8",
+    )
+    (root / "ostler" / "play.md").write_text(
+        page("Play", "One run of an element.", "\n## Kinds\n\n- **Dry Play**: a play that touches no surface.\n"),
+        encoding="utf-8",
+    )
     return root
+
+
+def findings(tree: Path) -> str:
+    done = run("check", str(tree))
+    assert done.returncode == 1
+    return done.stdout
 
 
 def test_a_well_formed_tree_checks_clean(tree: Path) -> None:
     done = run("check", str(tree))
-    assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 nodes")
+    assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
 
 
-def test_dump_extracts_every_node_and_concept(tree: Path) -> None:
-    nodes = json.loads(run("dump", str(tree)).stdout)
-    assert sorted(nodes) == ["index", "ostler", "ostler/playing"]
-    assert nodes["ostler/playing"]["concepts"][0] == {
-        "name": "Play",
-        "owns": "one run of an element",
-        "never_knows": "surface",
-        "rules": [],
-    }
-    assert nodes["ostler"]["statement"] == "Plays books."
+def test_dump_extracts_each_page(tree: Path) -> None:
+    pages = json.loads(run("dump", str(tree)).stdout)
+    assert sorted(pages) == ["index", "ostler", "ostler/play"]
+    assert pages["ostler"]["links"] == ["ostler/play"]
+    assert pages["ostler/play"]["kinds"] == {"Dry Play": "a play that touches no surface."}
+    assert pages["ostler/play"]["practice"] == "`ostler book run` shows it."
 
 
-def test_a_node_speaks_its_parents_and_childrens_words_and_no_prose(tree: Path) -> None:
-    (tree / "farrier.md").write_text(NODE.format(statement="Installs.", rows="| Pack | skills | play | |"), encoding="utf-8")
-    assert run("words", str(tree), "ostler/playing").stdout.split() == ["book", "element", "play", "story"]
-    assert run("words", str(tree), "ostler").stdout.split() == ["book", "element", "play", "story"]
-    assert run("words", str(tree), "farrier").stdout.split() == ["pack", "story"]
+def test_the_outline_follows_the_links(tree: Path) -> None:
+    assert run("outline", str(tree)).stdout.splitlines()[-2:] == ["Ostler: Plays books.", "  Play: One run of an element."]
+
+
+def test_a_system_speaks_its_pages_and_the_index_and_no_prose(tree: Path) -> None:
+    (tree / "farrier.md").write_text(page("Farrier", "Installs.", "\n## Words\n\n- **Pack**: skills.\n"), encoding="utf-8")
+    ostler = ["book", "dry", "element", "index", "ostler", "play", "story"]
+    assert run("words", str(tree), "ostler/play").stdout.split() == ostler
+    assert run("words", str(tree), "ostler").stdout.split() == ostler
+    assert run("words", str(tree), "farrier").stdout.split() == ["farrier", "index", "pack", "story"]
+
+
+def test_a_concept_folder_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "play").mkdir()
+    (tree / "ostler" / "play" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
+    assert "a concept is a page beside its system's other concepts, never a folder" in findings(tree)
+
+
+def test_a_page_no_link_reaches_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
+    assert "ostler/film.md: no link from `ostler.md` reaches it" in findings(tree)
+
+
+def test_a_bold_name_the_system_lacks_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run of a **surface**."), encoding="utf-8")
+    assert "**surface** is no name the `ostler` pages define" in findings(tree)
+
+
+def test_a_name_defined_twice_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", "\n## Words\n\n- **Stories**: work.\n"), encoding="utf-8")
+    assert "`Stories` is already defined in `index`" in findings(tree)
+
+
+def test_a_kind_that_links_its_own_page_is_one_name(tree: Path) -> None:
+    text = (tree / "ostler.md").read_text(encoding="utf-8")
+    (tree / "ostler.md").write_text(text + "\n## Kinds\n\n- **Play**: a run of the book. See [Play](ostler/play.md).\n", encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
 
 
 @pytest.mark.parametrize(
-    ("row", "finding"),
+    ("text", "finding"),
     [
-        ("| play | one run | surface | |", "a concept is one to three words"),
-        ("| Play Run Lap Loop | one run | surface | |", "a concept is one to three words"),
-        ("| Play | runs and films | surface | |", "`Play` owns one thing, written without `and`"),
-        ("| Play | one run | surface |", "a concepts row has 4 cells"),
-        ("| Story | one run | surface | |", "`Story` is already a concept of `index`"),
+        (page("play", "One run."), "a concept is one to three words"),
+        (page("Play Run Lap Loop", "One run."), "a concept is one to three words"),
+        (page("Replay", "One run."), "the concept `Replay` lives in `replay.md`"),
+        (page("Play", "One run.", "\n## Words\n\n- Lap: one try.\n"), "a `Words` line is `- **Name**: what it means`"),
+        (page("Play", "One run.").replace("## In practice", "## Seen"), "`## In practice` is required and holds text"),
+        (page("Play", "One run.", "\n## Relations\n\n- uses [Film](film.md).\n"), "it links `ostler/film.md`, a page the tree lacks"),
     ],
 )
-def test_a_malformed_row_is_refused(tree: Path, row: str, finding: str) -> None:
-    (tree / "ostler" / "playing.md").write_text(NODE.format(statement="Drives.", rows=row), encoding="utf-8")
-    done = run("check", str(tree))
-    assert done.returncode == 1 and finding in done.stdout
+def test_a_malformed_page_is_refused(tree: Path, text: str, finding: str) -> None:
+    (tree / "ostler" / "play.md").write_text(text, encoding="utf-8")
+    assert finding in findings(tree)
 
 
 def test_a_header_line_outside_the_keys_is_refused(tree: Path) -> None:
-    (tree / "ostler.md").write_text("date: x\nstatus: live\ncode: a:b\n\nPlays.\n", encoding="utf-8")
-    out = run("check", str(tree)).stdout
-    assert "a header line is one of date, status, manuals: `code: a:b`" in out
+    (tree / "ostler.md").write_text("status: live\ncode: a:b\n\n# Ostler\n\nPlays.\n", encoding="utf-8")
+    out = findings(tree)
+    assert "a header line is one of status, manuals: `code: a:b`" in out
     assert "`status:` is current or proposed, not `live`" in out
 
 
 def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
-    (tree / "ostler" / "playing.md").write_text(NODE.format(statement="Drives.", rows="| Play CLI | one run | surface | |"), encoding="utf-8")
+    (tree / "ostler.md").write_text(
+        page("Ostler", "Plays.", "\n## Relations\n\n- runs on a [Play CLI](ostler/play-cli.md).\n"), encoding="utf-8"
+    )
+    (tree / "ostler" / "play.md").rename(tree / "ostler" / "play-cli.md")
+    (tree / "ostler" / "play-cli.md").write_text(page("Play CLI", "One run."), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
-    assert "cli" in run("words", str(tree), "ostler/playing").stdout.split()
+    assert "cli" in run("words", str(tree), "ostler/play-cli").stdout.split()

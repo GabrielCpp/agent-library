@@ -25,24 +25,31 @@ MANUAL = """# Steps
 - **R2.** `coder check` judges the step.
 """
 
-DESIGN = """date: 2026-12-09
-status: {status}
+DESIGN = """status: {status}
 manuals: steps
+
+# Coder
 
 The coder walks one story through steps.
 
-## Concepts
+## In practice
 
-| Concept | Owns | Never knows | Rules |
-|---|---|---|---|
-| Step | one brief | the run | R1 |
-| Check | the findings of one step | the brief | {check_rules} |
+`coder check` judges a step.
 
-## Terms
+## Never knows
 
-| Term | Means |
-|---|---|
-| Finding | one thing a check refuses |
+The run.
+
+## Words
+
+- **Step**: one brief.
+- **Check**: the findings of one step.
+- **Finding**: one thing a check refuses.
+
+## Rules
+
+- R1
+{rules}
 """
 
 
@@ -69,7 +76,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
     (product / "system-design").mkdir()
     (product / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
     (product / "system-design" / "coder.md").write_text(
-        DESIGN.format(status="current", check_rules="R2"), encoding="utf-8"
+        DESIGN.format(status="current", rules="- R2"), encoding="utf-8"
     )
     git(artifacts, "init", "-q")
     commit_all(artifacts)
@@ -164,16 +171,16 @@ def test_a_folder_mapped_to_a_missing_node_is_sent_back(world: dict[str, Path]) 
 
 
 def test_a_proposed_node_governs_no_code(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="proposed", check_rules="R2"), encoding="utf-8")
+    design(world).write_text(DESIGN.format(status="proposed", rules="- R2"), encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
     assert stop(world) is None
 
 
-def test_a_parent_node_lends_its_words(world: dict[str, Path]) -> None:
+def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
     (world["product"] / "system-design" / "index.md").write_text(
-        "date: 2026-12-09\nstatus: current\n\nStablemate runs stories.\n\n## Terms\n\n| Term | Means |\n|---|---|\n"
-        "| Story | one piece of work |\n",
+        "status: current\n\n# Index\n\nStablemate runs stories.\n\n## In practice\n\n`coder` takes one.\n\n"
+        "## Never knows\n\nThe code.\n\n## Words\n\n- **Story**: one piece of work.\n",
         encoding="utf-8",
     )
     commit_all(world["product"].parents[1])
@@ -182,27 +189,27 @@ def test_a_parent_node_lends_its_words(world: dict[str, Path]) -> None:
 
 
 def test_a_rule_no_concept_builds_is_sent_back(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="current", check_rules="R1"), encoding="utf-8")
+    design(world).write_text(DESIGN.format(status="current", rules=""), encoding="utf-8")
     reason = stop(world)
     assert reason is not None and "the rule `steps R2` is built by no concept" in reason
 
 
 def test_a_cite_the_manual_lacks_is_sent_back(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="current", check_rules="R2, R9"), encoding="utf-8")
+    design(world).write_text(DESIGN.format(status="current", rules="- R2\n- R9"), encoding="utf-8")
     reason = stop(world)
     assert reason is not None and "cites `R9`, a rule `steps` lacks" in reason
 
 
-def test_a_malformed_table_is_sent_back(world: dict[str, Path]) -> None:
-    text = DESIGN.format(status="current", check_rules="R2").replace("| Concept | Owns |", "| Concept | Holds |")
+def test_a_malformed_word_is_sent_back(world: dict[str, Path]) -> None:
+    text = DESIGN.format(status="current", rules="- R2").replace("- **Finding**:", "- Finding:")
     design(world).write_text(text, encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "the concepts table has the columns concept | owns | never knows | rules" in reason
+    assert reason is not None and "a `Words` line is `- **Name**: what it means`" in reason
 
 
 def test_a_new_concept_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
-    text = DESIGN.format(status="current", check_rules="R2").replace(
-        "| Check |", "| Advisor | advice on one step | the check | R2 |\n| Check |"
+    text = DESIGN.format(status="current", rules="- R2").replace(
+        "- **Check**", "- **Advisor**: advice on one step.\n- **Check**"
     )
     design(world).write_text(text, encoding="utf-8")
     (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
@@ -245,7 +252,10 @@ def test_a_public_type_in_each_language_is_sent_back(
 
 def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
     design(world).write_text(
-        DESIGN.format(status="current", check_rules="R2") + "| Budget | the cost a step may spend |\n", encoding="utf-8"
+        DESIGN.format(status="current", rules="- R2").replace(
+            "## Rules", "- **Budget**: the cost a step may spend.\n\n## Rules"
+        ),
+        encoding="utf-8",
     )
     reason = stop(world)
     assert reason is not None and "gains the words `Budget` in `coder`" in reason

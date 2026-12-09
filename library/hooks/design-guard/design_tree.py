@@ -1,46 +1,64 @@
 #!/usr/bin/env python3
 """Parse a product's system design tree and say what it names.
 
-The tree is the folder `<product>/system-design/` in the artifacts folder. Each `.md` file under it
-is a node, named by its path without the suffix: `ostler.md` is `ostler`, `ostler/playing.md` is
-`ostler/playing`. A node's parents are the nodes its name extends, and `index` is the parent of
-every node.
+The tree is the folder `<product>/system-design/` in the artifacts folder. It holds one page per
+system, such as `workhorse.md`, and a folder of the same name with one page per concept of that
+system, such as `workhorse/run.md`. Concept pages sit side by side. A concept is an idea a person
+meets, never a code package, so a concept page holds no folder of its own. Pages tie concepts
+together with links, and a reader starts at the system page and follows them one level at a time.
 
-A node file is a header, a blank line, a statement line, then sections:
+A page reads:
 
-    date: 2026-12-10
     status: current
     manuals: coder-steps
 
-    The coder walks one story through steps, each a brief and a check.
+    # Run
 
-    ## Concepts
+    One execution of a workflow, from launch to its end, under one id.
 
-    | Concept | Owns | Never knows | Rules |
-    |---|---|---|---|
-    | Step | one brief and one check | the run | R2, R5 |
+    ## In practice
 
-    ## Terms
+    `groom dispatch enqueue coder` starts one, with the folder `.agents/runs/coder-<id>/`.
 
-    | Term | Means |
-    |---|---|
-    | Error | a refusal a concept raises |
+    ## Kinds
 
-The header keys are `date`, `status` (`current` or `proposed`) and `manuals`, a comma list of manual
-slugs in the product's `manuals/`. `## Concepts` and `## Terms` are tables with exactly those
-columns. Any other `##` section is prose the parser keeps out of the vocabulary. A concept is one to
-three words, the first capitalised, such as `Step` or `Agent CLI`. Its `Rules` cell cites rules of
-the node's manuals: `R2` when it names one manual, `coder-steps R2` otherwise. A concept appears
-once in the whole tree.
+    - **Dry Run**: a run that answers every step with a stub.
 
-A node's **vocabulary** is the lowercase words of its concepts and terms, of every parent's and of
-every child's. A part speaks its system's words, and a system speaks every part's. A code name is in
-the vocabulary when each of its words is, read singular: `StepCheck`, `step_check` and `checks`
-split into words the same way.
+    ## Relations
+
+    - walks a [Workflow](workflow.md).
+    - changes a **worktree**, never the operator's own checkout.
+
+    ## Never knows
+
+    What its workflow is for.
+
+    ## Words
+
+    - **Worktree**: a git checkout cut for the run.
+
+    ## Rules
+
+    - R2
+
+The header keys are `status` (`current` or `proposed`) and `manuals`, a comma list of manual slugs
+in the product's `manuals/`. The `#` heading is the concept: one to three words, the first
+capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
+it is its statement. `In practice` and `Never knows` are required. `Kinds` and `Words` define names,
+one per line, and a name is defined once in the tree. A word in bold anywhere on a page is a name
+the system defines, and a link points at a page of the tree. Every concept page is reached by links
+from its system page. `Rules` cites the rules of the manuals the page or its system names: `R2` when
+one manual is in scope, `coder-steps R2` otherwise. Any other `##` section is prose.
+
+A system's **vocabulary** is the lowercase words of every name its pages define: the concepts, their
+kinds and their words, plus those of `index.md`. A kind with a page of its own is linked from the line
+that names it, such as `- **Turn**: a step an agent takes. See [Turn](turn.md).` A code name is in the vocabulary when each of its
+words is, read singular: `StepCheck`, `step_check` and `checks` split into words the same way.
 
     design_tree.py check TREE           # exit 1 and one line per finding when the tree is malformed
-    design_tree.py dump TREE            # every node, concept and term as JSON
-    design_tree.py words TREE NODE      # the vocabulary of one node, one word per line
+    design_tree.py outline TREE         # each system, then its concepts in reading order
+    design_tree.py dump TREE            # every page as JSON
+    design_tree.py words TREE NODE      # the vocabulary of a page's system, one word per line
 """
 
 from __future__ import annotations
@@ -51,22 +69,17 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-HEADER_KEYS = ("date", "status", "manuals")
+HEADER_KEYS = ("status", "manuals")
 STATUSES = ("current", "proposed")
-TABLES = {"concepts": ("concept", "owns", "never knows", "rules"), "terms": ("term", "means")}
-CONCEPT_NAME = re.compile(r"^[A-Z][a-z0-9]*(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
-TERM_NAME = re.compile(r"^[A-Z][a-z0-9]*$")
+REQUIRED = ("in practice", "never knows")
+DEFINING = ("kinds", "words")
+NAME = re.compile(r"^[A-Z][a-z0-9]*(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
+DEFINITION = re.compile(r"^- \*\*([^*]+)\*\*:\s*(\S.*)$")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+BOLD = re.compile(r"\*\*([^*]+)\*\*")
+RULE_ITEM = re.compile(r"^- (?:([a-z0-9][a-z0-9-]*)\s+)?(R\d+)\b")
 RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
-RULE_CITE = re.compile(r"^(?:([a-z0-9][a-z0-9-]*)\s+)?(R\d+)$")
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
-
-
-@dataclass
-class Concept:
-    name: str
-    owns: str
-    never_knows: str
-    rules: list[str]
 
 
 @dataclass
@@ -75,9 +88,22 @@ class Node:
     path: str
     status: str
     manuals: list[str]
+    concept: str
     statement: str
-    concepts: list[Concept] = field(default_factory=list)
-    terms: dict[str, str] = field(default_factory=dict)
+    practice: str = ""
+    never_knows: str = ""
+    kinds: dict[str, str] = field(default_factory=dict)
+    words: dict[str, str] = field(default_factory=dict)
+    links: list[str] = field(default_factory=list)
+    bold: list[tuple[int, str]] = field(default_factory=list)
+    rules: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def system(self) -> str:
+        return self.name.split("/")[0]
+
+    def named(self) -> list[str]:
+        return [n for n in (self.concept, *self.kinds, *self.words) if n]
 
 
 @dataclass
@@ -86,21 +112,20 @@ class Tree:
     nodes: dict[str, Node]
     findings: list[str]
 
-    def parents(self, name: str) -> list[str]:
-        parts = name.split("/")
-        chain = ["/".join(parts[:i]) for i in range(1, len(parts))]
-        return [n for n in ("index", *chain) if n in self.nodes and n != name]
+    def system_nodes(self, name: str) -> list[str]:
+        system = name.split("/")[0]
+        return [n for n in self.nodes if n.split("/")[0] in (system, "index")]
 
     def vocabulary(self, name: str) -> set[str]:
-        words: set[str] = set()
-        children = [n for n in self.nodes if n.startswith(f"{name}/") or (name == "index" and n != name)]
-        for node_name in (*self.parents(name), name, *children):
-            node = self.nodes[node_name]
-            for concept in node.concepts:
-                words |= set(split_words(concept.name))
-            for term in node.terms:
-                words |= set(split_words(term))
-        return words
+        return {w for n in self.system_nodes(name) for named in self.nodes[n].named() for w in split_words(named)}
+
+    def reading_order(self, system: str) -> list[str]:
+        order = [system]
+        for name in order:
+            for link in self.nodes[name].links:
+                if link in self.nodes and link not in order and link.split("/")[0] == system:
+                    order.append(link)
+        return order
 
 
 def singular(word: str) -> str:
@@ -119,13 +144,23 @@ def unknown_words(name: str, vocabulary: set[str]) -> list[str]:
     return sorted({w for w in split_words(name) if w not in vocabulary})
 
 
-def _cells(line: str) -> list[str]:
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+def slug(name: str) -> str:
+    return name.lower().replace(" ", "-")
 
 
-def _manual_rules(root: Path, manual: str) -> set[str] | None:
-    path = root.parent / "manuals" / f"{manual}.md"
-    return set(RULE_LINE.findall(path.read_text(encoding="utf-8"))) if path.is_file() else None
+def _key(name: str) -> str:
+    return " ".join(split_words(name))
+
+
+def _sections(lines: list[str], start: int) -> dict[str, list[tuple[int, str]]]:
+    sections: dict[str, list[tuple[int, str]]] = {"": []}
+    current = sections[""]
+    for number, line in enumerate(lines[start:], start + 1):
+        if line.startswith("## "):
+            current = sections.setdefault(line[3:].strip().lower(), [])
+        elif line.strip():
+            current.append((number, line.rstrip()))
+    return sections
 
 
 def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
@@ -134,94 +169,138 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     lines = text.splitlines()
     header: dict[str, str] = {}
     i = 0
-    while i < len(lines) and lines[i].strip():
+    while i < len(lines) and lines[i].strip() and not lines[i].startswith("#"):
         key, sep, value = lines[i].partition(":")
         if not sep or key.strip() not in HEADER_KEYS:
             findings.append(f"{rel}:{i + 1}: a header line is one of {', '.join(HEADER_KEYS)}: `{lines[i]}`")
         else:
             header[key.strip()] = value.strip()
         i += 1
-    for key in HEADER_KEYS[:2]:
-        if key not in header:
-            findings.append(f"{rel}: the header lacks `{key}:`")
-    status = header.get("status", "proposed")
+    status = header.get("status", "")
     if status not in STATUSES:
-        findings.append(f"{rel}: `status:` is current or proposed, not `{status}`")
+        findings.append(f"{rel}: the header's `status:` is current or proposed, not `{status}`")
     while i < len(lines) and not lines[i].strip():
         i += 1
-    statement = lines[i].strip() if i < len(lines) and not lines[i].startswith("#") else ""
-    if not statement:
-        findings.append(f"{rel}: the line after the header is the node's statement")
+    concept = lines[i][2:].strip() if i < len(lines) and lines[i].startswith("# ") else ""
+    statement = ""
+    if not concept:
+        findings.append(f"{rel}: the `# ` heading after the header names the concept")
+    else:
+        i += 1
+        while i < len(lines) and not lines[i].strip():
+            i += 1
+        statement = lines[i].strip() if i < len(lines) and not lines[i].startswith("#") else ""
+        if not NAME.match(concept) or len(concept.split()) > 3:
+            findings.append(f"{rel}: a concept is one to three words, the first capitalised: `{concept}`")
+        if path.stem != slug(concept):
+            findings.append(f"{rel}: the concept `{concept}` lives in `{slug(concept)}.md`")
+        if not statement:
+            findings.append(f"{rel}: the line under `# {concept}` is its statement")
     node = Node(
         name=rel.removesuffix(".md"),
         path=rel,
         status=status,
         manuals=[m.strip() for m in header.get("manuals", "").split(",") if m.strip()],
+        concept=concept,
         statement=statement,
     )
-    section = ""
-    columns: tuple[str, ...] = ()
-    for number, line in enumerate(lines, 1):
-        if line.startswith("## "):
-            section = line[3:].strip().lower()
-            columns = ()
+    sections = _sections(lines, i)
+    for required in REQUIRED:
+        if not sections.get(required):
+            findings.append(f"{rel}: `## {required.capitalize()}` is required and holds text")
+    node.practice = " ".join(line.strip() for _, line in sections.get("in practice", []))
+    node.never_knows = " ".join(line.strip() for _, line in sections.get("never knows", []))
+    for section in DEFINING:
+        for number, line in sections.get(section, []):
+            match = DEFINITION.match(line)
+            if not match or not NAME.match(match.group(1)) or len(match.group(1).split()) > 3:
+                findings.append(f"{rel}:{number}: a `{section.capitalize()}` line is `- **Name**: what it means`, one to three words")
+                continue
+            getattr(node, section)[match.group(1)] = match.group(2)
+    for number, line in sections.get("rules", []):
+        match = RULE_ITEM.match(line)
+        if not match:
+            findings.append(f"{rel}:{number}: a `Rules` line is `- R2` or `- <manual> R2`")
             continue
-        if section not in TABLES or not line.lstrip().startswith("|"):
-            continue
-        cells = _cells(line)
-        if not columns:
-            columns = tuple(cell.lower() for cell in cells)
-            if columns != TABLES[section]:
-                findings.append(f"{rel}:{number}: the {section} table has the columns {' | '.join(TABLES[section])}")
-            continue
-        if set("".join(cells)) <= set("-: "):
-            continue
-        if len(cells) != len(TABLES[section]):
-            findings.append(f"{rel}:{number}: a {section} row has {len(TABLES[section])} cells")
-            continue
-        if section == "terms":
-            if not TERM_NAME.match(cells[0]):
-                findings.append(f"{rel}:{number}: a term is one capitalised word: `{cells[0]}`")
-            node.terms[cells[0]] = cells[1]
-            continue
-        name, owns, never, rules = cells
-        if not CONCEPT_NAME.match(name) or len(name.split()) > 3:
-            findings.append(f"{rel}:{number}: a concept is one to three words, the first capitalised: `{name}`")
-        if not owns or " and " in f" {owns} ":
-            findings.append(f"{rel}:{number}: `{name}` owns one thing, written without `and`")
-        cites = [c.strip() for c in rules.split(",") if c.strip()]
-        node.concepts.append(Concept(name, owns, never, cites))
+        node.rules.append((match.group(1) or "", match.group(2)))
+    for section, body in sections.items():
+        for number, line in body:
+            for link in LINK.findall(line):
+                target = (path.parent / link).resolve()
+                if target.suffix != ".md" or not target.is_relative_to(root.resolve()):
+                    findings.append(f"{rel}:{number}: `{link}` is no page of the tree")
+                    continue
+                node.links.append(target.relative_to(root.resolve()).as_posix().removesuffix(".md"))
+            if section in DEFINING or section == "invariants":
+                continue
+            node.bold += [(number, b) for b in BOLD.findall(line) if not b.endswith(".")]
     return node, findings
 
 
-def _check_rules(root: Path, node: Node) -> list[str]:
+def _manual_rules(root: Path, manual: str) -> set[str] | None:
+    path = root.parent / "manuals" / f"{manual}.md"
+    return set(RULE_LINE.findall(path.read_text(encoding="utf-8"))) if path.is_file() else None
+
+
+def _shape_findings(tree: Tree) -> list[str]:
     findings: list[str] = []
-    if not node.manuals:
-        return findings
+    defined: dict[str, str] = {}
+    pages = {_key(node.concept): name for name, node in tree.nodes.items()}
+    for name, node in tree.nodes.items():
+        parts = name.split("/")
+        if len(parts) > 2:
+            findings.append(f"{node.path}: a concept is a page beside its system's other concepts, never a folder")
+        elif len(parts) == 2 and parts[0] not in tree.nodes:
+            findings.append(f"{node.path}: the folder `{parts[0]}/` has no system page `{parts[0]}.md`")
+        for named in node.named():
+            if named != node.concept and pages.get(_key(named)) in node.links:
+                continue
+            if _key(named) in defined:
+                findings.append(f"{node.path}: `{named}` is already defined in `{defined[_key(named)]}`")
+            defined.setdefault(_key(named), name)
+    for name, node in tree.nodes.items():
+        for link in node.links:
+            if link not in tree.nodes:
+                findings.append(f"{node.path}: it links `{link}.md`, a page the tree lacks")
+        known = {_key(n) for other in tree.system_nodes(name) for n in tree.nodes[other].named()}
+        for number, bold in node.bold:
+            if _key(bold) not in known:
+                findings.append(f"{node.path}:{number}: **{bold}** is no name the `{node.system}` pages define")
+    for system in {n.split("/")[0] for n in tree.nodes if n.split("/")[0] in tree.nodes}:
+        reached = set(tree.reading_order(system))
+        for name in tree.nodes:
+            if name.split("/")[0] == system and name not in reached:
+                findings.append(f"{tree.nodes[name].path}: no link from `{system}.md` reaches it")
+    return findings
+
+
+def _rule_findings(tree: Tree) -> list[str]:
+    findings: list[str] = []
     rules: dict[str, set[str]] = {}
-    for manual in node.manuals:
-        found = _manual_rules(root, manual)
-        if found is None:
-            findings.append(f"{node.path}: the manual `{manual}` is not in `manuals/`")
-        else:
-            rules[manual] = found
-    cited: dict[str, set[str]] = {m: set() for m in rules}
-    for concept in node.concepts:
-        if not concept.rules:
-            findings.append(f"{node.path}: `{concept.name}` cites no rule of {', '.join(node.manuals)}")
-        for cite in concept.rules:
-            match = RULE_CITE.match(cite)
-            manual = (match.group(1) or (node.manuals[0] if len(node.manuals) == 1 else "")) if match else ""
-            rule = match.group(2) if match else cite
-            if manual not in rules:
-                findings.append(f"{node.path}: `{concept.name}` cites `{cite}`, outside the node's manuals")
+    cited: dict[str, set[str]] = {}
+    for name, node in tree.nodes.items():
+        scope = list(dict.fromkeys(m for n in ("index", node.system, name) if n in tree.nodes for m in tree.nodes[n].manuals))
+        for manual in node.manuals:
+            if manual in rules:
+                continue
+            found = _manual_rules(tree.root, manual)
+            if found is None:
+                findings.append(f"{node.path}: the manual `{manual}` is not in `manuals/`")
+            else:
+                rules[manual] = found
+                cited[manual] = set()
+        for manual, rule in node.rules:
+            manual = manual or (scope[0] if len(scope) == 1 else "")
+            cite = f"{manual} {rule}".strip()
+            if manual not in scope or manual not in rules:
+                findings.append(f"{node.path}: `{node.concept}` cites `{cite}`, outside the manuals in its scope")
             elif rule not in rules[manual]:
-                findings.append(f"{node.path}: `{concept.name}` cites `{cite}`, a rule `{manual}` lacks")
+                findings.append(f"{node.path}: `{node.concept}` cites `{rule}`, a rule `{manual}` lacks")
             else:
                 cited[manual].add(rule)
     for manual, found in rules.items():
         for rule in sorted(found - cited[manual], key=lambda r: int(r[1:])):
-            findings.append(f"{node.path}: the rule `{manual} {rule}` is built by no concept")
+            findings.append(f"the rule `{manual} {rule}` is built by no concept")
     return findings
 
 
@@ -232,29 +311,36 @@ def parse_tree(root: Path) -> Tree:
         node, found = parse_node(root, path, path.read_text(encoding="utf-8"))
         nodes[node.name] = node
         findings += found
-    owner: dict[str, str] = {}
-    for node in nodes.values():
-        findings += _check_rules(root, node)
-        for concept in node.concepts:
-            if concept.name in owner:
-                findings.append(f"{node.path}: `{concept.name}` is already a concept of `{owner[concept.name]}`")
-            owner.setdefault(concept.name, node.name)
-    return Tree(root, nodes, findings)
+    tree = Tree(root, nodes, findings)
+    tree.findings += _shape_findings(tree) + _rule_findings(tree)
+    return tree
+
+
+def outline(tree: Tree) -> str:
+    lines: list[str] = []
+    for system in sorted(n for n in tree.nodes if "/" not in n):
+        lines.append(f"{tree.nodes[system].concept}: {tree.nodes[system].statement}")
+        lines += [f"  {tree.nodes[n].concept}: {tree.nodes[n].statement}" for n in tree.reading_order(system)[1:]]
+    return "\n".join(lines)
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[0] not in ("check", "dump", "words") or (argv[0] == "words" and len(argv) < 3):
+    commands = ("check", "outline", "dump", "words")
+    if len(argv) < 2 or argv[0] not in commands or (argv[0] == "words" and len(argv) < 3):
         print(__doc__, file=sys.stderr)
         return 2
     tree = parse_tree(Path(argv[1]))
     if argv[0] == "check":
-        print("\n".join(tree.findings) or f"ok: {len(tree.nodes)} nodes")
+        print("\n".join(tree.findings) or f"ok: {len(tree.nodes)} pages")
         return 1 if tree.findings else 0
+    if argv[0] == "outline":
+        print(outline(tree))
+        return 0
     if argv[0] == "dump":
         print(json.dumps({name: asdict(node) for name, node in tree.nodes.items()}, indent=2))
         return 0
     if argv[2] not in tree.nodes:
-        print(f"no node `{argv[2]}` in {argv[1]}", file=sys.stderr)
+        print(f"no page `{argv[2]}` in {argv[1]}", file=sys.stderr)
         return 1
     print("\n".join(sorted(tree.vocabulary(argv[2]))))
     return 0

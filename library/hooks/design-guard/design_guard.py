@@ -143,9 +143,9 @@ def tree_findings(tree: Tree) -> list[str]:
             continue
         touched.append(node.path)
         before = parse_node(tree.root, path, old)[0] if old is not None else None
-        known = {c.name for c in before.concepts} | set(before.terms) if before is not None else set()
+        known = set(before.named()) if before is not None else set()
         if node.status == "current":
-            named = [c.name for c in node.concepts] + list(node.terms)
+            named = node.named()
             new_concepts += [f"`{n}` in `{name}`" for n in named if n not in known]
     if not touched:
         return []
