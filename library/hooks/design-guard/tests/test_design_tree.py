@@ -204,17 +204,6 @@ def test_a_table_header_cites_nothing(tree: Path) -> None:
     assert run("check", str(tree)).returncode == 0
 
 
-def test_a_concept_builds_a_rule_of_its_system_manual(tree: Path) -> None:
-    (tree.parent / "manuals").mkdir()
-    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- <a id=\"r1\"></a>**R1.** A play ends.\n", encoding="utf-8")
-    system = tree / "ostler.md"
-    system.write_text("status: current\nmanuals: plays\n" + system.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
-    play = tree / "ostler" / "play.md"
-    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- [R1](../../manuals/plays.md#r1)\n", encoding="utf-8")
-    done = run("check", str(tree))
-    assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
-
-
 def test_a_page_links_a_use_case_of_a_manual(tree: Path) -> None:
     (tree.parent / "manuals").mkdir()
     (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## U1. Play once\n", encoding="utf-8")
@@ -230,19 +219,43 @@ def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
     assert "`../../manuals/gone.md#u1` is no manual in `manuals/`" in findings(tree)
 
 
-def test_a_bare_rule_id_is_refused(tree: Path) -> None:
+def with_manual(tree: Path, flow: str) -> None:
     (tree.parent / "manuals").mkdir()
-    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- <a id=\"r1\"></a>**R1.** A play ends.\n", encoding="utf-8")
-    play = tree / "ostler" / "play.md"
-    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- R1\n", encoding="utf-8")
-    assert "a `Rules` line links its rule" in findings(tree)
-
-
-def test_a_manual_rule_without_an_anchor_is_refused(tree: Path) -> None:
-    (tree.parent / "manuals").mkdir()
-    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## Rules\n\n- **R1.** A play ends.\n", encoding="utf-8")
+    (tree.parent / "manuals" / "plays.md").write_text(f"# plays\n\n## U1. Play once\n\n1. Run `ostler play`. {flow}\n", encoding="utf-8")
     system = tree / "ostler.md"
     system.write_text("status: current\nmanuals: plays\n" + system.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
     play = tree / "ostler" / "play.md"
-    play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- [R1](../../manuals/plays.md#r1)\n", encoding="utf-8")
-    assert '`R1` needs the anchor `<a id="r1"></a>` before it' in findings(tree)
+    play.write_text(play.read_text(encoding="utf-8") + '\n## Rules\n\n- <a id="r1"></a>**R1.** A play ends.\n', encoding="utf-8")
+
+
+def test_a_flow_links_a_rule_a_concept_states(tree: Path) -> None:
+    with_manual(tree, "([R1](../system-design/ostler/play.md#r1))")
+    done = run("check", str(tree))
+    assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
+    assert run("rules", str(tree), "ostler").stdout.strip() == "- **R1.** A play ends."
+
+
+def test_a_bare_rule_id_in_a_flow_is_refused(tree: Path) -> None:
+    with_manual(tree, "(R1)")
+    out = findings(tree)
+    assert "manuals/plays.md:5: `R1` links the page that states it" in out
+    assert "no manual flow links the rule `R1`" in out
+
+
+def test_a_rule_line_without_its_anchor_is_refused(tree: Path) -> None:
+    body = "\n## Rules\n\n- **R1.** A play ends.\n"
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert 'ostler/play.md:13: a `Rules` line is `- <a id="r2"></a>**R2.** what the person sees`' in findings(tree)
+
+
+def test_a_rule_stated_twice_in_a_system_is_refused(tree: Path) -> None:
+    with_manual(tree, "([R1](../system-design/ostler/play.md#r1))")
+    system = tree / "ostler.md"
+    system.write_text(system.read_text(encoding="utf-8") + '\n## Rules\n\n- <a id="r1"></a>**R1.** A play starts.\n', encoding="utf-8")
+    assert "`R1` is already stated in `ostler/play.md`" in findings(tree)
+
+
+def test_an_environment_variable_is_no_citation(tree: Path) -> None:
+    body = "\n## Limits\n\nThe shell sets `PLAY_MAX_S` before a play.\n"
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0

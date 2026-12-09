@@ -35,7 +35,7 @@ A page reads:
 
     ## Rules
 
-    - [R2](../manuals/coder-steps.md#r2)
+    - <a id="r2"></a>**R2.** A run edits the repository it is launched in.
 
 The header keys are `status` (`current` or `proposed`) and `manuals`, a comma list of manual slugs
 in the product's `manuals/`. The `#` heading is the concept: one to three words, the first
@@ -45,9 +45,12 @@ one per line, and a name is defined once in the tree. `Outside` defines, the sam
 beyond the system and its pages cite, such as another tool or one workflow used as an example. A
 page cites only what the system defines: a word in bold, the first word of a code span, and a
 capitalised word inside a sentence are each a defined name, and a link points at a page of the
-tree. A value with a digit, such as `ACME-12`, is an example and no citation. Every concept page is reached by links
-from its system page. `Rules` links each rule it builds in a manual the page or its system names, such as
-`- [R2](../manuals/coder-steps.md#r2)`, and the manual puts `<a id="r2"></a>` before `**R2.**`. Any other `##` section is prose.
+tree. A value with a digit, such as `ACME-12`, is an example and no citation, and an environment
+variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
+from its system page. `Rules` states the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
+person sees`, numbered once across the system. A manual names no rule of its own. Each step of its
+flows links the rules it relies on, such as `([R2](../system-design/workhorse/run.md#r2))`, and every
+rule of a system is linked by a manual the system names. Any other `##` section is prose.
 
 A system's **vocabulary** is the lowercase words of every name its pages define: the concepts, their
 kinds and their words, plus those of `index.md`. An `Outside` name is citable and stays out of it. A kind with a page of its own is linked from the line
@@ -58,6 +61,7 @@ words is, read singular: `StepCheck`, `step_check` and `checks` split into words
     design_tree.py outline TREE         # each system, then its concepts in reading order
     design_tree.py dump TREE            # every page as JSON
     design_tree.py words TREE NODE      # the vocabulary of a page's system, one word per line
+    design_tree.py rules TREE SYSTEM    # every rule of a system, in number order
 """
 
 from __future__ import annotations
@@ -81,8 +85,10 @@ BOLD = re.compile(r"\*\*([^*]+)\*\*")
 CODE = re.compile(r"`([^`]+)`")
 LINKED = re.compile(r"\[[^\]]*\]\([^)]*\)")
 LIST_MARK = re.compile(r"^\s*(?:[-*]|\d+\.|#+)\s+")
-RULE_ITEM = re.compile(r"^- \[(R\d+)\]\(([^)#\s]+)#(r\d+)\)")
-RULE_LINE = re.compile(r"^\s*-\s+(<a id=\"(r\d+)\"></a>\s*)?\*\*(R\d+)\.\*\*", re.MULTILINE)
+RULE = re.compile(r"^- <a id=\"(r\d+)\"></a>\*\*(R\d+)\.\*\*\s+(\S.*)$")
+RULE_LINK = re.compile(r"\[(R\d+)\]\(([^)#\s]+)#(r\d+)\)")
+BARE_RULE = re.compile(r"\bR\d+\b")
+ANCHOR = re.compile(r"<a id=\"[^\"]*\"></a>")
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
 
 
@@ -102,7 +108,7 @@ class Node:
     links: list[str] = field(default_factory=list)
     bold: list[tuple[int, str]] = field(default_factory=list)
     cited: list[tuple[int, str]] = field(default_factory=list)
-    rules: list[tuple[str, str]] = field(default_factory=list)
+    rules: dict[str, str] = field(default_factory=dict)
 
     @property
     def system(self) -> str:
@@ -255,12 +261,11 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
                 continue
             getattr(node, section)[match.group(1)] = match.group(2)
     for number, line in sections.get("rules", []):
-        match = RULE_ITEM.match(line)
-        target = (path.parent / match.group(2)).resolve() if match else None
-        if not match or target is None or target.parent != (root / ".." / "manuals").resolve() or target.suffix != ".md" or match.group(3) != match.group(1).lower():
-            findings.append(f"{rel}:{number}: a `Rules` line links its rule, `- [R2](../manuals/<manual>.md#r2)`")
+        match = RULE.match(line)
+        if not match or match.group(1) != match.group(2).lower():
+            findings.append(f"{rel}:{number}: a `Rules` line is `- <a id=\"r2\"></a>**R2.** what the person sees`")
             continue
-        node.rules.append((target.stem, match.group(1)))
+        node.rules[match.group(2)] = match.group(3)
     for section, body in sections.items():
         for number, line in body:
             for link in LINK.findall(line):
@@ -283,11 +288,11 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
 
 def _cited(line: str) -> list[str]:
     match = DEFINITION.match(line)
-    text = match.group(2) if match else LIST_MARK.sub("", line)
+    text = match.group(2) if match else ANCHOR.sub("", LIST_MARK.sub("", line))
     cited: list[str] = []
     for code in CODE.findall(text):
         head = re.split(r"[\s(:]", code.strip())[0].strip("\"'),;")
-        if head and head[0].isalpha() and not any(c in head for c in "./=<>{}[]$0123456789"):
+        if head and head[0].isalpha() and not head.isupper() and not any(c in head for c in "./=<>{}[]$0123456789"):
             cited.append(head)
     prose = BOLD.sub(" ", LINKED.sub(" ", CODE.sub(" ", text)))
     start = True
@@ -297,15 +302,6 @@ def _cited(line: str) -> list[str]:
             cited.append(word)
         start = token.endswith((".", ":", "!", "?", "|"))
     return cited
-
-
-def _manual_rules(root: Path, manual: str) -> tuple[set[str], list[str]] | None:
-    path = root.parent / "manuals" / f"{manual}.md"
-    if not path.is_file():
-        return None
-    found = RULE_LINE.findall(path.read_text(encoding="utf-8"))
-    unanchored = [rule for anchor, rid, rule in found if not anchor or rid != rule.lower()]
-    return {rule for _, _, rule in found}, unanchored
 
 
 def _shape_findings(tree: Tree) -> list[str]:
@@ -346,33 +342,39 @@ def _shape_findings(tree: Tree) -> list[str]:
 
 def _rule_findings(tree: Tree) -> list[str]:
     findings: list[str] = []
-    rules: dict[str, set[str]] = {}
-    cited: dict[str, set[str]] = {}
-    for node in tree.nodes.values():
-        for manual in node.manuals:
-            if manual in rules:
-                continue
-            found = _manual_rules(tree.root, manual)
-            if found is None:
-                findings.append(f"{node.path}: the manual `{manual}` is not in `manuals/`")
-            else:
-                rules[manual] = found[0]
-                cited[manual] = set()
-                findings += [f"manuals/{manual}.md: `{rule}` needs the anchor `<a id=\"{rule.lower()}\"></a>` before it" for rule in found[1]]
+    owner: dict[tuple[str, str], str] = {}
     for name, node in tree.nodes.items():
-        scope = list(dict.fromkeys(m for n in ("index", node.system, name) if n in tree.nodes for m in tree.nodes[n].manuals))
-        for manual, rule in node.rules:
-            cite = f"{manual} {rule}"
-            if manual not in scope or manual not in rules:
-                findings.append(f"{node.path}: `{node.concept}` cites `{cite}`, outside the manuals in its scope")
-            elif rule not in rules[manual]:
-                findings.append(f"{node.path}: `{node.concept}` cites `{rule}`, a rule `{manual}` lacks")
-            else:
-                cited[manual].add(rule)
-    for manual, found in rules.items():
-        for rule in sorted(found - cited[manual], key=lambda r: int(r[1:])):
-            findings.append(f"the rule `{manual} {rule}` is built by no concept")
+        for rule in node.rules:
+            if (node.system, rule) in owner:
+                findings.append(f"{node.path}: `{rule}` is already stated in `{tree.nodes[owner[node.system, rule]].path}`")
+            owner.setdefault((node.system, rule), name)
+    used: set[tuple[str, str]] = set()
+    manuals = dict.fromkeys(m for node in tree.nodes.values() for m in node.manuals)
+    for manual in manuals:
+        path = tree.root.parent / "manuals" / f"{manual}.md"
+        if not path.is_file():
+            findings.append(f"the manual `{manual}` is not in `manuals/`")
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            where = f"manuals/{manual}.md:{number}"
+            for rule, link, anchor in RULE_LINK.findall(line):
+                target = (path.parent / link).resolve()
+                page = target.relative_to(tree.root.resolve()).as_posix().removesuffix(".md") if target.is_relative_to(tree.root.resolve()) else ""
+                if page not in tree.nodes or rule not in tree.nodes[page].rules or anchor != rule.lower():
+                    findings.append(f"{where}: `[{rule}]({link}#{anchor})` reaches no rule `{rule}` of the system design")
+                else:
+                    used.add((tree.nodes[page].system, rule))
+            for rule in BARE_RULE.findall(RULE_LINK.sub(" ", line)):
+                findings.append(f"{where}: `{rule}` links the page that states it, such as `([{rule}](../system-design/<system>/<page>.md#{rule.lower()}))`")
+    for (system, rule), name in sorted(owner.items(), key=lambda item: (item[0][0], int(item[0][1][1:]))):
+        if (system, rule) not in used:
+            findings.append(f"{tree.nodes[name].path}: no manual flow links the rule `{rule}`")
     return findings
+
+
+def rules(tree: Tree, system: str) -> str:
+    found = [(rule, text) for name in tree.system_nodes(system) if name.split("/")[0] == system for rule, text in tree.nodes[name].rules.items()]
+    return "\n".join(f"- **{rule}.** {text}" for rule, text in sorted(found, key=lambda item: int(item[0][1:])))
 
 
 def parse_tree(root: Path) -> Tree:
@@ -396,8 +398,8 @@ def outline(tree: Tree) -> str:
 
 
 def main(argv: list[str]) -> int:
-    commands = ("check", "outline", "dump", "words")
-    if len(argv) < 2 or argv[0] not in commands or (argv[0] == "words" and len(argv) < 3):
+    commands = ("check", "outline", "dump", "words", "rules")
+    if len(argv) < 2 or argv[0] not in commands or (argv[0] in ("words", "rules") and len(argv) < 3):
         print(__doc__, file=sys.stderr)
         return 2
     tree = parse_tree(Path(argv[1]))
@@ -409,6 +411,9 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[0] == "dump":
         print(json.dumps({name: asdict(node) for name, node in tree.nodes.items()}, indent=2))
+        return 0
+    if argv[0] == "rules":
+        print(rules(tree, argv[2]))
         return 0
     if argv[2] not in tree.nodes:
         print(f"no page `{argv[2]}` in {argv[1]}", file=sys.stderr)
