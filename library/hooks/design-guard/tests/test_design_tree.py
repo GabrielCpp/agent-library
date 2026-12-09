@@ -120,7 +120,7 @@ def test_a_malformed_page_is_refused(tree: Path, text: str, finding: str) -> Non
 def test_a_header_line_outside_the_keys_is_refused(tree: Path) -> None:
     (tree / "ostler.md").write_text("status: live\ncode: a:b\n\n# Ostler\n\nPlays.\n", encoding="utf-8")
     out = findings(tree)
-    assert "a header line is one of status, manuals: `code: a:b`" in out
+    assert "a header line is one of status: `code: a:b`" in out
     assert "`status:` is current or proposed, not `live`" in out
 
 
@@ -205,31 +205,28 @@ def test_a_table_header_cites_nothing(tree: Path) -> None:
 
 
 def test_a_page_links_a_use_case_of_a_manual(tree: Path) -> None:
-    (tree.parent / "manuals").mkdir()
-    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## U1. Play once\n", encoding="utf-8")
-    body = "\n## Map\n\n- [U1](../../manuals/plays.md#u1-play-once) plays once.\n"
+    (tree / "ostler" / "manuals").mkdir()
+    (tree / "ostler" / "manuals" / "plays.md").write_text("# plays\n\n## U1. Play once\n", encoding="utf-8")
+    body = "\n## Map\n\n- [U1](manuals/plays.md#u1-play-once) plays once.\n"
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
 
 
 def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
-    (tree.parent / "manuals").mkdir()
-    body = "\n## Map\n\n- [U1](../../manuals/gone.md#u1) plays once.\n"
+    body = "\n## Map\n\n- [U1](manuals/gone.md#u1) plays once.\n"
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
-    assert "`../../manuals/gone.md#u1` is no manual in `manuals/`" in findings(tree)
+    assert "`manuals/gone.md#u1` is no manual of the system" in findings(tree)
 
 
 def with_manual(tree: Path, flow: str) -> None:
-    (tree.parent / "manuals").mkdir()
-    (tree.parent / "manuals" / "plays.md").write_text(f"# plays\n\n## U1. Play once\n\n1. Run `ostler play`. {flow}\n", encoding="utf-8")
-    system = tree / "ostler.md"
-    system.write_text("status: current\nmanuals: plays\n" + system.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+    (tree / "ostler" / "manuals").mkdir()
+    (tree / "ostler" / "manuals" / "plays.md").write_text(f"# plays\n\n## U1. Play once\n\n1. Run `ostler play`. {flow}\n", encoding="utf-8")
     play = tree / "ostler" / "play.md"
     play.write_text(play.read_text(encoding="utf-8") + '\n## Rules\n\n- <a id="r1"></a>**R1.** A play ends.\n', encoding="utf-8")
 
 
 def test_a_flow_links_a_rule_a_concept_states(tree: Path) -> None:
-    with_manual(tree, "([R1](../system-design/ostler/play.md#r1))")
+    with_manual(tree, "([R1](../play.md#r1))")
     done = run("check", str(tree))
     assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
     assert run("rules", str(tree), "ostler").stdout.strip() == "- **R1.** A play ends."
@@ -238,7 +235,7 @@ def test_a_flow_links_a_rule_a_concept_states(tree: Path) -> None:
 def test_a_bare_rule_id_in_a_flow_is_refused(tree: Path) -> None:
     with_manual(tree, "(R1)")
     out = findings(tree)
-    assert "manuals/plays.md:5: `R1` links the page that states it" in out
+    assert "ostler/manuals/plays.md:5: `R1` links the page that states it" in out
     assert "no manual flow links the rule `R1`" in out
 
 
@@ -249,7 +246,7 @@ def test_a_rule_line_without_its_anchor_is_refused(tree: Path) -> None:
 
 
 def test_a_rule_stated_twice_in_a_system_is_refused(tree: Path) -> None:
-    with_manual(tree, "([R1](../system-design/ostler/play.md#r1))")
+    with_manual(tree, "([R1](../play.md#r1))")
     system = tree / "ostler.md"
     system.write_text(system.read_text(encoding="utf-8") + '\n## Rules\n\n- <a id="r1"></a>**R1.** A play starts.\n', encoding="utf-8")
     assert "`R1` is already stated in `ostler/play.md`" in findings(tree)

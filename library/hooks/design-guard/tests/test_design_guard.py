@@ -23,14 +23,13 @@ MANUAL = """# Steps
 
 ## U1. Check a step
 
-1. Run `coder check ACME-1`. ([R1](../system-design/coder.md#r1), [R2](../system-design/coder.md#r2))
+1. Run `coder check ACME-1`. ([R1](../../coder.md#r1), [R2](../../coder.md#r2))
 """
 
 R2 = '- <a id="r2"></a>**R2.** `coder check` judges the step.'
 R9 = '- <a id="r9"></a>**R9.** Every check ends.'
 
 DESIGN = """status: {status}
-manuals: steps
 
 # Coder
 
@@ -73,8 +72,8 @@ def world(tmp_path: Path) -> dict[str, Path]:
     artifacts = tmp_path / "artifacts"
     product = artifacts / "products" / "acme"
     (product / "manuals").mkdir(parents=True)
-    (product / "system-design").mkdir()
-    (product / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
+    (product / "system-design" / "coder" / "manuals").mkdir(parents=True)
+    (product / "system-design" / "coder" / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
     (product / "system-design" / "coder.md").write_text(
         DESIGN.format(status="current", rules=R2), encoding="utf-8"
     )
@@ -191,7 +190,7 @@ def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
 def test_a_rule_no_page_states_is_sent_back(world: dict[str, Path]) -> None:
     design(world).write_text(DESIGN.format(status="current", rules=""), encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "`[R2](../system-design/coder.md#r2)` reaches no rule `R2`" in reason
+    assert reason is not None and "`[R2](../../coder.md#r2)` reaches no rule `R2`" in reason
 
 
 def test_a_rule_no_flow_links_is_sent_back(world: dict[str, Path]) -> None:

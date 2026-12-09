@@ -22,7 +22,7 @@ In the tree, when the session changed a node file:
 4. A concept or term new to a current node is refused, so the reply names it to the operator.
 
 The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The tree
-comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`.
+comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
 With no ostler, no tree or no `[design-guard]` table, the stop passes.
 """
 

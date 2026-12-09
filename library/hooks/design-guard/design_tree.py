@@ -10,7 +10,6 @@ together with links, and a reader starts at the system page and follows them one
 A page reads:
 
     status: current
-    manuals: coder-steps
 
     # Run
 
@@ -37,8 +36,8 @@ A page reads:
 
     - <a id="r2"></a>**R2.** A run edits the repository it is launched in.
 
-The header keys are `status` (`current` or `proposed`) and `manuals`, a comma list of manual slugs
-in the product's `manuals/`. The `#` heading is the concept: one to three words, the first
+The header key is `status`, `current` or `proposed`. A system keeps the manuals that operate it in
+its folder, `<system>/manuals/<slug>.md`, and they are no pages of the tree. The `#` heading is the concept: one to three words, the first
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
 it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Kinds` and `Words` define names,
 one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
@@ -49,8 +48,8 @@ tree. A value with a digit, such as `ACME-12`, is an example and no citation, an
 variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
 from its system page. `Rules` states the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
 person sees`, numbered once across the system. A manual names no rule of its own. Each step of its
-flows links the rules it relies on, such as `([R2](../system-design/workhorse/run.md#r2))`, and every
-rule of a system is linked by a manual the system names. Any other `##` section is prose.
+flows links the rules it relies on, such as `([R2](../run.md#r2))`, and every rule of a system is
+linked by one of its manuals. Any other `##` section is prose.
 
 A system's **vocabulary** is the lowercase words of every name its pages define: the concepts, their
 kinds and their words, plus those of `index.md`. An `Outside` name is citable and stays out of it. A kind with a page of its own is linked from the line
@@ -72,7 +71,7 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-HEADER_KEYS = ("status", "manuals")
+HEADER_KEYS = ("status",)
 STATUSES = ("current", "proposed")
 REQUIRED = ("never knows",)
 SYSTEM_REQUIRED = ("parts", "how it works")
@@ -97,7 +96,6 @@ class Node:
     name: str
     path: str
     status: str
-    manuals: list[str]
     concept: str
     statement: str
     never_knows: str = ""
@@ -229,7 +227,6 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
         name=rel.removesuffix(".md"),
         path=rel,
         status=status,
-        manuals=[m.strip() for m in header.get("manuals", "").split(",") if m.strip()],
         concept=concept,
         statement=statement,
     )
@@ -270,10 +267,9 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
         for number, line in body:
             for link in LINK.findall(line):
                 target = (path.parent / link.split("#")[0]).resolve()
-                manuals = (root / ".." / "manuals").resolve()
-                if target.suffix == ".md" and target.parent == manuals:
+                if _is_manual(root, target):
                     if not target.is_file():
-                        findings.append(f"{rel}:{number}: `{link}` is no manual in `manuals/`")
+                        findings.append(f"{rel}:{number}: `{link}` is no manual of the system")
                     continue
                 if target.suffix != ".md" or not target.is_relative_to(root.resolve()):
                     findings.append(f"{rel}:{number}: `{link}` is no page of the tree")
@@ -284,6 +280,11 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
                 continue
             node.bold += [(number, b) for b in BOLD.findall(line) if not b.endswith(".")]
     return node, findings
+
+
+def _is_manual(root: Path, path: Path) -> bool:
+    parts = path.resolve().relative_to(root.resolve()).parts if path.resolve().is_relative_to(root.resolve()) else ()
+    return len(parts) == 3 and parts[1] == "manuals" and path.suffix == ".md"
 
 
 def _cited(line: str) -> list[str]:
@@ -349,14 +350,9 @@ def _rule_findings(tree: Tree) -> list[str]:
                 findings.append(f"{node.path}: `{rule}` is already stated in `{tree.nodes[owner[node.system, rule]].path}`")
             owner.setdefault((node.system, rule), name)
     used: set[tuple[str, str]] = set()
-    manuals = dict.fromkeys(m for node in tree.nodes.values() for m in node.manuals)
-    for manual in manuals:
-        path = tree.root.parent / "manuals" / f"{manual}.md"
-        if not path.is_file():
-            findings.append(f"the manual `{manual}` is not in `manuals/`")
-            continue
+    for path in sorted(tree.root.glob("*/manuals/*.md")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            where = f"manuals/{manual}.md:{number}"
+            where = f"{path.relative_to(tree.root).as_posix()}:{number}"
             for rule, link, anchor in RULE_LINK.findall(line):
                 target = (path.parent / link).resolve()
                 page = target.relative_to(tree.root.resolve()).as_posix().removesuffix(".md") if target.is_relative_to(tree.root.resolve()) else ""
@@ -365,7 +361,7 @@ def _rule_findings(tree: Tree) -> list[str]:
                 else:
                     used.add((tree.nodes[page].system, rule))
             for rule in BARE_RULE.findall(RULE_LINK.sub(" ", line)):
-                findings.append(f"{where}: `{rule}` links the page that states it, such as `([{rule}](../system-design/<system>/<page>.md#{rule.lower()}))`")
+                findings.append(f"{where}: `{rule}` links the page that states it, such as `([{rule}](../<page>.md#{rule.lower()}))`")
     for (system, rule), name in sorted(owner.items(), key=lambda item: (item[0][0], int(item[0][1][1:]))):
         if (system, rule) not in used:
             findings.append(f"{tree.nodes[name].path}: no manual flow links the rule `{rule}`")
@@ -381,6 +377,8 @@ def parse_tree(root: Path) -> Tree:
     nodes: dict[str, Node] = {}
     findings: list[str] = []
     for path in sorted(root.rglob("*.md")):
+        if _is_manual(root, path):
+            continue
         node, found = parse_node(root, path, path.read_text(encoding="utf-8"))
         nodes[node.name] = node
         findings += found
