@@ -263,7 +263,12 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     for section, body in sections.items():
         for number, line in body:
             for link in LINK.findall(line):
-                target = (path.parent / link).resolve()
+                target = (path.parent / link.split("#")[0]).resolve()
+                manuals = (root / ".." / "manuals").resolve()
+                if target.suffix == ".md" and target.parent == manuals:
+                    if not target.is_file():
+                        findings.append(f"{rel}:{number}: `{link}` is no manual in `manuals/`")
+                    continue
                 if target.suffix != ".md" or not target.is_relative_to(root.resolve()):
                     findings.append(f"{rel}:{number}: `{link}` is no page of the tree")
                     continue

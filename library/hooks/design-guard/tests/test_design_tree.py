@@ -213,3 +213,18 @@ def test_a_concept_builds_a_rule_of_its_system_manual(tree: Path) -> None:
     play.write_text(play.read_text(encoding="utf-8") + "\n## Rules\n\n- R1\n", encoding="utf-8")
     done = run("check", str(tree))
     assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
+
+
+def test_a_page_links_a_use_case_of_a_manual(tree: Path) -> None:
+    (tree.parent / "manuals").mkdir()
+    (tree.parent / "manuals" / "plays.md").write_text("# plays\n\n## U1. Play once\n", encoding="utf-8")
+    body = "\n## Map\n\n- [U1](../../manuals/plays.md#u1-play-once) plays once.\n"
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+
+
+def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
+    (tree.parent / "manuals").mkdir()
+    body = "\n## Map\n\n- [U1](../../manuals/gone.md#u1) plays once.\n"
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert "`../../manuals/gone.md#u1` is no manual in `manuals/`" in findings(tree)
