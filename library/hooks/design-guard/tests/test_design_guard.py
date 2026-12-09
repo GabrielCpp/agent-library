@@ -106,7 +106,7 @@ def test_a_class_no_concept_names_is_sent_back(world: dict[str, Path]) -> None:
         "class Step:\n    pass\n\nclass Lap:\n    pass\n\nclass _Inner:\n    pass\n", encoding="utf-8"
     )
     reason = stop(world)
-    assert reason is not None and "`Lap`" in reason and "_Inner" not in reason
+    assert reason is not None and "the type `Lap`" in reason and "_Inner" not in reason
 
 
 def test_a_new_function_and_a_test_file_stay_free(world: dict[str, Path]) -> None:
@@ -166,3 +166,26 @@ def test_no_product_lets_the_stop_through(world: dict[str, Path]) -> None:
     (world["bin"] / "ostler").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
     assert stop(world) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "before", "after", "gained"),
+    [
+        ("steps.go", "package coder\n\ntype Step struct{}\n", "package coder\n\ntype Step struct{}\ntype Lap struct{}\ntype inner struct{}\n", "Lap"),
+        ("steps.ts", "export class Step {}\n", "export class Step {}\nexport interface Lap {}\nclass Inner {}\n", "Lap"),
+        ("steps.rs", "pub struct Step;\n", "pub struct Step;\npub(crate) enum Lap {}\nstruct Inner;\nmod t {\n    pub struct Nested;\n}\n", "Lap"),
+    ],
+)
+def test_a_public_type_in_each_language_is_sent_back(
+    world: dict[str, Path], name: str, before: str, after: str, gained: str
+) -> None:
+    path = world["code"] / "src" / "coder" / name
+    path.write_text(before, encoding="utf-8")
+    commit_all(world["code"])
+    design = world["product"] / "system-design" / "coder.md"
+    design.write_text(design.read_text(encoding="utf-8").replace("`steps.py: Step`", f"`{name}: Step`"), encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    path.write_text(after, encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and f"the type `{gained}`" in reason
+    assert all(other not in reason for other in ("inner", "Inner", "Nested"))

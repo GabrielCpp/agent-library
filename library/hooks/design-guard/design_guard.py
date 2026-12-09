@@ -17,13 +17,17 @@ column citing manual rules such as `coder-steps R2`, or `R2` when it names one m
 The hook judges the worktree against HEAD, as the session leaves it:
 
 1. A new source file under a code root that no `Code` cell lists is refused.
-2. A Python file under a code root that gains a top-level class no `Code` cell names is refused.
+2. A source file under a code root that gains a public top-level type no `Code` cell names is
+   refused. A public type is a Python class with no leading underscore, a Go type whose name
+   starts upper case, a TypeScript class, interface, type or enum under `export`, and a Rust
+   `pub` struct, enum, trait, type or union at the top of the file. A Go type inside a
+   `type (` group is not read.
 3. A changed design whose concept cites a rule its manuals lack, or no rule, is refused.
 4. A changed design that leaves a rule of its manuals cited by no concept is refused.
 5. A concept row new to a current design is refused, so the reply names it to the operator.
 
 Only a design with `status: current` governs code. A proposed design is checked for 3 and 4 alone.
-Test files and private classes stay free. Functions and variables stay free too: they are the
+Test files and private types stay free. Functions and variables stay free too: they are the
 inside of a concept, and a design that lists them is the code written twice.
 
 The hook refuses a stop once. A stop the hook already sent back passes, so a session never loops.
@@ -46,6 +50,16 @@ SOURCE_SUFFIXES = frozenset(
     {".py", ".ts", ".tsx", ".js", ".jsx", ".mts", ".go", ".rs", ".kt", ".java", ".svelte"}
 )
 TEST_FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test"})
+TS_TYPE = re.compile(
+    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:class|interface|type|enum)\s+(\w+)", re.MULTILINE
+)
+PUBLIC_TYPES = {
+    ".go": re.compile(r"^type\s+([A-Z]\w*)\b", re.MULTILINE),
+    ".ts": TS_TYPE,
+    ".tsx": TS_TYPE,
+    ".mts": TS_TYPE,
+    ".rs": re.compile(r"^pub(?:\([^)]*\))?\s+(?:struct|enum|trait|type|union)\s+(\w+)", re.MULTILINE),
+}
 RULE_LINE = re.compile(r"^\s*-\s+\*\*(R\d+)\.\*\*", re.MULTILINE)
 RULE_CITE = re.compile(r"(?:([a-z0-9][a-z0-9-]*)\s+)?\b(R\d+)\b")
 
@@ -165,9 +179,16 @@ def is_test_file(rel: str) -> bool:
     return (
         any(part in TEST_FOLDERS for part in parts[:-1])
         or name.startswith("test_")
-        or name.endswith(("_test.py", "_test.go", ".test.ts", ".spec.ts", ".test.js", ".spec.js"))
+        or name.endswith(("_test.py", "_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.js", ".spec.js"))
         or name == "conftest.py"
     )
+
+
+def public_types(suffix: str, text: str) -> set[str]:
+    if suffix == ".py":
+        return top_classes(text)
+    pattern = PUBLIC_TYPES.get(suffix)
+    return set(pattern.findall(text)) if pattern else set()
 
 
 def top_classes(text: str) -> set[str]:
@@ -204,13 +225,13 @@ def code_findings(cwd: str, designs: list[Design]) -> list[str]:
                     f"`{rel}` is a new file no concept of the system design `{name}` lists. "
                     "Put its work inside the concept that owns it, or add the concept to the design."
                 )
-            if rel.endswith(".py"):
-                gained = top_classes(disk.read_text(encoding="utf-8")) - top_classes(before or "")
-                for cls in sorted(gained - design.classes()):
-                    findings.append(
-                        f"`{rel}` gains the class `{cls}`, which no concept of the system design `{name}` "
-                        "names. Fold it into the concept that owns its work, or add it to the design."
-                    )
+            suffix = Path(rel).suffix
+            gained = public_types(suffix, disk.read_text(encoding="utf-8")) - public_types(suffix, before or "")
+            for cls in sorted(gained - design.classes()):
+                findings.append(
+                    f"`{rel}` gains the type `{cls}`, which no concept of the system design `{name}` "
+                    "names. Fold it into the concept that owns its work, or add it to the design."
+                )
     return findings
 
 
