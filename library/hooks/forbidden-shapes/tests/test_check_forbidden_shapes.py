@@ -5,7 +5,6 @@ Every case builds its own project under `tmp_path`, as the comment guard's cases
 
 from __future__ import annotations
 
-import importlib
 import json
 import subprocess
 import sys
@@ -17,14 +16,6 @@ from payloads import edit as _edit
 from payloads import write as _write
 
 FOLDER = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def guard(monkeypatch: pytest.MonkeyPatch) -> Any:
-    monkeypatch.syspath_prepend(str(FOLDER))
-    monkeypatch.delenv("CLAUDE_FORBIDDEN_SHAPES_OFF", raising=False)
-    monkeypatch.delenv("CLAUDE_NO_COMMENTS_OFF", raising=False)
-    return importlib.import_module("check_forbidden_shapes")
 
 
 SLEEPING_TEST = "import time\n\n\ndef test_it():\n    start()\n    time.sleep(0.5)\n    assert done()\n"

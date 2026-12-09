@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deny a tool call that adds a forbidden shape to a file.
 
-A forbidden shape is a rule with no counter-case, so a machine can hold it. Six are held here.
+A forbidden shape is a rule with no counter-case, so a machine can hold it. Ten are held here.
 
 **A non-null assertion.** A TypeScript file (`.ts`, `.tsx`, `.mts`, `.cts`) gains a `value!`.
 The `!` silences the compiler without checking the value. `!=`, `!==` and a definite-assignment
@@ -45,6 +45,21 @@ an interface or override a parent: a Go method with a receiver, a Rust function 
 `self`, a Java method under `@Override`, a Kotlin `override`, and a TypeScript or JavaScript
 method, as against a `function` declaration or a named arrow.
 
+Four more shapes come from the syntax tree, through `ast-grep` in `syntax_shapes.py`. Each holds
+for product code and lets a test file through:
+
+- **An error read under an `||` guard**, in Go and TypeScript: `if err != nil || name == "" {
+  return fmt.Errorf("...: %v", err) }`. The second clause alone prints `<nil>`.
+- **A URL literal outside a named constant**, in Go, TypeScript and Python. A Go `const`, a
+  top-level TypeScript `const` and an upper-case Python module name are constants.
+- **An environment variable name spelled twice** in one file, in Go, TypeScript and Python.
+- **A Go result list of four or more values**, or an assignment that blanks two of them.
+
+A machine without `ast-grep` lets these four through and says so once on stderr.
+
+The finished worktree runs one typed check as well. `errcheck` reads the Go packages the worktree
+changed, and a call on an added line whose returned error nothing reads blocks the stop.
+
 Each rule is asymmetric the way the comment rule is. A change passes when its count of a shape
 does not grow, so a file that already carries one stays editable and a tree never gains another.
 
@@ -74,6 +89,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import check_no_comments as comments
+import syntax_shapes as syntax
 
 TEST_FOLDERS = frozenset(
     {"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test", "androidTest"}
@@ -673,6 +689,70 @@ def check_forwarders(change: Change) -> str | None:
     return _grew(change, forwarders, _forward_steer)
 
 
+def _nil_error_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to add an error read under an `||` guard to {path}: {_quoted(offenders)}. "
+        f"The guard is true when the error is nil and the other clause holds, so the body "
+        f"prints `<nil>` or wraps nothing and returns success. Give each cause its own branch: "
+        f"one for the error, wrapped, and one for the other condition with a message that "
+        f"names what was missing."
+    )
+
+
+def _url_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to add a URL literal outside a named constant to {path}: {_quoted(offenders)}. "
+        f"A host written inline points every environment at one place, so a local or staging "
+        f"run reaches or prints the wrong one. Derive the host from the environment setting the "
+        f"program already reads, and name the fixed part as a constant beside it. A URL that "
+        f"never varies still goes in a named constant, so a reader finds every address in one place."
+    )
+
+
+def _env_name_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to spell an environment variable name again in {path}: {_quoted(offenders)}. "
+        f"Two spellings of one name drift apart on the next rename and one read sees nothing. "
+        f"Name it once as a constant beside the other settings of its module and read the "
+        f"constant everywhere."
+    )
+
+
+def _wide_results_steer(path: str, offenders: list[str]) -> str:
+    return (
+        f"Refusing to add a wide result list or a doubly blanked assignment to {path}: "
+        f"{_quoted(offenders)}. A function that returns four values makes each caller pick out "
+        f"the ones it needs and blank the rest, so the signature serves no caller. Return a "
+        f"named struct, split the function by what callers use, or pass in what differs "
+        f"between callers."
+    )
+
+
+def _product(count: Callable[[Change, str], Counter[str] | None]) -> Callable[[Change, str], Counter[str] | None]:
+    def counted(change: Change, text: str) -> Counter[str] | None:
+        return None if is_test_file(change.path) else count(change, text)
+
+    return counted
+
+
+def check_nil_error_prints(change: Change) -> str | None:
+    return _grew(change, _product(syntax.nil_error_prints), _nil_error_steer)
+
+
+def check_url_literals(change: Change) -> str | None:
+    return _grew(change, _product(syntax.url_literals), _url_steer)
+
+
+def check_env_name_repeats(change: Change) -> str | None:
+    if not change.whole:
+        return None
+    return _grew(change, _product(syntax.env_name_repeats), _env_name_steer)
+
+
+def check_wide_results(change: Change) -> str | None:
+    return _grew(change, _product(syntax.wide_results), _wide_results_steer)
+
+
 @dataclass(frozen=True)
 class Check:
     """A rule and the files it reads: `run` returns the denial for a change, or None."""
@@ -694,6 +774,13 @@ CHECKS = (
     Check(r"\.(?:py|go|java|kt|kts|rs|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_load_effects),
     Check(r"\.(?:ts|tsx|mts|cts)$", check_non_null_assertions),
     Check(r"\.(?:pyi?|go|java|kt|kts|rs|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_forwarders),
+)
+
+SYNTAX_CHECKS = (
+    Check(r"\.(?:go|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_nil_error_prints),
+    Check(r"\.(?:py|go|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_url_literals),
+    Check(r"\.(?:py|go|ts|tsx|mts|cts|js|jsx|mjs|cjs)$", check_env_name_repeats),
+    Check(r"\.go$", check_wide_results),
 )
 
 
@@ -751,10 +838,10 @@ def changes(payload: dict[str, object]) -> list[Change]:
     return [change for change in found if comments.code_suffix(change.path)]
 
 
-def grown_shape(found: list[Change]) -> str | None:
+def grown_shape(found: list[Change], checks: tuple[Check, ...] = CHECKS + SYNTAX_CHECKS) -> str | None:
     """The denial for the first change whose text holds more of a forbidden shape than before."""
     for change in found:
-        for check in CHECKS:
+        for check in checks:
             reason = check.denial(change)
             if reason is not None:
                 return reason
@@ -778,17 +865,25 @@ def _git(cwd: str, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def worktree_changes(cwd: str) -> list[Change]:
-    """Every test file the worktree holds that differs from HEAD, with its text before and after."""
+def _worktree_files(cwd: str) -> tuple[str, list[str], set[str]] | None:
     changed = _git(cwd, "diff", "--name-only", "-z", "HEAD")
     fresh = _git(cwd, "ls-files", "-o", "--exclude-standard", "-z")
     top = _git(cwd, "rev-parse", "--show-toplevel")
     if changed is None or fresh is None or top is None:
+        return None
+    untracked = set(fresh.split("\0")) - {""}
+    return top.strip(), sorted(set(changed.split("\0")) - {""} | untracked), untracked
+
+
+def worktree_changes(cwd: str, tests_only: bool = True) -> list[Change]:
+    """Every code file the worktree holds that differs from HEAD, with its text before and after."""
+    listed = _worktree_files(cwd)
+    if listed is None:
         return []
-    root = top.strip()
+    root, files, _ = listed
     found: list[Change] = []
-    for rel in sorted(set((changed + fresh).split("\0")) - {""}):
-        if not is_test_file(rel) or not comments.code_suffix(rel):
+    for rel in files:
+        if (tests_only and not is_test_file(rel)) or not comments.code_suffix(rel):
             continue
         after = _on_disk(f"{root}/{rel}")
         if after is None:
@@ -797,12 +892,43 @@ def worktree_changes(cwd: str) -> list[Change]:
     return found
 
 
+def _dropped_error_steer(offenders: list[str]) -> str:
+    return (
+        f"Refusing to finish with a dropped error: {_quoted(offenders)}. "
+        f"Each call returns an error that nothing reads, so a failure there passes as success. "
+        f"Handle it, return it wrapped, or remove the call when another mechanism already does "
+        f"its work. A discard the code means goes to `_ =` beside the reason the error cannot occur."
+    )
+
+
+def worktree_dropped_errors(cwd: str) -> str | None:
+    """The reason for a worktree whose added Go lines drop a returned error, as errcheck reads them."""
+    listed = _worktree_files(cwd)
+    if listed is None:
+        return None
+    root, files, untracked = listed
+    changed: dict[str, set[int] | None] = {}
+    for rel in files:
+        if not rel.endswith(".go") or is_test_file(rel) or not Path(root, rel).exists():
+            continue
+        if rel in untracked:
+            changed[rel] = None
+        else:
+            changed[rel] = syntax.added_lines(_git(root, "diff", "-U0", "HEAD", "--", rel) or "")
+    offenders = syntax.dropped_errors(Path(root), changed)
+    return _dropped_error_steer(offenders) if offenders else None
+
+
 def after_decision(payload: dict[str, object]) -> str | None:
     """The reason for a Stop payload whose worktree holds more of a forbidden shape than HEAD."""
     cwd = payload.get("cwd")
     if _off() or payload.get("stop_hook_active") or not isinstance(cwd, str):
         return None
-    return grown_shape(worktree_changes(cwd))
+    return (
+        grown_shape(worktree_changes(cwd), CHECKS)
+        or grown_shape(worktree_changes(cwd, tests_only=False), SYNTAX_CHECKS)
+        or worktree_dropped_errors(cwd)
+    )
 
 
 def main(argv: list[str]) -> int:

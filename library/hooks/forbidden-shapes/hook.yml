@@ -5,5 +5,5 @@
 - command: python3 -B {dir}/check_forbidden_shapes.py --after
   when: done
   not_on: [opencode, pi]
-  timeout: 10
+  timeout: 60
   status: Checking the worktree for forbidden shapes
