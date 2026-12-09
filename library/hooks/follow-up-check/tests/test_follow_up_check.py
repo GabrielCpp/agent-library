@@ -110,28 +110,15 @@ def test_a_follow_up_label_quoted_in_code_passes(tmp_path: Path) -> None:
     assert held(run(tmp_path, [user("fix it"), reply(f"Fixed.\n\n{status}")])) is None
 
 
-def test_a_follow_up_passes_once_whole_first_loaded(tmp_path: Path) -> None:
-    entries = [user("plan"), skill_load("whole-first"), reply("ok"), user("fix it"),
-               reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
-    assert held(run(tmp_path, entries)) is None
-
-
-def test_a_follow_up_holds_when_whole_first_is_only_a_path_in_a_command(tmp_path: Path) -> None:
-    listing = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
-               "input": {"command": "wc -l method/whole-first/SKILL.md method/grill/SKILL.md"}}]}}
-    output = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
-              "tool_use_id": "t1", "content": "  185 method/whole-first/SKILL.md"}]}}
-    entries = [user("plan"), listing, output, reply("ok"), user("fix it"),
+@pytest.mark.parametrize("load", [
+    skill_load("whole-first"),
+    {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read",
+     "input": {"file_path": "/home/u/.claude/skills/whole-first/SKILL.md"}}]}},
+])
+def test_a_follow_up_holds_even_after_whole_first_loaded(tmp_path: Path, load: dict[str, object]) -> None:
+    entries = [user("plan"), load, reply("ok"), user("fix it"),
                reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
     assert held(run(tmp_path, entries)) is not None
-
-
-def test_a_follow_up_passes_once_whole_first_read_as_a_file(tmp_path: Path) -> None:
-    read = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read",
-            "input": {"file_path": "/home/u/.claude/skills/whole-first/SKILL.md"}}]}}
-    entries = [user("plan"), read, reply("ok"), user("fix it"),
-               reply("Fixed.\n\nFollow-up: the cache could move to SQLite.")]
-    assert held(run(tmp_path, entries)) is None
 
 
 def test_an_offer_holds_even_after_whole_first_loaded(tmp_path: Path) -> None:
@@ -202,7 +189,7 @@ def test_antigravity_offer_and_follow_up_hold_the_turn(tmp_path: Path) -> None:
     assert follow_up is not None
 
 
-def test_antigravity_whole_first_read_and_slash_clear_follow_up_not_offer(tmp_path: Path) -> None:
+def test_antigravity_follow_up_holds_after_whole_first_read_or_slash(tmp_path: Path) -> None:
     read_entries = [
         agy_user("plan"),
         agy_skill_read("/home/u/.agents/skills/whole-first/SKILL.md"),
@@ -210,13 +197,13 @@ def test_antigravity_whole_first_read_and_slash_clear_follow_up_not_offer(tmp_pa
         agy_user("fix it"),
         agy_reply("Fixed.\n\nFollow-up: move cache to SQLite."),
     ]
-    assert held(run(tmp_path, read_entries)) is None
+    assert held(run(tmp_path, read_entries)) is not None
 
     slash_entries = [
         agy_user("/whole-first check it"),
         agy_reply("Fixed.\n\nFollow-up: move cache to SQLite."),
     ]
-    assert held(run(tmp_path, slash_entries)) is None
+    assert held(run(tmp_path, slash_entries)) is not None
 
     offer_entries = [
         agy_user("plan"),

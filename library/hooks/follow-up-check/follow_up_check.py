@@ -3,15 +3,13 @@
 
 The hook reads one Stop call on stdin. It takes the reply the agent ended on, from
 ``last_assistant_message`` or else the session transcript, and reads its closing lines. A
-closing line that offers work ("Want me to", "Shall I") or proposes a follow-up is the move
-the whole-first skill exists for. The hook blocks the stop on an offer every time, and on a
-follow-up only while the session has not loaded whole-first. It asks the agent to screen the
-offer: do the work that belongs to the request, keep the rest as one plain line, or drop it.
+closing line that offers work ("Want me to", "Shall I") or proposes a follow-up blocks the
+stop every time, whatever skills the session used. It asks the agent whether that work is part
+of the request: work that is gets done now, the rest stays as one plain line or goes.
 
 An offer that waits on a hand-back action (push, merge, publish, deploy, delete, send) passes,
 because the agent may not take that action alone. A follow-up gets no such pass: a hand-back
-word in it is as often a file or a job name as the action, and whole-first keeps a real
-hand-back as its one line anyway. A turn the hook already held
+word in it is as often a file or a job name as the action. A turn the hook already held
 (``stop_hook_active``) ends, so a run is told once and never loops. Any failure lets the turn
 end. ``FOLLOW_UP_CHECK_OFF=1`` disables the hook.
 """
@@ -41,18 +39,11 @@ PROPOSAL = re.compile(
 )
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 HAND_BACK = re.compile(r"\b(?:push|merge|force|publish|release|deploy|delete|remove|rm|send|post)\w*\b", re.IGNORECASE)
-WHOLE_FIRST = re.compile(
-    r'"skill"\s*:\s*"(?:[\w-]*[:-])?whole-first"'
-    r'|<command-name>/?(?:[\w-]*[:-])?whole-first</command-name>'
-    r'|<USER_REQUEST>(?:\s|\\n)*/(?:[\w-]*[:-])?whole-first\b'
-    r'|"(?:file_path|path|Path)"\s*:\s*"(?:\\")?[^"\s]*[/\\](?:[\w-]*[:-])?whole-first[/\\]SKILL\.md(?:\\")?"',
-    re.IGNORECASE,
-)
 REASON = (
-    "Your reply ends by offering or proposing more work: \"{line}\". That is the move the "
-    "whole-first skill exists for. Load whole-first with the Skill tool and screen the offer "
-    "against the request. Work that belongs to the request is yours to do now, not to offer. "
-    "Work that does not belongs on one plain line with no question, or nowhere. Then end the turn."
+    "Your reply ends by offering or proposing more work: \"{line}\". Is that work part of what "
+    "the request asked for? Load whole-first with the Skill tool and screen it against the request. "
+    "Work that belongs to the request is yours to do now, not to offer or list. Work that does not "
+    "belongs on one plain line with no question, or nowhere. Then end the turn."
 )
 
 
@@ -84,12 +75,11 @@ def is_human_prompt(entry: dict[str, object]) -> bool:
     return bool(items) and not any((as_object(item) or {}).get("type") == "tool_result" for item in items)
 
 
-def read_session(transcript: object) -> tuple[str, bool]:
-    """The last reply text since the user's last prompt, and whether the session loaded whole-first."""
+def read_session(transcript: object) -> str:
+    """The last reply text since the user's last prompt."""
     if not isinstance(transcript, str) or not transcript:
-        return "", False
+        return ""
     reply = ""
-    loaded = False
     with open(transcript, encoding="utf-8", errors="ignore") as lines:
         for line in lines:
             try:
@@ -100,10 +90,7 @@ def read_session(transcript: object) -> tuple[str, bool]:
                 continue
             if is_human_prompt(entry):
                 reply = ""
-                loaded = loaded or bool(WHOLE_FIRST.search(line))
                 continue
-            if WHOLE_FIRST.search(line):
-                loaded = True
             if entry.get("type") == "assistant":
                 said = message_text(entry)
                 if said.strip():
@@ -112,7 +99,7 @@ def read_session(transcript: object) -> tuple[str, bool]:
                 said = entry.get("content")
                 if isinstance(said, str) and said.strip():
                     reply = said
-    return reply, loaded
+    return reply
 
 
 def closing_line(reply: str, pattern: re.Pattern[str], *, hand_back_passes: bool) -> str | None:
@@ -128,14 +115,14 @@ def closing_line(reply: str, pattern: re.Pattern[str], *, hand_back_passes: bool
 def verdict(call: dict[str, object]) -> dict[str, str] | None:
     if os.environ.get("FOLLOW_UP_CHECK_OFF") == "1" or call.get("stop_hook_active"):
         return None
-    reply, loaded = read_session(call.get("transcript_path"))
+    reply = read_session(call.get("transcript_path"))
     last = call.get("last_assistant_message")
     if isinstance(last, str) and last.strip():
         reply = last
     if not reply:
         return None
     line = closing_line(reply, OFFER, hand_back_passes=True)
-    if line is None and not loaded:
+    if line is None:
         line = closing_line(reply, PROPOSAL, hand_back_passes=False)
     if line is None:
         return None
