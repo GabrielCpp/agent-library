@@ -37,9 +37,10 @@ tree. A value with a digit, such as `ACME-12`, is an example and no citation, an
 variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
 from its system page. A folder holds at most seven pages side by side. A system with more groups them: each group is a
 folder under the system's, `<system>/<group>/<slug>.md`, and a `###` heading under the system page's `## Parts` whose slug is the
-folder's name, with a link to each page of the folder below it. A group folder holds `index.md`, which is no page of the tree: its `#` heading
-is the group's name, the line under it says what the group is for, and each page of the folder has a line
-`- [Name](slug.md): what it is. Read it when ...`, so a reader picks a page before opening one. A system page holds `## Interfaces`, a table with one row per boundary between two
+folder's name, with a link to each page of the folder below it. A system's folder and each group folder hold `index.md`, which is no page of the tree: its `#` heading
+is the folder's name, the line under it says what the folder groups, and each page of the folder has a line
+`- [Name](slug.md): what it is. Read it when ...`, so a reader picks a page before opening one. A system's index names each
+group by its index, `owning/index.md`, and may name a manual, `manuals/slug.md`. A system page holds `## Interfaces`, a table with one row per boundary between two
 parts. Each row links the page that states what crosses, and every concept page is named by a row.
 A name a page shows in a code block, such as a field of a file, is citable in a code span, and a
 name in a diagram is not. A page holds no `Rules` section: a rule is part of a `Contract` item or of nothing. It holds no `Relations` section either: the system page's table states each boundary once. A manual names no rule of
@@ -385,7 +386,7 @@ def _is_manual(root: Path, path: Path) -> bool:
 
 def _is_group_index(root: Path, path: Path) -> bool:
     parts = path.resolve().relative_to(root.resolve()).parts if path.resolve().is_relative_to(root.resolve()) else ()
-    return len(parts) == 3 and parts[1] != "manuals" and parts[2] == "index.md"
+    return len(parts) in (2, 3) and parts[-2] != "manuals" and parts[-1] == "index.md"
 
 
 def _cited(line: str) -> list[str]:
@@ -472,27 +473,34 @@ def _index_findings(tree: Tree) -> list[str]:
     findings: list[str] = []
     folders: dict[str, list[str]] = {}
     for name in tree.nodes:
-        if name.count("/") == 2:
-            folders.setdefault(name.rsplit("/", 1)[0], []).append(name.rsplit("/", 1)[1])
+        parts = name.split("/")
+        if len(parts) == 2:
+            folders.setdefault(parts[0], []).append(parts[1])
+        elif len(parts) == 3:
+            folders.setdefault(parts[0], [])
+            if f"{parts[1]}/index" not in folders[parts[0]]:
+                folders[parts[0]].append(f"{parts[1]}/index")
+            folders.setdefault(f"{parts[0]}/{parts[1]}", []).append(parts[2])
+    manuals = {f"{path.parts[-3]}/manuals/{path.name}" for path in tree.root.glob("*/manuals/*.md")}
     for folder, pages in sorted(folders.items()):
         rel = f"{folder}/index.md"
         path = tree.root / rel
         if not path.is_file():
-            findings.append(f"{rel}: a group folder holds an index that says what the group is for and when to read each page")
+            findings.append(f"{rel}: a folder holds an index that says what it groups and when to read each page")
             continue
         lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        if not lines or not lines[0].startswith("# ") or slug(lines[0][2:].strip()) != folder.rsplit("/", 1)[1]:
-            findings.append(f"{rel}: its `#` heading is the group's name, the one `## Parts` gives the folder")
+        if not lines or not lines[0].startswith("# ") or slug(lines[0][2:].strip()) != folder.rsplit("/", 1)[-1]:
+            findings.append(f"{rel}: its `#` heading is the folder's name, the system's or the one `## Parts` gives the group")
         if len(lines) < 2 or lines[1].startswith(("#", "-")):
-            findings.append(f"{rel}: the line under the heading says what the group is for")
+            findings.append(f"{rel}: the line under the heading says what the folder groups")
         entries = {match.group(1): match.group(2) for match in map(INDEX_ENTRY.match, lines) if match}
         for page in sorted(pages):
             if f"{page}.md" not in entries:
                 findings.append(f"{rel}: `{page}.md` has no line `- [Name]({page}.md): what it is. Read it when ...`")
             elif "Read it when " not in entries[f"{page}.md"]:
                 findings.append(f"{rel}: the line of `{page}.md` says `Read it when ...`, so a reader picks a page before opening one")
-        for entry in sorted(set(entries) - {f"{page}.md" for page in pages}):
-            findings.append(f"{rel}: `{entry}` is no page of the folder")
+        for entry in sorted(set(entries) - {f"{page}.md" for page in pages} - {m.removeprefix(f"{folder}/") for m in manuals}):
+            findings.append(f"{rel}: `{entry}` is no page, group or manual of the folder")
     return findings
 
 

@@ -27,6 +27,9 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, "-B", str(SCRIPT), *args], capture_output=True, text=True, check=False)
 
 
+SYSTEM_INDEX = "# Ostler\n\nWhat plays a book.\n\n- [Play](play.md): one run of an element. Read it when a play failed.\n"
+
+
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
     root = tmp_path / "system-design"
@@ -43,6 +46,7 @@ def tree(tmp_path: Path) -> Path:
         page("Play", "One run of an element.", "\n## Lexicon\n\n- **Dry Play**: a play that touches no surface.\n"),
         encoding="utf-8",
     )
+    (root / "ostler" / "index.md").write_text(SYSTEM_INDEX, encoding="utf-8")
     return root
 
 
@@ -84,6 +88,7 @@ def grouped(tree: Path, parts: str, index: str = INDEX) -> None:
     (tree / "ostler" / "proof").mkdir()
     (tree / "ostler" / "proof" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
     (tree / "ostler" / "proof" / "index.md").write_text(index, encoding="utf-8")
+    (tree / "ostler" / "index.md").write_text(SYSTEM_INDEX + "- [Proof](proof/index.md): what a play leaves behind. Read it when a play failed.\n", encoding="utf-8")
     text = (tree / "ostler.md").read_text(encoding="utf-8")
     text = text.replace("| operator to play | one element | [Play](ostler/play.md) |", "| operator to play | one element | [Play](ostler/play.md) |\n| play to film | frames | [Film](ostler/proof/film.md) |")
     (tree / "ostler.md").write_text(text.replace("## Parts\n\nOne process.\n", f"## Parts\n\nOne process.\n\n{parts}"), encoding="utf-8")
@@ -113,11 +118,11 @@ def test_a_group_folder_parts_does_not_match_is_refused(tree: Path, parts: str, 
 @pytest.mark.parametrize(
     ("index", "finding"),
     [
-        ("# Evidence\n\nWhat a play leaves behind.\n\n- [Film](film.md): a video. Read it when a play failed.\n", "ostler/proof/index.md: its `#` heading is the group's name, the one `## Parts` gives the folder"),
-        ("# Proof\n\n- [Film](film.md): a video. Read it when a play failed.\n", "ostler/proof/index.md: the line under the heading says what the group is for"),
+        ("# Evidence\n\nWhat a play leaves behind.\n\n- [Film](film.md): a video. Read it when a play failed.\n", "ostler/proof/index.md: its `#` heading is the folder's name, the system's or the one `## Parts` gives the group"),
+        ("# Proof\n\n- [Film](film.md): a video. Read it when a play failed.\n", "ostler/proof/index.md: the line under the heading says what the folder groups"),
         ("# Proof\n\nWhat a play leaves behind.\n", "ostler/proof/index.md: `film.md` has no line `- [Name](film.md): what it is. Read it when ...`"),
         ("# Proof\n\nWhat a play leaves behind.\n\n- [Film](film.md): a video of a play.\n", "ostler/proof/index.md: the line of `film.md` says `Read it when ...`, so a reader picks a page before opening one"),
-        (INDEX + "- [Sound](sound.md): a track. Read it when a play is silent.\n", "ostler/proof/index.md: `sound.md` is no page of the folder"),
+        (INDEX + "- [Sound](sound.md): a track. Read it when a play is silent.\n", "ostler/proof/index.md: `sound.md` is no page, group or manual of the folder"),
     ],
 )
 def test_a_group_index_that_does_not_guide_the_reader_is_refused(tree: Path, index: str, finding: str) -> None:
@@ -128,7 +133,25 @@ def test_a_group_index_that_does_not_guide_the_reader_is_refused(tree: Path, ind
 def test_a_group_folder_with_no_index_is_refused(tree: Path) -> None:
     grouped(tree, "### Proof\n\nWhat a play leaves behind.\n\n- [Film](ostler/proof/film.md): a video.\n")
     (tree / "ostler" / "proof" / "index.md").unlink()
-    assert "ostler/proof/index.md: a group folder holds an index that says what the group is for and when to read each page" in findings(tree)
+    assert "ostler/proof/index.md: a folder holds an index that says what it groups and when to read each page" in findings(tree)
+
+
+def test_a_system_index_that_skips_a_group_is_refused(tree: Path) -> None:
+    grouped(tree, "### Proof\n\nWhat a play leaves behind.\n\n- [Film](ostler/proof/film.md): a video.\n")
+    (tree / "ostler" / "index.md").write_text(SYSTEM_INDEX, encoding="utf-8")
+    assert "ostler/index.md: `proof/index.md` has no line `- [Name](proof/index.md): what it is. Read it when ...`" in findings(tree)
+
+
+def test_a_system_folder_with_no_index_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "index.md").unlink()
+    assert "ostler/index.md: a folder holds an index that says what it groups and when to read each page" in findings(tree)
+
+
+def test_a_system_index_may_name_a_manual(tree: Path) -> None:
+    (tree / "ostler" / "manuals").mkdir()
+    (tree / "ostler" / "manuals" / "plays.md").write_text("# plays\n", encoding="utf-8")
+    (tree / "ostler" / "index.md").write_text(SYSTEM_INDEX + "- [Plays](manuals/plays.md): how to play a book. Read it when you play your first one.\n", encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
 
 
 def test_a_folder_inside_a_group_is_refused(tree: Path) -> None:
@@ -197,6 +220,7 @@ def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
     )
     (tree / "ostler" / "play.md").rename(tree / "ostler" / "play-cli.md")
     (tree / "ostler" / "play-cli.md").write_text(page("Play CLI", "One run."), encoding="utf-8")
+    (tree / "ostler" / "index.md").write_text(SYSTEM_INDEX.replace("play.md", "play-cli.md"), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
     assert "cli" in run("words", str(tree), "ostler/play-cli").stdout.split()
 
