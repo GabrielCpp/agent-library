@@ -19,8 +19,15 @@ A call with no timeout takes the last timeout recorded for its shape. Else the g
 each simple command and adds the bounds up. A builtin such as ``cd`` bounds to nothing. A
 ``timeout <duration>`` prefix bounds to its duration. A well-known quick command, such as
 ``ls``, ``grep`` or ``git status``, bounds to its value in a fixed table. Any other command
-bounds to the largest recent timeout of its signature. A call with a command nothing bounds
-is refused, so the agent estimates its own timeout and retries.
+bounds to the largest recent timeout of its signature, else to the timeout the hook ships for
+that signature in ``baseline.json``. A call with a command nothing bounds is refused, so the
+agent estimates its own timeout and retries.
+
+``--baseline OUT`` writes that shipped table from the last 60 days of shell history. It keeps a
+signature that ran at least 10 times, with the 90th percentile of its timeouts. It drops a shell,
+an interpreter or a wrapper, a command the fixed table bounds, a program not on ``PATH`` and an
+argument with a digit. ``--exclude FILE`` drops each signature with a word that holds a name the
+file lists, one per line. Read the table before it ships, because the repo is public.
 
 ``--harness`` names the harness that runs the guard. Claude and OpenCode carry a timeout
 parameter, so the guard rewrites that parameter and leaves the command alone. Claude's auto
@@ -106,6 +113,9 @@ MAX_ENTRIES_PER_KIND = 2500
 RECENT = 5
 SIGNATURE_WORDS = 2
 SEED_DAYS = 14
+BASELINE_DAYS = 60
+BASELINE_MIN_CALLS = 10
+BASELINE_PATH = Path(__file__).resolve().parent / "baseline.json"
 STALE_TEMP_SECONDS = 3600
 SEPARATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")", "\n"}
 PIPES = {"|", "|&"}
@@ -118,6 +128,10 @@ INSTANT_PROGRAMS = {"cd", "pushd", "popd", "export", "set", "unset", "echo", "tr
 POLL_PROGRAMS = {"until", "while", "pgrep"}
 COMMAND_PREFIXES = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "time"}
 LEADING_KEYWORDS = COMMAND_PREFIXES - POLL_PROGRAMS
+UNSHIPPED_PROGRAMS = {
+    *SHELLS, *TIMEOUT_PROGRAMS, *INSTANT_PROGRAMS, "python", "python3", "node", "perl", "bun", "nohup",
+    "setsid", "xargs", "nice", "env", "sudo", "ssh", "scp", "sleep", "kill", "pkill", "systemd-run",
+}
 QUICK_MS = 5_000
 SEARCH_MS = 30_000
 GIT_READ_MS = 15_000
@@ -462,10 +476,14 @@ class Cache:
                     total += bound
                     continue
                 entry = entries.get(bound) if bound else None
-                if entry is None:
+                if entry is not None:
+                    hits.append(entry)
+                    total += max(entry.timeouts)
+                    continue
+                shipped = baseline().get(bound.split("\0", 1)[1]) if bound else None
+                if shipped is None:
                     return None, False
-                hits.append(entry)
-                total += max(entry.timeouts)
+                total += shipped
             for entry in hits:
                 entry.used = now
             return max(total, QUICK_MS), bool(hits)
@@ -758,8 +776,8 @@ def opencode_calls(path: Path) -> Callable[[float], Iterator[Call]]:
             with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
                 rows = db.execute(
                     "SELECT part.time_created, part.data FROM session CROSS JOIN part ON part.session_id = session.id"
-                    " WHERE session.time_updated >= ?1 AND part.time_created >= ?1",
-                    (int(since * 1000),),
+                    " WHERE session.time_updated >= ? AND part.time_created >= ?",
+                    (int(since * 1000), int(since * 1000)),
                 )
                 for created, data in rows:
                     made = created / 1000 if isinstance(created, (int, float)) else None
@@ -804,17 +822,17 @@ def history_sources(since: float) -> list[Source]:
     return sorted(sources, key=lambda source: source.changed, reverse=True)
 
 
-def seed(cache: Cache, now: float) -> int:
-    """Teach *cache* the timeouts of the recent shell calls in every harness's history.
+def taught(since: float, enough: int | None) -> dict[str, list[tuple[float, int]]]:
+    """Each key the shell calls since *since* teach, with the time and timeout of each call.
 
-    The seed reads the newest history first and stops once each key kind holds as many keys
-    as the cache keeps. A forked session copies the calls before its fork, so each call
+    The newest history comes first. Reading stops once each key kind holds *enough* keys,
+    when *enough* is set. A forked session copies the calls before its fork, so each call
     counts once, by its id.
     """
-    since = now - SEED_DAYS * 86400
     calls: dict[str, list[tuple[float, int]]] = {}
     seen: set[str] = set()
     plans: dict[str, list[str]] = {}
+    kinds: Counter[str] = Counter()
     for source in history_sources(since):
         for call in source.calls(since):
             if call.call_id in seen or call.tool_input.get("run_in_background") is True:
@@ -827,19 +845,83 @@ def seed(cache: Cache, now: float) -> int:
             if taught not in plans:
                 plans[taught] = plan(taught).teaches
             for name in plans[taught]:
-                calls.setdefault(name, []).append((call.made, timeout))
-        kinds = Counter(name.split("\0", 1)[0] for name in calls)
-        if min(kinds["shape"], kinds["sig"]) >= MAX_ENTRIES_PER_KIND:
+                if name not in calls:
+                    calls[name] = []
+                    kinds[name.split("\0", 1)[0]] += 1
+                calls[name].append((call.made, timeout))
+        if enough is not None and min(kinds["shape"], kinds["sig"]) >= enough:
             break
+    return calls
+
+
+def seed(cache: Cache, now: float) -> int:
+    """Teach *cache* the timeouts of the shell calls of the last ``SEED_DAYS`` days."""
     learned: Entries = {}
-    for name, history in calls.items():
+    for name, history in taught(now - SEED_DAYS * 86400, MAX_ENTRIES_PER_KIND).items():
         history.sort()
         learned[name] = Entry([timeout for _, timeout in history[-RECENT:]], history[-1][0])
     cache.sweep()
     return cache.merge(newest(learned))
 
 
+@lru_cache(maxsize=1)
+def baseline() -> dict[str, int]:
+    """The timeout the hook ships for each common signature, empty when its file cannot be read."""
+    try:
+        data = as_object(parse_json(BASELINE_PATH.read_text(encoding="utf-8"))) or {}
+    except (OSError, ValueError):
+        return {}
+    shipped = as_object(data.get("signatures")) or {}
+    return {
+        name: value
+        for name, value in shipped.items()
+        if isinstance(value, int) and not isinstance(value, bool) and valid_timeout(value) == value
+    }
+
+
+def build_baseline(now: float, excluded: set[str]) -> dict[str, int]:
+    """The signatures this machine's history runs often, each with the 90th percentile of its timeouts.
+
+    A signature passes when its program is on ``PATH`` and runs a fixed kind of work, which a
+    shell, an interpreter or a wrapper does not. The fixed table must not bound it, it must have
+    run at least ``BASELINE_MIN_CALLS`` times, and no word after its program holds a digit, as a
+    port, a container or a device does. No word holds a name *excluded* lists.
+    """
+    shipped: dict[str, int] = {}
+    for name, history in taught(now - BASELINE_DAYS * 86400, None).items():
+        kind, sig = name.split("\0", 1)
+        words = sig.split(" ")
+        if kind != "sig" or len(history) < BASELINE_MIN_CALLS or not all(word.isprintable() and word for word in words):
+            continue
+        if words[0] in UNSHIPPED_PROGRAMS or not shutil.which(words[0]) or well_known_ms(words) is not None:
+            continue
+        if any(char.isdigit() for word in words[1:] for char in word):
+            continue
+        if any(name in word.lower() for word in words for name in excluded):
+            continue
+        timeouts = sorted(timeout for _, timeout in history)
+        shipped[sig] = timeouts[min(len(timeouts) - 1, (len(timeouts) * 9) // 10)]
+    return dict(sorted(shipped.items()))
+
+
+def write_baseline(argv: list[str]) -> int:
+    out = Path(argv[argv.index("--baseline") + 1]) if argv.index("--baseline") + 1 < len(argv) else None
+    if out is None:
+        print("usage: require_timeout.py --baseline OUT [--exclude NAMES_FILE]", file=sys.stderr)
+        return 2
+    excluded: set[str] = set()
+    if "--exclude" in argv and argv.index("--exclude") + 1 < len(argv):
+        names = Path(argv[argv.index("--exclude") + 1]).read_text(encoding="utf-8")
+        excluded = {line.strip().lower() for line in names.splitlines() if line.strip()}
+    shipped = build_baseline(time.time(), excluded)
+    _ = out.write_text(json.dumps({"signatures": shipped}, indent=1) + "\n", encoding="utf-8")
+    print(f"require-timeout: wrote {len(shipped)} signatures to {out}", file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--baseline" in argv:
+        return write_baseline(argv)
     if "--seed" in argv:
         added = seed(Cache(cache_path()), time.time())
         print(f"require-timeout: seeded {added} keys from the shell history of every harness", file=sys.stderr)

@@ -79,9 +79,11 @@ Copilot's shell tool takes no timeout, so `require-timeout` wraps each command i
 `timeout`. A well-known quick command such as `ls` or `git status` gets its bound from a fixed
 table. Another command gets the timeout the guard learned for its shape, with paths and numbers
 abstracted, from past calls in any folder. The install seeds that history from the last 14 days of
-shell calls in Claude, Copilot, OpenCode and Antigravity history. A command with no bound is
-refused until each of its pipelines starts with
-`timeout <seconds>` or runs only builtins such as `cd`.
+shell calls in Claude, Copilot, OpenCode and Antigravity history. A command the history does not
+know falls back on `baseline.json`, the timeouts the hook ships for common programs, so a new
+machine starts with them. `require_timeout.py --baseline` rebuilds that file from local history.
+A command with no bound is refused until each of its pipelines starts with `timeout <seconds>` or
+runs only builtins such as `cd`.
 The `clock` guard reads the request time from Copilot's session log. Copilot documents `~/.copilot/settings.json` as JSONC.
 A comment written there stops the install, so keep that file plain JSON.
 

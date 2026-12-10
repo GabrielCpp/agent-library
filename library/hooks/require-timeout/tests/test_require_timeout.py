@@ -1,6 +1,7 @@
 """What the timeout guard lets through, what it learns, and the timeout it fills in.
 
-Every case runs the script as the harness does, with its cache in its own `tmp_path`.
+Every case runs a copy of the script as the harness does, with its cache and its shipped
+baseline in its own `tmp_path`.
 """
 
 from __future__ import annotations
@@ -24,6 +25,16 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "require_timeout.py"
 parse_json: Callable[[str], object] = json.loads
 Done = subprocess.CompletedProcess[str]
+
+
+@pytest.fixture(autouse=True)
+def hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "hook"
+    folder.mkdir()
+    copy = folder / SCRIPT.name
+    _ = shutil.copy(SCRIPT, copy)
+    monkeypatch.setattr(sys.modules[__name__], "SCRIPT", copy)
+    return folder
 
 
 @pytest.fixture
@@ -502,3 +513,49 @@ def test_a_seed_reads_the_newest_opencode_parts(cache: Path, tmp_path: Path) -> 
 
 def stamp_ms(days_ago: float) -> int:
     return int((time.time() - days_ago * 86400) * 1000)
+
+
+def ship(hook: Path, signatures: dict[str, int]) -> None:
+    _ = (hook / "baseline.json").write_text(json.dumps({"signatures": signatures}), encoding="utf-8")
+
+
+def test_a_shipped_signature_bounds_a_command_no_history_knows(cache: Path, hook: Path) -> None:
+    ship(hook, {"cargo test": 120_000})
+    assert output_of(run(cache, "cargo test tests/a.rs")) == rewrite("cargo test tests/a.rs", 120_000)
+    assert refusal(run(cache, "cargo build")) == "parameter"
+
+
+def test_history_wins_over_the_shipped_signature(cache: Path, hook: Path) -> None:
+    ship(hook, {"cargo test": 120_000})
+    teach(cache, "cargo test tests/b.rs", timeout=30_000)
+    assert output_of(run(cache, "cargo test tests/a.rs")) == rewrite("cargo test tests/a.rs", 30_000)
+
+
+def test_a_shipped_table_that_cannot_be_read_bounds_nothing(cache: Path, hook: Path) -> None:
+    _ = (hook / "baseline.json").write_text("{not json", encoding="utf-8")
+    assert refusal(run(cache, "cargo test")) == "parameter"
+
+
+def test_a_baseline_keeps_installed_programs_run_often_without_excluded_words(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    calls = [("git commit", 20_000 + index * 1000, 1) for index in range(10)]
+    calls += [("git rebase acme", 60_000, 1)] * 12 + [("frobnicate-zz9 run", 5_000, 1)] * 12
+    calls += [("git push", 90_000, 1)] * 9 + [("git fetch", 9_000, 70)] * 12 + [("git log", 50_000, 1)] * 12
+    calls += [("docker exec acme-db-1", 30_000, 1)] * 12 + [("python3 -c", 30_000, 1)] * 12
+    calls += [("adb -s emulator-5554", 30_000, 1)] * 12
+    lines = [transcript_line(command, timeout, stamp(days + index / 1000)) for index, (command, timeout, days) in enumerate(calls)]
+    seed_file = home / ".claude" / "projects" / "-repo" / "session.jsonl"
+    seed_file.parent.mkdir(parents=True)
+    _ = seed_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    names = tmp_path / "names"
+    _ = names.write_text("Acme\n", encoding="utf-8")
+    out = tmp_path / "baseline.json"
+    environ = dict(os.environ, HOME=str(home))
+    for variable in ("CLAUDE_CONFIG_DIR", "COPILOT_HOME", "XDG_DATA_HOME"):
+        _ = environ.pop(variable, None)
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "--baseline", str(out), "--exclude", str(names)],
+        capture_output=True, text=True, env=environ, check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert parse_json(out.read_text(encoding="utf-8")) == {"signatures": {"git commit": 29_000}}
