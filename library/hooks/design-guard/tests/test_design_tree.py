@@ -77,9 +77,13 @@ def test_a_system_speaks_its_pages_and_the_index_and_no_prose(tree: Path) -> Non
     assert run("words", str(tree), "farrier").stdout.split() == ["farrier", "index", "pack", "story"]
 
 
-def grouped(tree: Path, parts: str) -> None:
+INDEX = "# Proof\n\nWhat a play leaves behind.\n\n- [Film](film.md): a video of a play. Read it when a play failed and its report is not enough.\n"
+
+
+def grouped(tree: Path, parts: str, index: str = INDEX) -> None:
     (tree / "ostler" / "proof").mkdir()
     (tree / "ostler" / "proof" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
+    (tree / "ostler" / "proof" / "index.md").write_text(index, encoding="utf-8")
     text = (tree / "ostler.md").read_text(encoding="utf-8")
     text = text.replace("| operator to play | one element | [Play](ostler/play.md) |", "| operator to play | one element | [Play](ostler/play.md) |\n| play to film | frames | [Film](ostler/proof/film.md) |")
     (tree / "ostler.md").write_text(text.replace("## Parts\n\nOne process.\n", f"## Parts\n\nOne process.\n\n{parts}"), encoding="utf-8")
@@ -104,6 +108,27 @@ def test_a_group_folder_named_under_parts_checks_clean(tree: Path) -> None:
 def test_a_group_folder_parts_does_not_match_is_refused(tree: Path, parts: str, finding: str) -> None:
     grouped(tree, parts)
     assert finding in findings(tree)
+
+
+@pytest.mark.parametrize(
+    ("index", "finding"),
+    [
+        ("# Evidence\n\nWhat a play leaves behind.\n\n- [Film](film.md): a video. Read it when a play failed.\n", "ostler/proof/index.md: its `#` heading is the group's name, the one `## Parts` gives the folder"),
+        ("# Proof\n\n- [Film](film.md): a video. Read it when a play failed.\n", "ostler/proof/index.md: the line under the heading says what the group is for"),
+        ("# Proof\n\nWhat a play leaves behind.\n", "ostler/proof/index.md: `film.md` has no line `- [Name](film.md): what it is. Read it when ...`"),
+        ("# Proof\n\nWhat a play leaves behind.\n\n- [Film](film.md): a video of a play.\n", "ostler/proof/index.md: the line of `film.md` says `Read it when ...`, so a reader picks a page before opening one"),
+        (INDEX + "- [Sound](sound.md): a track. Read it when a play is silent.\n", "ostler/proof/index.md: `sound.md` is no page of the folder"),
+    ],
+)
+def test_a_group_index_that_does_not_guide_the_reader_is_refused(tree: Path, index: str, finding: str) -> None:
+    grouped(tree, "### Proof\n\nWhat a play leaves behind.\n\n- [Film](ostler/proof/film.md): a video.\n", index)
+    assert finding in findings(tree)
+
+
+def test_a_group_folder_with_no_index_is_refused(tree: Path) -> None:
+    grouped(tree, "### Proof\n\nWhat a play leaves behind.\n\n- [Film](ostler/proof/film.md): a video.\n")
+    (tree / "ostler" / "proof" / "index.md").unlink()
+    assert "ostler/proof/index.md: a group folder holds an index that says what the group is for and when to read each page" in findings(tree)
 
 
 def test_a_folder_inside_a_group_is_refused(tree: Path) -> None:
