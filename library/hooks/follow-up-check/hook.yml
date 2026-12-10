@@ -1,4 +1,4 @@
-command: python3 {dir}/follow_up_check.py
+command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/follow_up_check.py
 when: done
 not_on: [codex, copilot, opencode, pi]
 timeout: 10

@@ -1,4 +1,4 @@
-command: python3 -I {dir}/ld_env_guard.py
+command: uv run --quiet --isolated --frozen --no-dev --project {dir} python -I {dir}/ld_env_guard.py
 watches: [mcp]
 not_on: [codex, copilot, opencode, pi]
 timeout: 5

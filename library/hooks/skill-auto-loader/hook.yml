@@ -1,12 +1,12 @@
-- command: python3 {dir}/skill_auto_loader.py --mode edit
+- command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/skill_auto_loader.py --mode edit
   watches: [edit]
   timeout: 5
   status: Checking whether the edit needs a skill
-- command: python3 {dir}/skill_auto_loader.py --mode read
+- command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/skill_auto_loader.py --mode read
   watches: [read]
   not_on: [claude, antigravity, codex]
   timeout: 5
-- command: python3 {dir}/skill_auto_loader.py --mode done
+- command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/skill_auto_loader.py --mode done
   when: done
   not_on: [opencode, pi]
   timeout: 10

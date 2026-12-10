@@ -1,4 +1,4 @@
-command: python3 {dir}/clock.py --harness {harness}
+command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/clock.py --harness {harness}
 watches: [shell, edit]
 not_on: [pi]
 timeout: 5
