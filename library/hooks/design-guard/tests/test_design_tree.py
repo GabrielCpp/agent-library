@@ -289,7 +289,7 @@ def test_an_environment_variable_is_no_citation(tree: Path) -> None:
 
 def test_a_field_a_code_block_shows_is_citable(tree: Path) -> None:
     play = tree / "ostler" / "play.md"
-    play.write_text(play.read_text(encoding="utf-8") + "\n## Fails\n\nA play parked on a gate keeps `waiting_on`.\n", encoding="utf-8")
+    play.write_text(play.read_text(encoding="utf-8") + "\n## Failure modes\n\nA play parked on a gate keeps `waiting_on`.\n", encoding="utf-8")
     assert "`waiting_on` is cited" in findings(tree)
     play.write_text(play.read_text(encoding="utf-8") + "\n```text\nwaiting_on   the gate\n```\n", encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
