@@ -181,16 +181,41 @@ def test_a_page_without_its_interface_is_refused(tree: Path, drop: str, where: s
     assert finding in findings(tree)
 
 
-def test_a_contract_operation_is_citable_and_a_code_word(tree: Path) -> None:
-    text = page("Play", "One run.", "\n## Contract\n\n- `replay(element)` plays one element again.\n\n## Why\n\nA `replay` is cheap.\n")
+def contract(body: str) -> str:
+    return page("Play", "One run.", f"\n## Contract\n\n{body}\n## Why\n\nA `replay` is cheap.\n")
+
+
+def test_a_contract_item_is_citable_and_a_code_word(tree: Path) -> None:
+    text = contract("### `replay(element, *, times=1)`\n\nPlays one element again.\n\n- `element`: the one played.\n- `times`: how often, and `element` is kept.\n")
     (tree / "ostler" / "play.md").write_text(text, encoding="utf-8")
-    assert run("check", str(tree)).returncode == 0
+    assert run("check", str(tree)).stdout.strip() == "ok: 3 pages"
     assert "replay" in run("words", str(tree), "ostler").stdout.split()
+    dumped = json.loads(run("dump", str(tree)).stdout)["ostler/play"]
+    assert dumped["operations"] == {"replay": "replay(element, *, times=1): Plays one element again."}
+    assert dumped["arguments"] == {"replay": ["element", "times"]}
 
 
-def test_a_contract_line_that_names_no_operation_is_refused(tree: Path) -> None:
-    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", "\n## Contract\n\n- plays an element.\n"), encoding="utf-8")
-    assert "a `Contract` line is `- `operation(inputs)` what it does and guarantees`" in findings(tree)
+def test_a_contract_item_with_no_argument_needs_its_purpose_only(tree: Path) -> None:
+    (tree / "ostler" / "play.md").write_text(contract("### `ReplayError`\n\nRaised when no element is recorded.\n"), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("body", "finding"),
+    [
+        ("- `replay(element)` plays one element again.\n", "ostler/play.md:13: a `Contract` item is its own section, headed ### `operation(arguments)`"),
+        ("### Replay\n\nPlays again.\n", "ostler/play.md:13: a `Contract` heading is ### `operation(arguments)`"),
+        ("### `replay()`\n\n- `element`: the one played.\n", "ostler/play.md:13: the line under `replay` says what it is for"),
+        ("### `replay()`\n", "ostler/play.md:13: the line under `replay` says what it is for"),
+        ("### `replay(element, times=1)`\n\nPlays again.\n\n- `element`: the one played.\n", "ostler/play.md:13: `replay` takes `times`, and no line - `times`: says what it is"),
+        ("### `replay --to STATE [NAME]`\n\nPlays again.\n\n- `--to STATE`: where.\n", "ostler/play.md:13: `replay` takes `NAME`, and no line - `NAME`: says what it is"),
+        ("### `replay --to STATE`\n\nPlays again.\n", "ostler/play.md:13: `replay` takes `--to`, and no line - `--to`: says what it is"),
+        ("### `replay()`\n\nPlays again.\n\n### `replay()`\n\nPlays twice.\n", "ostler/play.md:17: `replay` already has a section on this page"),
+    ],
+)
+def test_a_contract_item_that_is_not_a_whole_section_is_refused(tree: Path, body: str, finding: str) -> None:
+    (tree / "ostler" / "play.md").write_text(contract(body), encoding="utf-8")
+    assert finding in findings(tree)
 
 
 def test_a_system_page_without_a_diagram_is_refused(tree: Path) -> None:

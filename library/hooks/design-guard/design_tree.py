@@ -39,7 +39,9 @@ A page reads:
 The header key is `status`, `current` or `proposed`. A system keeps the manuals that operate it in
 its folder, `<system>/manuals/<slug>.md`, and they are no pages of the tree. The `#` heading is the concept: one to three words, the first
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
-it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Kinds` and `Words` define names,
+it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Contract` holds one `###` section per item,
+headed by the item in a code span with its arguments, such as ### `claim(count, kind=None)`. The line under the heading says what the
+item is for, and each argument the heading names has a line, `- `count`: what it is`. `Kinds` and `Words` define names,
 one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
 beyond the system and its pages cite, such as another tool or one workflow used as an example. A
 page cites only what the system defines: a word in bold, the first word of a code span, and a
@@ -80,7 +82,8 @@ REQUIRED = ("never knows",)
 SYSTEM_REQUIRED = ("parts", "interfaces", "how it works")
 DEFINING = ("kinds", "words", "outside")
 NAME = re.compile(r"^(?:[A-Z][a-z0-9]*|[A-Z]{2,})(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
-OPERATION = re.compile(r"^- `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`[:.]?\s+(\S.*)$")
+ITEM = re.compile(r"^### `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`\s*$")
+ARGUMENT = re.compile(r"^- `([^`]+)`:\s+\S")
 DEFINITION = re.compile(r"^- \*\*([^*]+)\*\*:\s*(\S.*)$")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
@@ -108,6 +111,7 @@ class Node:
     words: dict[str, str] = field(default_factory=dict)
     outside: dict[str, str] = field(default_factory=dict)
     operations: dict[str, str] = field(default_factory=dict)
+    arguments: dict[str, list[str]] = field(default_factory=dict)
     links: list[str] = field(default_factory=list)
     bold: list[tuple[int, str]] = field(default_factory=list)
     cited: list[tuple[int, str]] = field(default_factory=list)
@@ -211,6 +215,59 @@ def _fields(lines: list[str]) -> list[str]:
     return list(fields)
 
 
+def _arguments(signature: str) -> list[str]:
+    signature = signature.strip()
+    if signature.startswith("("):
+        depth, parts, part = 0, [], ""
+        for char in signature[1 : signature.rfind(")")]:
+            depth += (char in "([{") - (char in ")]}")
+            if char == "," and depth == 0:
+                parts.append(part)
+                part = ""
+            else:
+                part += char
+        names = [re.split(r"[=:\s]", p.strip().lstrip("*"))[0] for p in [*parts, part]]
+        return list(dict.fromkeys(n for n in names if n and n not in ("/", "...")))
+    names, before = [], ""
+    for token in re.sub(r"[\[\]|]", " ", signature).split():
+        if token.startswith("--"):
+            names.append(token.split("=")[0])
+        elif token.isupper() and not before.startswith("--"):
+            names.append(token)
+        before = token
+    return list(dict.fromkeys(names))
+
+
+def _contract(rel: str, body: list[tuple[int, str]], node: Node) -> list[str]:
+    findings: list[str] = []
+    items: list[tuple[int, str, str, list[str]]] = []
+    for number, line in body:
+        match = ITEM.match(line)
+        if match:
+            items.append((number, match.group(1), match.group(2), []))
+        elif line.startswith("### "):
+            findings.append(f"{rel}:{number}: a `Contract` heading is ### `operation(arguments)`")
+        elif items:
+            items[-1][3].append(line)
+        elif line.startswith("- "):
+            findings.append(f"{rel}:{number}: a `Contract` item is its own section, headed ### `operation(arguments)`")
+    for number, name, signature, lines in items:
+        if name in node.operations:
+            findings.append(f"{rel}:{number}: `{name}` already has a section on this page")
+            continue
+        purpose = lines[0] if lines and not LIST_MARK.match(lines[0]) else ""
+        if not purpose:
+            findings.append(f"{rel}:{number}: the line under `{name}` says what it is for")
+        described = {re.split(r"[\s=:(]", m.group(1).lstrip("*"))[0] for m in map(ARGUMENT.match, lines) if m}
+        node.operations[name] = f"{name}{signature}: {purpose}"
+        node.arguments[name] = _arguments(signature)
+        for argument in node.arguments[name]:
+            if argument not in described:
+                findings.append(f"{rel}:{number}: `{name}` takes `{argument}`, and no line - `{argument}`: says what it is")
+        node.fields += [a for a in node.arguments[name] if a[0].isalpha() and a not in node.fields]
+    return findings
+
+
 def _page(root: Path, path: Path, link: str) -> str:
     target = (path.parent / link.split("#")[0]).resolve()
     if target.suffix != ".md" or not target.is_relative_to(root.resolve()):
@@ -280,13 +337,7 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
             if not pages:
                 findings.append(f"{rel}:{number}: an `Interfaces` row links the page that states what crosses")
             node.interfaces.append((number, pages))
-    for number, line in sections.get("contract", []):
-        match = OPERATION.match(line)
-        if not match:
-            if line.startswith("- "):
-                findings.append(f"{rel}:{number}: a `Contract` line is `- `operation(inputs)` what it does and guarantees`")
-            continue
-        node.operations[match.group(1)] = f"{match.group(1)}{match.group(2)}: {match.group(3)}"
+    findings += _contract(rel, sections.get("contract", []), node)
     node.never_knows = " ".join(line.strip() for _, line in sections.get("never knows", []))
     for section in DEFINING:
         for number, line in sections.get(section, []):
