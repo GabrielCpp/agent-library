@@ -46,7 +46,10 @@ page cites only what the system defines: a word in bold, the first word of a cod
 capitalised word inside a sentence are each a defined name, and a link points at a page of the
 tree. A value with a digit, such as `ACME-12`, is an example and no citation, and an environment
 variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
-from its system page. `Rules` states the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
+from its system page. A system page holds `## Interfaces`, a table with one row per boundary between two
+parts. Each row links the page that states what crosses, and every concept page is named by a row.
+A name a page shows in a code block, such as a field of a file, is citable in a code span, and a
+name in a diagram is not. `Rules` states the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
 person sees`, numbered once across the system. A manual names no rule of its own. Each step of its
 flows links the rules it relies on, such as `([R2](../run.md#r2))`, and every rule of a system is
 linked by one of its manuals. Any other `##` section is prose.
@@ -74,7 +77,7 @@ from pathlib import Path
 HEADER_KEYS = ("status",)
 STATUSES = ("current", "proposed")
 REQUIRED = ("never knows",)
-SYSTEM_REQUIRED = ("parts", "how it works")
+SYSTEM_REQUIRED = ("parts", "interfaces", "how it works")
 DEFINING = ("kinds", "words", "outside")
 NAME = re.compile(r"^(?:[A-Z][a-z0-9]*|[A-Z]{2,})(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
 OPERATION = re.compile(r"^- `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`[:.]?\s+(\S.*)$")
@@ -88,6 +91,8 @@ RULE = re.compile(r"^- <a id=\"(r\d+)\"></a>\*\*(R\d+)\.\*\*\s+(\S.*)$")
 RULE_LINK = re.compile(r"\[(R\d+)\]\(([^)#\s]+)#(r\d+)\)")
 BARE_RULE = re.compile(r"\bR\d+\b")
 ANCHOR = re.compile(r"<a id=\"[^\"]*\"></a>")
+FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+TABLE_RULE = re.compile(r"^\|[\s:|-]+\|$")
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
 
 
@@ -107,6 +112,8 @@ class Node:
     bold: list[tuple[int, str]] = field(default_factory=list)
     cited: list[tuple[int, str]] = field(default_factory=list)
     rules: dict[str, str] = field(default_factory=dict)
+    fields: list[str] = field(default_factory=list)
+    interfaces: list[tuple[int, list[str]]] = field(default_factory=list)
 
     @property
     def system(self) -> str:
@@ -140,6 +147,9 @@ class Tree:
             w for n in self.system_nodes(name) for named in (*self.nodes[n].named(), *self.nodes[n].operations)
             for w in split_words(named)
         }
+
+    def fields(self, name: str) -> set[str]:
+        return {f for n in self.system_nodes(name) for f in self.nodes[n].fields}
 
     def reading_order(self, system: str) -> list[str]:
         order = [system]
@@ -190,6 +200,24 @@ def _sections(lines: list[str], start: int) -> dict[str, list[tuple[int, str]]]:
     return sections
 
 
+def _fields(lines: list[str]) -> list[str]:
+    fields: dict[str, None] = {}
+    fence = ""
+    for line in lines:
+        if line.startswith("```"):
+            fence = "" if fence else line[3:].strip() or "text"
+        elif fence and fence != "mermaid":
+            fields.update(dict.fromkeys(FIELD.findall(line)))
+    return list(fields)
+
+
+def _page(root: Path, path: Path, link: str) -> str:
+    target = (path.parent / link.split("#")[0]).resolve()
+    if target.suffix != ".md" or not target.is_relative_to(root.resolve()):
+        return ""
+    return target.relative_to(root.resolve()).as_posix().removesuffix(".md")
+
+
 def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     rel = path.relative_to(root).as_posix()
     findings: list[str] = []
@@ -230,6 +258,7 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
         concept=concept,
         statement=statement,
     )
+    node.fields = _fields(lines)
     sections = _sections(lines, i)
     for required in REQUIRED:
         if not sections.get(required):
@@ -242,6 +271,15 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
                 findings.append(f"{rel}: a system page needs `## {needed.capitalize()}`")
         if not any(line.startswith("```mermaid") for line in lines):
             findings.append(f"{rel}: a system page draws its parts in a ```mermaid diagram")
+    if "/" not in node.name and node.name != "index":
+        rows = [(n, row.strip()) for n, row in sections.get("interfaces", []) if row.startswith("|")]
+        for (number, row), (_, after) in zip(rows, [*rows[1:], (0, "")]):
+            if TABLE_RULE.match(row) or TABLE_RULE.match(after):
+                continue
+            pages = [page for page in (_page(root, path, link) for link in LINK.findall(row)) if page]
+            if not pages:
+                findings.append(f"{rel}:{number}: an `Interfaces` row links the page that states what crosses")
+            node.interfaces.append((number, pages))
     for number, line in sections.get("contract", []):
         match = OPERATION.match(line)
         if not match:
@@ -266,6 +304,8 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     for section, body in sections.items():
         for number, line in body:
             for link in LINK.findall(line):
+                if link.startswith("#"):
+                    continue
                 target = (path.parent / link.split("#")[0]).resolve()
                 if _is_manual(root, target):
                     if not target.is_file():
@@ -327,15 +367,19 @@ def _shape_findings(tree: Tree) -> list[str]:
                 findings.append(f"{node.path}: it links `{link}.md`, a page the tree lacks")
         known = {_key(n) for other in tree.system_nodes(name) for n in tree.nodes[other].named()}
         citable = tree.citable(name)
+        fields = tree.fields(name)
         for number, cited in dict.fromkeys(node.cited):
-            if unknown_words(cited, citable):
+            if cited not in fields and unknown_words(cited, citable):
                 findings.append(f"{node.path}:{number}: `{cited}` is cited and no `{node.system}` page defines it")
         for number, bold in node.bold:
             if _key(bold) not in known:
                 findings.append(f"{node.path}:{number}: **{bold}** is no name the `{node.system}` pages define")
     for system in {n.split("/")[0] for n in tree.nodes if n.split("/")[0] in tree.nodes}:
         reached = set(tree.reading_order(system))
+        crossed = {page for _, pages in tree.nodes[system].interfaces for page in pages}
         for name in tree.nodes:
+            if name.split("/")[0] == system and name != system and name not in crossed:
+                findings.append(f"{tree.nodes[name].path}: no row of `{system}.md`'s `Interfaces` names it")
             if name.split("/")[0] == system and name not in reached:
                 findings.append(f"{tree.nodes[name].path}: no link from `{system}.md` reaches it")
     return findings

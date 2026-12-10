@@ -12,7 +12,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "design_tree.py"
 
 
-SHAPE = "```mermaid\nflowchart LR\n    Operator --> Run\n```\n\n## Parts\n\nOne process.\n\n## How it works\n\n1. It runs.\n\n## Holds\n\nIts records.\n"
+SHAPE = "```mermaid\nflowchart LR\n    Operator --> Run\n```\n\n## Parts\n\nOne process.\n\n## Interfaces\n\nNone beyond the rows above.\n\n## How it works\n\n1. It runs.\n\n## Holds\n\nIts records.\n"
 
 
 def page(name: str, statement: str, body: str = "") -> str:
@@ -34,7 +34,9 @@ def tree(tmp_path: Path) -> Path:
     (root / "index.md").write_text(page("Index", "The product.", "\n## Words\n\n- **Story**: one piece of work.\n"), encoding="utf-8")
     (root / "ostler.md").write_text(
         page("Ostler", "Plays books.", "\n## Relations\n\n- plays each **book element** through a [Play](ostler/play.md).\n\n"
-             "## Words\n\n- **Book Element**: one behaviour the book states.\n"),
+             "## Words\n\n- **Book Element**: one behaviour the book states.\n\n"
+             "## Interfaces\n\n| From, to | What crosses | Stated on |\n| --- | --- | --- |\n"
+             "| operator to play | one element | [Play](ostler/play.md) |\n"),
         encoding="utf-8",
     )
     (root / "ostler" / "play.md").write_text(
@@ -58,7 +60,8 @@ def test_a_well_formed_tree_checks_clean(tree: Path) -> None:
 def test_dump_extracts_each_page(tree: Path) -> None:
     pages = json.loads(run("dump", str(tree)).stdout)
     assert sorted(pages) == ["index", "ostler", "ostler/play"]
-    assert pages["ostler"]["links"] == ["ostler/play"]
+    assert set(pages["ostler"]["links"]) == {"ostler/play"}
+    assert [row[1] for row in pages["ostler"]["interfaces"]] == [["ostler/play"]]
     assert pages["ostler/play"]["kinds"] == {"Dry Play": "a play that touches no surface."}
 
 
@@ -126,7 +129,11 @@ def test_a_header_line_outside_the_keys_is_refused(tree: Path) -> None:
 
 def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
     (tree / "ostler.md").write_text(
-        page("Ostler", "Plays.", "\n## Relations\n\n- runs on a [Play CLI](ostler/play-cli.md).\n"), encoding="utf-8"
+        page(
+            "Ostler", "Plays.",
+            "\n## Relations\n\n- runs on a [Play CLI](ostler/play-cli.md).\n\n"
+            "## Interfaces\n\n| From, to | Stated on |\n| --- | --- |\n| operator to play | [Play CLI](ostler/play-cli.md) |\n",
+        ), encoding="utf-8"
     )
     (tree / "ostler" / "play.md").rename(tree / "ostler" / "play-cli.md")
     (tree / "ostler" / "play-cli.md").write_text(page("Play CLI", "One run."), encoding="utf-8")
@@ -255,4 +262,51 @@ def test_a_rule_stated_twice_in_a_system_is_refused(tree: Path) -> None:
 def test_an_environment_variable_is_no_citation(tree: Path) -> None:
     body = "\n## Limits\n\nThe shell sets `PLAY_MAX_S` before a play.\n"
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+
+
+def test_a_field_a_code_block_shows_is_citable(tree: Path) -> None:
+    play = tree / "ostler" / "play.md"
+    play.write_text(play.read_text(encoding="utf-8") + "\n## Fails\n\nA play parked on a gate keeps `waiting_on`.\n", encoding="utf-8")
+    assert "`waiting_on` is cited" in findings(tree)
+    play.write_text(play.read_text(encoding="utf-8") + "\n```text\nwaiting_on   the gate\n```\n", encoding="utf-8")
+    assert run("check", str(tree)).returncode == 0
+
+
+def test_a_diagram_defines_no_field(tree: Path) -> None:
+    play = tree / "ostler" / "play.md"
+    play.write_text(
+        play.read_text(encoding="utf-8") + "\n## Fails\n\nIt keeps `waiting_on`.\n\n```mermaid\nflowchart LR\n    waiting_on --> done\n```\n",
+        encoding="utf-8",
+    )
+    assert "`waiting_on` is cited" in findings(tree)
+
+
+def test_a_system_page_without_its_interfaces_is_refused(tree: Path) -> None:
+    system = tree / "ostler.md"
+    system.write_text(system.read_text(encoding="utf-8").replace("## Interfaces", "## Boundaries"), encoding="utf-8")
+    assert "ostler.md: a system page needs `## Interfaces`" in findings(tree)
+
+
+def test_an_interface_row_that_links_no_page_is_refused(tree: Path) -> None:
+    system = tree / "ostler.md"
+    system.write_text(
+        system.read_text(encoding="utf-8").replace("| operator to play |", "| operator to nothing | one word | nowhere |\n| operator to play |"),
+        encoding="utf-8",
+    )
+    assert "an `Interfaces` row links the page that states what crosses" in findings(tree)
+
+
+def test_a_concept_no_interface_row_names_is_refused(tree: Path) -> None:
+    system = tree / "ostler.md"
+    system.write_text(
+        system.read_text(encoding="utf-8").replace("| one element | [Play](ostler/play.md) |", "| one element | [Ostler](ostler.md) |"),
+        encoding="utf-8",
+    )
+    assert "ostler/play.md: no row of `ostler.md`'s `Interfaces` names it" in findings(tree)
+
+
+def test_a_link_to_a_heading_of_the_same_page_is_no_page(tree: Path) -> None:
+    system = tree / "ostler.md"
+    system.write_text(system.read_text(encoding="utf-8") + "\n## Why\n\nSee [the table](#interfaces).\n", encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
