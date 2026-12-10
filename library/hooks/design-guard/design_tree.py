@@ -35,7 +35,9 @@ beyond the system and its pages cite, such as another tool or one workflow used 
 page cites only what the system defines: a word in bold and the first word of a code span are each a defined name, and a link points at a page of the
 tree. A value with a digit, such as `ACME-12`, is an example and no citation, and an environment
 variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
-from its system page. A system page holds `## Interfaces`, a table with one row per boundary between two
+from its system page. A folder holds at most seven pages side by side. A system with more groups them: each group is a
+folder under the system's, `<system>/<group>/<slug>.md`, and a `###` heading under the system page's `## Parts` whose slug is the
+folder's name, with a link to each page of the folder below it. A system page holds `## Interfaces`, a table with one row per boundary between two
 parts. Each row links the page that states what crosses, and every concept page is named by a row.
 A name a page shows in a code block, such as a field of a file, is citable in a code span, and a
 name in a diagram is not. A page holds no `Rules` section: a rule is part of a `Contract` item or of nothing. It holds no `Relations` section either: the system page's table states each boundary once. A manual names no rule of
@@ -65,6 +67,7 @@ HEADER_KEYS = ("status",)
 STATUSES = ("current", "proposed")
 REQUIRED = ("never knows",)
 SYSTEM_REQUIRED = ("parts", "interfaces", "how it works")
+FOLDER_PAGES = 7
 DEFINING = ("lexicon", "outside")
 RENAMED = {"words": "it is `## Lexicon`", "holds": "it is `## Feature`", "fails": "it is `## Failure modes`", "kinds": "a kind is a `## Lexicon` line", "relations": "the system page's `Interfaces` table states each one", "rules": "a rule is part of a `Contract` item"}
 NAME = re.compile(r"^(?:[A-Z][a-z0-9]*|[A-Z]{2,})(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
@@ -103,6 +106,7 @@ class Node:
     cited: list[tuple[int, str]] = field(default_factory=list)
     fields: list[str] = field(default_factory=list)
     interfaces: list[tuple[int, list[str]]] = field(default_factory=list)
+    groups: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def system(self) -> str:
@@ -327,6 +331,13 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
             if not pages:
                 findings.append(f"{rel}:{number}: an `Interfaces` row links the page that states what crosses")
             node.interfaces.append((number, pages))
+        group = ""
+        for _, line in sections.get("parts", []):
+            if line.startswith("### "):
+                group = slug(line[4:].strip())
+                node.groups.setdefault(group, [])
+            elif group:
+                node.groups[group] += [page for page in (_page(root, path, link) for link in LINK.findall(line)) if page]
     findings += _contract(rel, sections.get("contract", []), node)
     node.never_knows = " ".join(line.strip() for _, line in sections.get("never knows", []))
     for section in DEFINING:
@@ -382,10 +393,26 @@ def _shape_findings(tree: Tree) -> list[str]:
     pages = {_key(node.concept): name for name, node in tree.nodes.items()}
     for name, node in tree.nodes.items():
         parts = name.split("/")
-        if len(parts) > 2:
-            findings.append(f"{node.path}: a concept is a page beside its system's other concepts, never a folder")
-        elif len(parts) == 2 and parts[0] not in tree.nodes:
+        if len(parts) > 3:
+            findings.append(f"{node.path}: a concept page sits in its system's folder or in one group folder under it")
+        elif len(parts) >= 2 and parts[0] not in tree.nodes:
             findings.append(f"{node.path}: the folder `{parts[0]}/` has no system page `{parts[0]}.md`")
+        elif len(parts) == 3 and parts[1] not in tree.nodes[parts[0]].groups:
+            findings.append(f"{node.path}: the folder `{parts[1]}/` has no `###` heading under `## Parts` of `{parts[0]}.md`")
+        elif len(parts) == 3 and name not in tree.nodes[parts[0]].groups[parts[1]]:
+            findings.append(f"{node.path}: `{parts[0]}.md` links it under no `###` heading of its folder `{parts[1]}/`")
+        for group, listed in node.groups.items():
+            for page in listed:
+                if page in tree.nodes and page.split("/")[:-1] != [name, group]:
+                    findings.append(f"{node.path}: `{page}.md` is listed under the group `{group}` and lives outside `{name}/{group}/`")
+    folders: dict[str, int] = {}
+    for name in tree.nodes:
+        if "/" in name:
+            folders[name.rsplit("/", 1)[0]] = folders.get(name.rsplit("/", 1)[0], 0) + 1
+    for folder, count in sorted(folders.items()):
+        if count > FOLDER_PAGES:
+            findings.append(f"{folder}/: {count} pages side by side, and a reader holds {FOLDER_PAGES}: group them in folders named under `## Parts`")
+    for name, node in tree.nodes.items():
         for named in node.named():
             if named != node.concept and pages.get(_key(named)) in node.links:
                 continue

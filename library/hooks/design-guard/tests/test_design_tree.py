@@ -77,10 +77,45 @@ def test_a_system_speaks_its_pages_and_the_index_and_no_prose(tree: Path) -> Non
     assert run("words", str(tree), "farrier").stdout.split() == ["farrier", "index", "pack", "story"]
 
 
-def test_a_concept_folder_is_refused(tree: Path) -> None:
-    (tree / "ostler" / "play").mkdir()
-    (tree / "ostler" / "play" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
-    assert "a concept is a page beside its system's other concepts, never a folder" in findings(tree)
+def grouped(tree: Path, parts: str) -> None:
+    (tree / "ostler" / "proof").mkdir()
+    (tree / "ostler" / "proof" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
+    text = (tree / "ostler.md").read_text(encoding="utf-8")
+    text = text.replace("| operator to play | one element | [Play](ostler/play.md) |", "| operator to play | one element | [Play](ostler/play.md) |\n| play to film | frames | [Film](ostler/proof/film.md) |")
+    (tree / "ostler.md").write_text(text.replace("## Parts\n\nOne process.\n", f"## Parts\n\nOne process.\n\n{parts}"), encoding="utf-8")
+
+
+def test_a_group_folder_named_under_parts_checks_clean(tree: Path) -> None:
+    grouped(tree, "### Proof\n\nWhat a play leaves behind.\n\n- [Film](ostler/proof/film.md): a video.\n")
+    done = run("check", str(tree))
+    assert (done.returncode, done.stdout.strip()) == (0, "ok: 4 pages")
+    assert json.loads(run("dump", str(tree)).stdout)["ostler"]["groups"] == {"proof": ["ostler/proof/film"]}
+    assert run("words", str(tree), "ostler/proof/film").stdout.split() == ["book", "dry", "element", "film", "index", "ostler", "play", "story"]
+
+
+@pytest.mark.parametrize(
+    ("parts", "finding"),
+    [
+        ("- [Film](ostler/proof/film.md): a video.\n", "ostler/proof/film.md: the folder `proof/` has no `###` heading under `## Parts` of `ostler.md`"),
+        ("### Proof\n\nNothing linked. See [Film](ostler/proof/film.md) below.\n\n### Other\n\n- [Play](ostler/play.md)\n", "ostler.md: `ostler/play.md` is listed under the group `other` and lives outside `ostler/other/`"),
+        ("### Proof\n\nNo link here.\n\n### Other\n\n- [Film](ostler/proof/film.md)\n", "ostler/proof/film.md: `ostler.md` links it under no `###` heading of its folder `proof/`"),
+    ],
+)
+def test_a_group_folder_parts_does_not_match_is_refused(tree: Path, parts: str, finding: str) -> None:
+    grouped(tree, parts)
+    assert finding in findings(tree)
+
+
+def test_a_folder_inside_a_group_is_refused(tree: Path) -> None:
+    (tree / "ostler" / "proof" / "deep").mkdir(parents=True)
+    (tree / "ostler" / "proof" / "deep" / "film.md").write_text(page("Film", "A video of a play."), encoding="utf-8")
+    assert "a concept page sits in its system's folder or in one group folder under it" in findings(tree)
+
+
+def test_more_than_seven_pages_side_by_side_are_refused(tree: Path) -> None:
+    for word in ("Alpha", "Bravo", "Delta", "Echo", "Golf", "Hotel", "Kilo"):
+        (tree / "ostler" / f"{word.lower()}.md").write_text(page(word, "One more."), encoding="utf-8")
+    assert "ostler/: 8 pages side by side, and a reader holds 7: group them in folders named under `## Parts`" in findings(tree)
 
 
 def test_a_page_no_link_reaches_is_refused(tree: Path) -> None:
