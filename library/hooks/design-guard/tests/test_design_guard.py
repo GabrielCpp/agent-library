@@ -267,6 +267,26 @@ def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, 
             None,
         ),
         (
+            "SETTINGS = ('operator_mode', 'turn_minutes')\n\nclass Dev:\n    work: str\n    operator_mode: str\n    turn_minutes: int\n    injects = SETTINGS\n",
+            "### `dev(work)`\n\nBuilds.\n\nFor the operator.\n",
+            None,
+        ),
+        (
+            "SETTINGS = ('operator_mode',)\n\nclass Step:\n    injects = SETTINGS + ('repo_dir',)\n\nclass Dev(Step):\n    work: str\n    operator_mode: str\n    repo_dir: str\n",
+            "### `dev(work)`\n\nBuilds.\n\nFor the operator.\n",
+            None,
+        ),
+        (
+            "class Dev:\n    work: str\n    operator_mode: str\n    depth: int\n    injects = ('operator_mode',)\n",
+            "### `dev(work)`\n\nBuilds.\n\nFor the operator.\n",
+            "`coder.md` states `dev` and leaves out `depth`, which `src/coder/checks.py:1` takes.",
+        ),
+        (
+            "class Coder:\n    mode: str\n    operator_mode: str\n    injects = ('operator_mode',)\n",
+            "### `Coder(mode, operator_mode)`\n\nRuns a story.\n\nFor the operator.\n",
+            None,
+        ),
+        (
             "def judge(work):\n    return work\n",
             "### `spec(work)`\n\nSpecifies.\n\nFor the operator.\n",
             "`coder.md` states `spec(work)`, and the code defines no function or class `spec`.",

@@ -5,7 +5,8 @@ folders mapped to a system, outside tests, and `item_findings` judges one item a
 
 - `claim(count, kind=None)` names a function, a method or a class. Its arguments are the parameters
   of one definition of that name, no more and no fewer. A class is read by its `__init__`, or by its
-  annotated fields when it has none.
+  annotated fields when it has none. A field the class names in `injects` is a run setting it takes
+  from its parent flow, so the item may leave it out.
 - `rewind --to STATE` names a command. The command and each `--flag` are string literals of the code.
   A flag written as a placeholder, such as `--<input>`, is not looked up.
 - `WorkflowFailed` or `WORKHORSE_OTEL`, with no arguments, is a definition, a module constant or a
@@ -32,6 +33,7 @@ class Code:
     literals: set[str] = field(default_factory=set)
     flags: dict[str, str] = field(default_factory=dict)
     environment: dict[str, str] = field(default_factory=dict)
+    inherited: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
@@ -105,8 +107,51 @@ def _class_parameters(node: ast.ClassDef) -> frozenset[str]:
     )
 
 
+def _texts(value: ast.expr | None, tuples: dict[str, frozenset[str]]) -> frozenset[str]:
+    if isinstance(value, ast.Tuple):
+        return frozenset(e.value for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str))
+    if isinstance(value, ast.Name):
+        return tuples.get(value.id, frozenset())
+    if isinstance(value, ast.Attribute):
+        return tuples.get(value.attr, frozenset())
+    if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add):
+        return _texts(value.left, tuples) | _texts(value.right, tuples)
+    return frozenset()
+
+
+def _assigned(node: ast.AST) -> tuple[str, ast.expr | None]:
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        return node.target.id, node.value
+    if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+        return node.targets[0].id, node.value
+    return "", None
+
+
+def _injects(node: ast.ClassDef) -> ast.expr | None:
+    return next((value for name, value in map(_assigned, node.body) if name == "injects"), None)
+
+
+def _base_names(node: ast.ClassDef) -> list[str]:
+    return [b.id if isinstance(b, ast.Name) else b.attr for b in node.bases if isinstance(b, ast.Name | ast.Attribute)]
+
+
+def _inherited(code: Code, classes: dict[str, list[tuple[str, ast.ClassDef]]], tuples: dict[str, frozenset[str]]) -> None:
+    def taken(node: ast.ClassDef, seen: frozenset[str]) -> frozenset[str]:
+        own = _injects(node)
+        if own is not None:
+            return _texts(own, tuples)
+        bases = [base for name in _base_names(node) if name not in seen for _, base in classes.get(name, [])]
+        return frozenset().union(*(taken(base, seen | {node.name}) for base in bases))
+
+    for defined in classes.values():
+        for where, node in defined:
+            code.inherited[where] = taken(node, frozenset())
+
+
 def read_code(top: Path, files: list[str]) -> Code:
     code = Code()
+    classes: dict[str, list[tuple[str, ast.ClassDef]]] = {}
+    tuples: dict[str, frozenset[str]] = {}
     for rel in files:
         try:
             module = ast.parse((top / rel).read_text(encoding="utf-8"))
@@ -119,10 +164,14 @@ def read_code(top: Path, files: list[str]) -> Code:
                 code.callables.setdefault(node.name, []).append((where, _parameters(node)))
             elif isinstance(node, ast.ClassDef):
                 code.callables.setdefault(node.name, []).append((where, _class_parameters(node)))
+                classes.setdefault(node.name, []).append((where, node))
+            elif isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(_assigned(node)[1], ast.Tuple):
+                tuples[_assigned(node)[0]] = _texts(_assigned(node)[1], tuples)
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 code.literals.add(node.value)
             elif isinstance(node, ast.Name):
                 code.names.add(node.id)
+    _inherited(code, classes, tuples)
     return code
 
 
@@ -139,6 +188,7 @@ def item_findings(page: str, name: str, signature: str, arguments: list[str], co
         if not found:
             return [f"`{page}` states `{name}{signature}`, and the code defines no function or class `{name}`."]
         stated = frozenset(arguments)
+        found = [(where, parameters - (code.inherited.get(where, frozenset()) - stated)) for where, parameters in found]
         if any(parameters == stated for _, parameters in found):
             return []
         where, parameters = min(found, key=lambda one: len(one[1] ^ stated))
