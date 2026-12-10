@@ -356,3 +356,12 @@ def test_a_goal_file_without_pursue_goal_leaves_the_request_as_purpose(tmp_path:
     path = write(tmp_path / "t.jsonl", [user(START), touch(str(goal), START + MIN)])
     done = run(tmp_path, START + 50 * MIN, path)
     assert "Its purpose is the user's request." in done.stderr
+
+
+def test_a_typed_pursue_goal_command_and_a_goal_in_a_prompt_set_the_purpose(tmp_path: Path) -> None:
+    goal = tmp_path / "GOAL.md"
+    goal.write_text("# Goal\n", encoding="utf-8")
+    path = write(tmp_path / "t.jsonl", [user(START - MIN, "<command-name>/pursue-goal</command-name>"),
+                                        user(START, f"Work until {goal} goals is reached")])
+    done = run(tmp_path, START + 50 * MIN, path)
+    assert f"Its purpose is the goal in {goal}:" in done.stderr

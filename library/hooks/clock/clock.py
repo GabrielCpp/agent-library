@@ -46,6 +46,7 @@ MESSAGE = (
 REQUEST_PURPOSE = "the user's request"
 GOAL_PURPOSE = "the goal in {path}: its use cases, and the means they must be reached by"
 GOAL_SKILL = "pursue-goal"
+GOAL_COMMAND = f"<command-name>/{GOAL_SKILL}</command-name>"
 GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
 WAIT_FLOOR_S = 120
 WAIT_SHARE = 1 / 3
@@ -115,6 +116,10 @@ def goal_file(transcript: object) -> str | None:
                     continue
                 message = as_object(entry.get("message")) if entry else None
                 blocks = message.get("content") if message else None
+                if isinstance(blocks, str) and entry and entry.get("type") == "user":
+                    pursuing = pursuing or GOAL_COMMAND in blocks
+                    found = (named := GOAL_PATH.findall(blocks)) and named[-1] or found
+                    continue
                 if not isinstance(blocks, list):
                     continue
                 for item in cast("list[object]", blocks):

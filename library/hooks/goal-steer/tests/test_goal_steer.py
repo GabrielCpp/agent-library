@@ -18,6 +18,10 @@ def user(text: str) -> dict[str, object]:
     return {"type": "user", "message": {"role": "user", "content": text}}
 
 
+def result(text: str) -> dict[str, object]:
+    return {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]}}
+
+
 def tool(name: str, given: dict[str, object]) -> dict[str, object]:
     return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": name, "input": given}]}}
 
@@ -72,19 +76,37 @@ def test_an_empty_open_question_section_still_holds(tmp_path: Path) -> None:
 
 
 def test_running_background_work_ends(tmp_path: Path) -> None:
-    launched = user("Command running in background with ID: b9abc. Output is being written to: x")
+    launched = result("Command running in background with ID: b9abc. Output is being written to: x")
     assert run(tmp_path, pursuing(folder(tmp_path), launched)) is None
 
 
+def test_a_launch_phrase_quoted_inside_other_output_is_not_a_launch(tmp_path: Path) -> None:
+    quoted = result("grep found: Command running in background with ID: b6")
+    assert run(tmp_path, pursuing(folder(tmp_path), quoted)) is not None
+
+
 def test_finished_background_work_holds_again(tmp_path: Path) -> None:
-    launched = user("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
+    launched = result("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
     ended = user("<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>\n</task-notification>")
     assert run(tmp_path, pursuing(folder(tmp_path), launched, ended)) is not None
 
 
+def test_a_notification_stored_as_a_queue_entry_ends_the_task(tmp_path: Path) -> None:
+    launched = result("Command running in background with ID: b9abc.")
+    queued = {"type": "queue-operation", "operation": "enqueue",
+              "content": "<task-notification>\n<task-id>b9abc</task-id>\n<status>failed</status>\n</task-notification>"}
+    assert run(tmp_path, pursuing(folder(tmp_path), launched, queued)) is not None
+
+
+def test_a_typed_command_and_a_goal_named_in_a_prompt_start_steering(tmp_path: Path) -> None:
+    goal = folder(tmp_path)
+    entries = [user("<command-name>/pursue-goal</command-name>"), user(f"Work until {goal} goals is reached")]
+    assert run(tmp_path, entries) is not None
+
+
 def test_a_stopped_background_task_holds_again(tmp_path: Path) -> None:
-    launched = user("Command running in background with ID: b9abc.")
-    stopped = user('{"message":"Successfully stopped task: b9abc (sleep)"}')
+    launched = result("Command running in background with ID: b9abc.")
+    stopped = result('{"message":"Successfully stopped task: b9abc (sleep)"}')
     assert run(tmp_path, pursuing(folder(tmp_path), launched, stopped)) is not None
 
 

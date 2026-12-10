@@ -2,7 +2,9 @@
 """Hold a turn open while a pursued goal has work left that the agent may do alone.
 
 The hook reads one Stop call on stdin. It is active in a session that loaded the pursue-goal
-skill, and it reads the goal folder of the newest ``GOAL.md`` the session touched. It decides
+skill or ran it as a command, and it reads the goal folder of the newest ``GOAL.md`` a tool call
+or a prompt of the session named. A background task counts as running from its launch result
+until its notification or its stop result, wherever the harness stores them. It decides
 from the folder's files, never from the reply:
 
 - ``GOAL.md`` has a ``## Met`` section: the operator said the goal is met, so the turn ends.
@@ -30,10 +32,12 @@ from typing import cast
 parse_json: Callable[[str], object] = json.loads
 
 GOAL_SKILL = "pursue-goal"
+COMMAND = f"<command-name>/{GOAL_SKILL}</command-name>"
 GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
 LAUNCHED = re.compile(r"(?:running in background with ID|agentId): ([A-Za-z0-9]+)")
 ENDED = re.compile(r"<task-id>([A-Za-z0-9]+)</task-id>.{0,400}?<status>(?:completed|failed|killed|stopped)</status>"
                    r"|Successfully stopped task: ([A-Za-z0-9]+)", re.DOTALL)
+LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully")
 STALE_LIMIT = 3
 FILES = ("GOAL.md", "TRACKS.md", "TRIED.md", "PROFILE.md")
 WORK_TRACK = (
@@ -60,6 +64,20 @@ def state_dir() -> Path:
     return Path(override) if override else Path.home() / ".local" / "state" / "goal-steer"
 
 
+def launched(blocks: object) -> list[str]:
+    found: list[str] = []
+    for item in cast("list[object]", blocks) if isinstance(blocks, list) else []:
+        block = as_object(item) or {}
+        if block.get("type") != "tool_result":
+            continue
+        content = block.get("content")
+        parts = cast("list[object]", content) if isinstance(content, list) else [content]
+        text = "\n".join(str((as_object(part) or {}).get("text", part)) for part in parts)
+        if text.startswith(LAUNCH_OPENINGS) and (match := LAUNCHED.search(text)):
+            found.append(match.group(1))
+    return found
+
+
 def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
     if not isinstance(transcript, str) or not transcript:
         return None, set()
@@ -74,13 +92,20 @@ def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
                 continue
             if entry is None or entry.get("isSidechain") is True:
                 continue
-            if entry.get("type") == "user":
-                running.update(LAUNCHED.findall(line))
+            kind = entry.get("type")
+            if kind != "assistant":
                 for task, stopped in ENDED.findall(line):
                     running.discard(task or stopped)
+            if kind != "user" and kind != "assistant":
                 continue
             message = as_object(entry.get("message")) or {}
             blocks = message.get("content")
+            if kind == "user":
+                running.update(launched(blocks))
+                if isinstance(blocks, str):
+                    pursuing = pursuing or COMMAND in blocks
+                    goal = (found := GOAL_PATH.findall(blocks)) and found[-1] or goal
+                continue
             for item in cast("list[object]", blocks) if isinstance(blocks, list) else []:
                 block = as_object(item) or {}
                 if block.get("type") != "tool_use":
