@@ -185,7 +185,7 @@ def tree_findings(tree: Tree) -> list[str]:
     if new_concepts:
         findings.append(
             f"The design gains the words {', '.join(new_concepts)}. A new word changes the design the "
-            "operator approved. Name each one in your reply, under the heading `New design words`, with the rules it builds."
+            "operator approved. Name each one in your reply, under the heading `New design words`, with the contract item that needs it."
         )
     return findings
 
