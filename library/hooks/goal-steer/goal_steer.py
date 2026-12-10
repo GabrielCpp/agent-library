@@ -34,10 +34,11 @@ parse_json: Callable[[str], object] = json.loads
 GOAL_SKILL = "pursue-goal"
 COMMAND = f"<command-name>/{GOAL_SKILL}</command-name>"
 GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
-LAUNCHED = re.compile(r"(?:running in background with ID|agentId): ([A-Za-z0-9]+)")
+LAUNCHED = re.compile(r"(?:running in background with ID: |agentId: |\"resumedAgentId\":\")([A-Za-z0-9]+)")
 ENDED = re.compile(r"<task-id>([A-Za-z0-9]+)</task-id>.{0,400}?<status>(?:completed|failed|killed|stopped)</status>"
                    r"|Successfully stopped task: ([A-Za-z0-9]+)", re.DOTALL)
-LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully")
+LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully",
+                   '{"success":true,"message":"Resuming agent')
 STALE_LIMIT = 3
 FILES = ("GOAL.md", "TRACKS.md", "TRIED.md", "PROFILE.md")
 WORK_TRACK = (

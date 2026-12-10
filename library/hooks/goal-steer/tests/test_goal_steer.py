@@ -85,6 +85,13 @@ def test_a_launch_phrase_quoted_inside_other_output_is_not_a_launch(tmp_path: Pa
     assert run(tmp_path, pursuing(folder(tmp_path), quoted)) is not None
 
 
+def test_an_agent_resumed_after_its_notification_runs_again(tmp_path: Path) -> None:
+    launched = result("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
+    ended = user("<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>\n</task-notification>")
+    resumed = result('{"success":true,"message":"Resuming agent a1b2c3","resumedAgentId":"a1b2c3"}')
+    assert run(tmp_path, pursuing(folder(tmp_path), launched, ended, resumed)) is None
+
+
 def test_finished_background_work_holds_again(tmp_path: Path) -> None:
     launched = result("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
     ended = user("<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>\n</task-notification>")
