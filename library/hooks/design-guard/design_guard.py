@@ -8,8 +8,8 @@ which node, in `.agent-checks.toml`:
     "ostler/ostler" = "ostler"
     "workflows/src/workhorse_workflows/coder" = "coder"
 
-The hook judges the worktree against HEAD, as the session leaves it. Under a folder mapped to a
-current node, outside test files:
+The hook judges the worktree against HEAD, as the session leaves it. Every page of the tree binds: it states what the code does or what the code
+is to become, and no header says which. Under a folder mapped to a node, outside test files:
 
 1. A new source file whose folders or name use a word the node's vocabulary lacks is refused.
    `__init__.py`, `__main__.py` and other dunder names pass.
@@ -18,13 +18,13 @@ current node, outside test files:
 
 When the session changed a file under a mapped folder or a page of the tree:
 
-3. A contract item of a current page that the code no longer matches is refused. `contract_code.py`
+3. A contract item of a page that the code does not match is refused, so a design written ahead of its code is the list of what remains. `contract_code.py`
    says how an item is held to a function's parameters, a command's flags or a name.
 
 In the tree, when the session changed a node file:
 
 4. Every finding of `design_tree.py check` is refused.
-5. A concept or term new to a current node is refused, so the reply names it to the operator.
+5. A concept or term new to a node is refused, so the reply names it to the operator.
 
 The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The tree
 comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
@@ -112,8 +112,6 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
         if node is None:
             findings.append(f"`.agent-checks.toml` maps `{folder}` to `{folders[folder]}`, a node the design tree lacks.")
             continue
-        if node.status != "current":
-            continue
         words = tree.vocabulary(node.name)
         before = _git(top, "show", f"HEAD:{rel}")
         reported: set[str] = set()
@@ -156,7 +154,7 @@ def contract_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str
             continue
         code = read_code(Path(top), files)
         for node in tree.nodes.values():
-            if node.system == system and node.status == "current":
+            if node.system == system:
                 for item in node.operations:
                     findings += item_findings(node.path, item, node.signatures[item], node.arguments[item], code)
     return findings
@@ -176,9 +174,7 @@ def tree_findings(tree: Tree) -> list[str]:
         touched.append(node.path)
         before = parse_node(tree.root, path, old)[0] if old is not None else None
         known = set(before.named()) if before is not None else set()
-        if node.status == "current":
-            named = node.named()
-            new_concepts += [f"`{n}` in `{name}`" for n in named if n not in known]
+        new_concepts += [f"`{n}` in `{name}`" for n in node.named() if n not in known]
     if not touched:
         return []
     findings = list(tree.findings)

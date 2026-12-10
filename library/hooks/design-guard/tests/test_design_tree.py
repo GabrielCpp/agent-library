@@ -17,7 +17,7 @@ SHAPE = "```mermaid\nflowchart LR\n    Operator --> Run\n```\n\n## Parts\n\nOne 
 
 def page(name: str, statement: str, body: str = "") -> str:
     return (
-        f"status: current\n\n# {name}\n\n{statement}\n\n"
+        f"# {name}\n\n{statement}\n\n"
         f"## Never knows\n\nThe code.\n{body}\n## Why\n\nProse the vocabulary skips: budget, advisor.\n"
         f"\n{SHAPE}"
     )
@@ -206,8 +206,8 @@ def test_a_malformed_page_is_refused(tree: Path, text: str, finding: str) -> Non
 def test_a_header_line_outside_the_keys_is_refused(tree: Path) -> None:
     (tree / "ostler.md").write_text("status: live\ncode: a:b\n\n# Ostler\n\nPlays.\n", encoding="utf-8")
     out = findings(tree)
-    assert "a header line is one of status: `code: a:b`" in out
-    assert "`status:` is current or proposed, not `live`" in out
+    assert "ostler.md:1: a page starts at its `# ` heading and holds no header, since every page binds the code: `status: live`" in out
+    assert "ostler.md:2: a page starts at its `# ` heading" in out
 
 
 def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
@@ -288,15 +288,15 @@ def test_a_contract_item_with_no_argument_needs_its_purpose_only(tree: Path) -> 
 @pytest.mark.parametrize(
     ("body", "finding"),
     [
-        ("- `replay(element)` plays one element again.\n", "ostler/play.md:13: a `Contract` item is its own section, headed ### `operation(arguments)`"),
-        ("### Replay\n\nPlays again.\n", "ostler/play.md:13: a `Contract` heading is ### `operation(arguments)`"),
-        ("### `replay()`\n\n- `element`: the one played.\n", "ostler/play.md:13: the line under `replay` says what it is for"),
-        ("### `replay()`\n", "ostler/play.md:13: the line under `replay` says what it is for"),
-        ("### `replay(element, times=1)`\n\nPlays again.\n\n- `element`: the one played.\n", "ostler/play.md:13: `replay` takes `times`, and no line - `times`: says what it is"),
-        ("### `replay --to STATE [NAME]`\n\nPlays again.\n\n- `--to STATE`: where.\n", "ostler/play.md:13: `replay` takes `NAME`, and no line - `NAME`: says what it is"),
-        ("### `replay --to STATE`\n\nPlays again.\n", "ostler/play.md:13: `replay` takes `--to`, and no line - `--to`: says what it is"),
-        ("### `replay()`\n\nPlays again.\n", "ostler/play.md:13: `replay` has no line saying who it is for, such as `For the operator.`"),
-        ("### `replay()`\n\nPlays again.\n\n### `replay()`\n\nPlays twice.\n", "ostler/play.md:17: `replay` already has a section on this page"),
+        ("- `replay(element)` plays one element again.\n", "ostler/play.md:11: a `Contract` item is its own section, headed ### `operation(arguments)`"),
+        ("### Replay\n\nPlays again.\n", "ostler/play.md:11: a `Contract` heading is ### `operation(arguments)`"),
+        ("### `replay()`\n\n- `element`: the one played.\n", "ostler/play.md:11: the line under `replay` says what it is for"),
+        ("### `replay()`\n", "ostler/play.md:11: the line under `replay` says what it is for"),
+        ("### `replay(element, times=1)`\n\nPlays again.\n\n- `element`: the one played.\n", "ostler/play.md:11: `replay` takes `times`, and no line - `times`: says what it is"),
+        ("### `replay --to STATE [NAME]`\n\nPlays again.\n\n- `--to STATE`: where.\n", "ostler/play.md:11: `replay` takes `NAME`, and no line - `NAME`: says what it is"),
+        ("### `replay --to STATE`\n\nPlays again.\n", "ostler/play.md:11: `replay` takes `--to`, and no line - `--to`: says what it is"),
+        ("### `replay()`\n\nPlays again.\n", "ostler/play.md:11: `replay` has no line saying who it is for, such as `For the operator.`"),
+        ("### `replay()`\n\nPlays again.\n\n### `replay()`\n\nPlays twice.\n", "ostler/play.md:15: `replay` already has a section on this page"),
     ],
 )
 def test_a_contract_item_that_is_not_a_whole_section_is_refused(tree: Path, body: str, finding: str) -> None:
@@ -436,7 +436,7 @@ def test_a_concept_borrowed_from_a_system_it_builds_on_is_linked(tree: Path) -> 
 
 def test_a_concept_borrowed_with_no_link_is_refused(tree: Path) -> None:
     built_on(tree, "It shows both plays as they end.")
-    assert "groom.md:13: `Play` is a concept of `ostler`, and the page links `ostler/play.md` nowhere" in findings(tree)
+    assert "groom.md:11: `Play` is a concept of `ostler`, and the page links `ostler/play.md` nowhere" in findings(tree)
 
 
 def test_a_system_that_names_no_other_system_outside_owes_it_no_link(tree: Path) -> None:

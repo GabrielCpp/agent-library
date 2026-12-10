@@ -9,8 +9,6 @@ together with links, and a reader starts at the system page and follows them one
 
 A page reads:
 
-    status: current
-
     # Run
 
     One execution of a workflow, from launch to its end, under one id.
@@ -24,7 +22,8 @@ A page reads:
     - **Dry Run**: a run that answers every step with a stub.
     - **Worktree**: a git checkout cut for the run.
 
-The header key is `status`, `current` or `proposed`. A system keeps the manuals that operate it in
+A page starts at its `#` heading and holds no header. Every page of the tree binds the code from the day it is written: it states what the
+code does, or what the code is to become, and no line says which. A system keeps the manuals that operate it in
 its folder, `<system>/manuals/<slug>.md`, and they are no pages of the tree. The `#` heading is the concept: one to three words, the first
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
 it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Contract` holds one `###` section per item,
@@ -69,8 +68,6 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-HEADER_KEYS = ("status",)
-STATUSES = ("current", "proposed")
 REQUIRED = ("never knows",)
 SYSTEM_REQUIRED = ("parts", "interfaces", "how it works")
 FOLDER_PAGES = 7
@@ -98,7 +95,6 @@ WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
 class Node:
     name: str
     path: str
-    status: str
     concept: str
     statement: str
     never_knows: str = ""
@@ -280,24 +276,16 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     rel = path.relative_to(root).as_posix()
     findings: list[str] = []
     lines = text.splitlines()
-    header: dict[str, str] = {}
     i = 0
     while i < len(lines) and lines[i].strip() and not lines[i].startswith("#"):
-        key, sep, value = lines[i].partition(":")
-        if not sep or key.strip() not in HEADER_KEYS:
-            findings.append(f"{rel}:{i + 1}: a header line is one of {', '.join(HEADER_KEYS)}: `{lines[i]}`")
-        else:
-            header[key.strip()] = value.strip()
+        findings.append(f"{rel}:{i + 1}: a page starts at its `# ` heading and holds no header, since every page binds the code: `{lines[i]}`")
         i += 1
-    status = header.get("status", "")
-    if status not in STATUSES:
-        findings.append(f"{rel}: the header's `status:` is current or proposed, not `{status}`")
     while i < len(lines) and not lines[i].strip():
         i += 1
     concept = lines[i][2:].strip() if i < len(lines) and lines[i].startswith("# ") else ""
     statement = ""
     if not concept:
-        findings.append(f"{rel}: the `# ` heading after the header names the concept")
+        findings.append(f"{rel}: the `# ` heading that opens the page names the concept")
     else:
         i += 1
         while i < len(lines) and not lines[i].strip():
@@ -312,7 +300,6 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
     node = Node(
         name=rel.removesuffix(".md"),
         path=rel,
-        status=status,
         concept=concept,
         statement=statement,
     )
