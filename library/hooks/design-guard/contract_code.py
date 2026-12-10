@@ -82,6 +82,15 @@ def surface_findings(system: str, pages: str, code: Code) -> list[str]:
     return findings
 
 
+def _class_variable(annotation: ast.expr) -> bool:
+    target = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+    return (isinstance(target, ast.Name) and target.id == "ClassVar") or (isinstance(target, ast.Attribute) and target.attr == "ClassVar")
+
+
+def _camel(name: str) -> str:
+    return "".join(part.capitalize() for part in name.split("_"))
+
+
 def _class_parameters(node: ast.ClassDef) -> frozenset[str]:
     for child in node.body:
         if isinstance(child, ast.FunctionDef) and child.name == "__init__":
@@ -89,7 +98,10 @@ def _class_parameters(node: ast.ClassDef) -> frozenset[str]:
     return frozenset(
         child.target.id
         for child in node.body
-        if isinstance(child, ast.AnnAssign) and isinstance(child.target, ast.Name) and not child.target.id.startswith("_")
+        if isinstance(child, ast.AnnAssign)
+        and isinstance(child.target, ast.Name)
+        and not child.target.id.startswith("_")
+        and not _class_variable(child.annotation)
     )
 
 
@@ -121,7 +133,9 @@ def _listed(names: set[str] | frozenset[str]) -> str:
 def item_findings(page: str, name: str, signature: str, arguments: list[str], code: Code) -> list[str]:
     signature = signature.strip()
     if signature.startswith("("):
-        found = code.callables.get(name)
+        found = code.callables.get(name, [])
+        if _camel(name) != name:
+            found = found + code.callables.get(_camel(name), [])
         if not found:
             return [f"`{page}` states `{name}{signature}`, and the code defines no function or class `{name}`."]
         stated = frozenset(arguments)
