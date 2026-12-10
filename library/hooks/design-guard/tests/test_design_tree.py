@@ -12,7 +12,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "design_tree.py"
 
 
-SHAPE = "```mermaid\nflowchart LR\n    Operator --> Run\n```\n\n## Parts\n\nOne process.\n\n## Interfaces\n\nNone beyond the rows above.\n\n## How it works\n\n1. It runs.\n\n## Holds\n\nIts records.\n"
+SHAPE = "```mermaid\nflowchart LR\n    Operator --> Run\n```\n\n## Parts\n\nOne process.\n\n## Interfaces\n\nNone beyond the rows above.\n\n## How it works\n\n1. It runs.\n\n## Feature\n\nIts records.\n"
 
 
 def page(name: str, statement: str, body: str = "") -> str:
@@ -31,10 +31,10 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 def tree(tmp_path: Path) -> Path:
     root = tmp_path / "system-design"
     (root / "ostler").mkdir(parents=True)
-    (root / "index.md").write_text(page("Index", "The product.", "\n## Words\n\n- **Story**: one piece of work.\n"), encoding="utf-8")
+    (root / "index.md").write_text(page("Index", "The product.", "\n## Lexicon\n\n- **Story**: one piece of work.\n"), encoding="utf-8")
     (root / "ostler.md").write_text(
         page("Ostler", "Plays books.", "\n## Relations\n\n- plays each **book element** through a [Play](ostler/play.md).\n\n"
-             "## Words\n\n- **Book Element**: one behaviour the book states.\n\n"
+             "## Lexicon\n\n- **Book Element**: one behaviour the book states.\n\n"
              "## Interfaces\n\n| From, to | What crosses | Stated on |\n| --- | --- | --- |\n"
              "| operator to play | one element | [Play](ostler/play.md) |\n"),
         encoding="utf-8",
@@ -70,7 +70,7 @@ def test_the_outline_follows_the_links(tree: Path) -> None:
 
 
 def test_a_system_speaks_its_pages_and_the_index_and_no_prose(tree: Path) -> None:
-    (tree / "farrier.md").write_text(page("Farrier", "Installs.", "\n## Words\n\n- **Pack**: skills.\n"), encoding="utf-8")
+    (tree / "farrier.md").write_text(page("Farrier", "Installs.", "\n## Lexicon\n\n- **Pack**: skills.\n"), encoding="utf-8")
     ostler = ["book", "dry", "element", "index", "ostler", "play", "story"]
     assert run("words", str(tree), "ostler/play").stdout.split() == ostler
     assert run("words", str(tree), "ostler").stdout.split() == ostler
@@ -94,7 +94,7 @@ def test_a_bold_name_the_system_lacks_is_refused(tree: Path) -> None:
 
 
 def test_a_name_defined_twice_is_refused(tree: Path) -> None:
-    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", "\n## Words\n\n- **Stories**: work.\n"), encoding="utf-8")
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", "\n## Lexicon\n\n- **Stories**: work.\n"), encoding="utf-8")
     assert "`Stories` is already defined in `index`" in findings(tree)
 
 
@@ -110,7 +110,7 @@ def test_a_kind_that_links_its_own_page_is_one_name(tree: Path) -> None:
         (page("play", "One run."), "a concept is one to three words"),
         (page("Play Run Lap Loop", "One run."), "a concept is one to three words"),
         (page("Replay", "One run."), "the concept `Replay` lives in `replay.md`"),
-        (page("Play", "One run.", "\n## Words\n\n- Lap: one try.\n"), "a `Words` line is `- **Name**: what it means`"),
+        (page("Play", "One run.", "\n## Lexicon\n\n- Lap: one try.\n"), "a `Lexicon` line is `- **Name**: what it means`"),
         (page("Play", "One run.").replace("## Never knows", "## Hidden"), "`## Never knows` is required and holds text"),
         (page("Play", "One run.", "\n## Relations\n\n- uses [Film](film.md).\n"), "it links `ostler/film.md`, a page the tree lacks"),
     ],
@@ -172,7 +172,7 @@ def test_an_outside_name_is_citable_and_no_code_word(tree: Path) -> None:
     [
         ("## Parts", "ostler.md", "ostler.md: a system page needs `## Parts`"),
         ("## How it works", "ostler.md", "ostler.md: a system page needs `## How it works`"),
-        ("## Holds", "ostler/play.md", "a concept states its interface under `## Contract`, `## Holds` or both"),
+        ("## Feature", "ostler/play.md", "a concept states its interface under `## Contract`, `## Feature` or both"),
     ],
 )
 def test_a_page_without_its_interface_is_refused(tree: Path, drop: str, where: str, finding: str) -> None:
@@ -225,7 +225,7 @@ def test_a_system_page_without_a_diagram_is_refused(tree: Path) -> None:
 
 
 def test_a_name_inside_a_code_block_is_never_cited(tree: Path) -> None:
-    body = "\n## Holds\n\n```json\n{\"Ledger\": \"Advisor\"}\n```\n"
+    body = "\n## Feature\n\n```json\n{\"Ledger\": \"Advisor\"}\n```\n"
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
 
@@ -253,35 +253,31 @@ def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
 def with_manual(tree: Path, flow: str) -> None:
     (tree / "ostler" / "manuals").mkdir()
     (tree / "ostler" / "manuals" / "plays.md").write_text(f"# plays\n\n## U1. Play once\n\n1. Run `ostler play`. {flow}\n", encoding="utf-8")
-    play = tree / "ostler" / "play.md"
-    play.write_text(play.read_text(encoding="utf-8") + '\n## Rules\n\n- <a id="r1"></a>**R1.** A play ends.\n', encoding="utf-8")
+    (tree / "ostler" / "play.md").write_text(contract("### `replay()`\n\nPlays again, and always ends.\n"), encoding="utf-8")
 
 
-def test_a_flow_links_a_rule_a_concept_states(tree: Path) -> None:
-    with_manual(tree, "([R1](../play.md#r1))")
+def test_a_flow_links_a_contract_item_a_concept_states(tree: Path) -> None:
+    with_manual(tree, "([replay](../play.md#replay))")
     done = run("check", str(tree))
     assert (done.returncode, done.stdout.strip()) == (0, "ok: 3 pages")
-    assert run("rules", str(tree), "ostler").stdout.strip() == "- **R1.** A play ends."
 
 
-def test_a_bare_rule_id_in_a_flow_is_refused(tree: Path) -> None:
-    with_manual(tree, "(R1)")
-    out = findings(tree)
-    assert "ostler/manuals/plays.md:5: `R1` links the page that states it" in out
-    assert "no manual flow links the rule `R1`" in out
+def test_a_flow_link_to_no_contract_item_is_refused(tree: Path) -> None:
+    with_manual(tree, "([rewind](../play.md#rewind))")
+    assert "ostler/manuals/plays.md:5: `../play.md#rewind` reaches no `Contract` item of `ostler/play.md`" in findings(tree)
 
 
-def test_a_rule_line_without_its_anchor_is_refused(tree: Path) -> None:
-    body = "\n## Rules\n\n- **R1.** A play ends.\n"
-    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")
-    assert 'ostler/play.md:13: a `Rules` line is `- <a id="r2"></a>**R2.** what the person sees`' in findings(tree)
-
-
-def test_a_rule_stated_twice_in_a_system_is_refused(tree: Path) -> None:
-    with_manual(tree, "([R1](../play.md#r1))")
-    system = tree / "ostler.md"
-    system.write_text(system.read_text(encoding="utf-8") + '\n## Rules\n\n- <a id="r1"></a>**R1.** A play starts.\n', encoding="utf-8")
-    assert "`R1` is already stated in `ostler/play.md`" in findings(tree)
+@pytest.mark.parametrize(
+    ("section", "finding"),
+    [
+        ("## Rules\n\n- A play ends.", "ostler/play.md: no page holds `## Rules`: a rule is part of a `Contract` item"),
+        ("## Words\n\n- **Lap**: one try.", "ostler/play.md: no page holds `## Words`: it is `## Lexicon`"),
+        ("## Holds\n\nIts records.", "ostler/play.md: no page holds `## Holds`: it is `## Feature`"),
+    ],
+)
+def test_a_retired_section_is_refused(tree: Path, section: str, finding: str) -> None:
+    (tree / "ostler" / "play.md").write_text(page("Play", "One run.", f"\n{section}\n"), encoding="utf-8")
+    assert finding in findings(tree)
 
 
 def test_an_environment_variable_is_no_citation(tree: Path) -> None:

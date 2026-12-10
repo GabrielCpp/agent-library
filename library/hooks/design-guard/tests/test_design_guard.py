@@ -23,11 +23,10 @@ MANUAL = """# Steps
 
 ## U1. Check a step
 
-1. Run `coder check ACME-1`. ([R1](../../coder.md#r1), [R2](../../coder.md#r2))
+1. Run `coder check ACME-1`. ([check](../../coder.md#check))
 """
 
-R2 = '- <a id="r2"></a>**R2.** `coder check` judges the step.'
-R9 = '- <a id="r9"></a>**R9.** Every check ends.'
+CHECK = "### `check(story)`\n\nJudges the step of a story.\n\n- `story`: the story id.\n"
 
 DESIGN = """status: {status}
 
@@ -39,15 +38,14 @@ The coder walks one story through steps.
 
 The run.
 
-## Words
+## Lexicon
 
 - **Step**: one brief.
 - **Check**: the findings of one step.
 - **Finding**: one thing a check refuses.
 
-## Rules
+## Contract
 
-- <a id="r1"></a>**R1.** Every command takes the story id.
 {rules}
 """
 
@@ -75,7 +73,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
     (product / "system-design" / "coder" / "manuals").mkdir(parents=True)
     (product / "system-design" / "coder" / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
     (product / "system-design" / "coder.md").write_text(
-        DESIGN.format(status="current", rules=R2), encoding="utf-8"
+        DESIGN.format(status="current", rules=CHECK), encoding="utf-8"
     )
     git(artifacts, "init", "-q")
     commit_all(artifacts)
@@ -170,7 +168,7 @@ def test_a_folder_mapped_to_a_missing_node_is_sent_back(world: dict[str, Path]) 
 
 
 def test_a_proposed_node_governs_no_code(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="proposed", rules=R2), encoding="utf-8")
+    design(world).write_text(DESIGN.format(status="proposed", rules=CHECK), encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "advisor.py").write_text("class Advisor:\n    pass\n", encoding="utf-8")
     assert stop(world) is None
@@ -179,7 +177,7 @@ def test_a_proposed_node_governs_no_code(world: dict[str, Path]) -> None:
 def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
     (world["product"] / "system-design" / "index.md").write_text(
         "status: current\n\n# Index\n\nStablemate runs stories.\n\n"
-        "## Never knows\n\nThe code.\n\n## Words\n\n- **Story**: one piece of work.\n",
+        "## Never knows\n\nThe code.\n\n## Lexicon\n\n- **Story**: one piece of work.\n",
         encoding="utf-8",
     )
     commit_all(world["product"].parents[1])
@@ -187,27 +185,21 @@ def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
     assert stop(world) is None
 
 
-def test_a_rule_no_page_states_is_sent_back(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="current", rules=""), encoding="utf-8")
+def test_a_flow_link_no_contract_states_is_sent_back(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(status="current", rules="Nothing yet."), encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "`[R2](../../coder.md#r2)` reaches no rule `R2`" in reason
-
-
-def test_a_rule_no_flow_links_is_sent_back(world: dict[str, Path]) -> None:
-    design(world).write_text(DESIGN.format(status="current", rules=R2 + "\n" + R9), encoding="utf-8")
-    reason = stop(world)
-    assert reason is not None and "no manual flow links the rule `R9`" in reason
+    assert reason is not None and "`../../coder.md#check` reaches no `Contract` item" in reason
 
 
 def test_a_malformed_word_is_sent_back(world: dict[str, Path]) -> None:
-    text = DESIGN.format(status="current", rules=R2).replace("- **Finding**:", "- Finding:")
+    text = DESIGN.format(status="current", rules=CHECK).replace("- **Finding**:", "- Finding:")
     design(world).write_text(text, encoding="utf-8")
     reason = stop(world)
-    assert reason is not None and "a `Words` line is `- **Name**: what it means`" in reason
+    assert reason is not None and "a `Lexicon` line is `- **Name**: what it means`" in reason
 
 
 def test_a_new_concept_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
-    text = DESIGN.format(status="current", rules=R2).replace(
+    text = DESIGN.format(status="current", rules=CHECK).replace(
         "- **Check**", "- **Advisor**: advice on one step.\n- **Check**"
     )
     design(world).write_text(text, encoding="utf-8")
@@ -251,8 +243,8 @@ def test_a_public_type_in_each_language_is_sent_back(
 
 def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, Path]) -> None:
     design(world).write_text(
-        DESIGN.format(status="current", rules=R2).replace(
-            "## Rules", "- **Budget**: the cost a step may spend.\n\n## Rules"
+        DESIGN.format(status="current", rules=CHECK).replace(
+            "## Contract", "- **Budget**: the cost a step may spend.\n\n## Contract"
         ),
         encoding="utf-8",
     )
