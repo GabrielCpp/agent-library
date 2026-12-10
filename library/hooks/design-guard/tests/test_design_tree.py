@@ -273,6 +273,7 @@ def test_a_flow_link_to_no_contract_item_is_refused(tree: Path) -> None:
         ("## Rules\n\n- A play ends.", "ostler/play.md: no page holds `## Rules`: a rule is part of a `Contract` item"),
         ("## Words\n\n- **Lap**: one try.", "ostler/play.md: no page holds `## Words`: it is `## Lexicon`"),
         ("## Holds\n\nIts records.", "ostler/play.md: no page holds `## Holds`: it is `## Feature`"),
+        ("## Fails\n\nIt stops.", "ostler/play.md: no page holds `## Fails`: it is `## Failure modes`"),
     ],
 )
 def test_a_retired_section_is_refused(tree: Path, section: str, finding: str) -> None:
