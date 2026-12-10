@@ -60,13 +60,14 @@ def test_past_the_interval_blocks_with_the_elapsed_time(tmp_path: Path, transcri
     done = run(tmp_path, START + 90 * MIN, transcript)
     assert done.returncode == 2
     assert done.stderr.startswith("Clock: 1 h 30 min since the request (")
-    assert "What the next 45 min buy" in done.stderr
+    assert "when the next 45 min buy nothing new" in done.stderr
 
 
 def test_the_nudge_routes_to_the_judging_skills(tmp_path: Path, transcript: Path) -> None:
     done = run(tmp_path, START + 50 * MIN, transcript)
     assert done.returncode == 2
-    assert "Load step-back when line 2 names nothing new" in done.stderr
+    assert "load self-reflect with the Skill tool. Its purpose is the user's request." in done.stderr
+    assert "Load step-back when the same kind of attempt has repeated" in done.stderr
     assert "Load whole-first, then vet-proposal, when the work in hand is something the request did not name" in done.stderr
     assert done.stderr.rstrip().endswith("Then retry the call.")
 
@@ -327,3 +328,31 @@ def test_antigravity_waits_before_latest_request_do_not_count(tmp_path: Path) ->
     done = run(tmp_path, START + 60 * MIN, path, harness="antigravity")
     assert done.returncode == 2
     assert "Waiting:" not in done.stderr
+
+
+def skill_use(name: str, at: float) -> dict[str, object]:
+    return {"type": "assistant", "timestamp": stamp(at),
+            "message": {"content": [{"type": "tool_use", "id": f"k{at}", "name": "Skill", "input": {"skill": name}}]}}
+
+
+def touch(path: str, at: float) -> dict[str, object]:
+    return {"type": "assistant", "timestamp": stamp(at),
+            "message": {"content": [{"type": "tool_use", "id": f"w{at}", "name": "Write", "input": {"file_path": path}}]}}
+
+
+def test_a_pursued_goal_becomes_the_purpose(tmp_path: Path) -> None:
+    goal = tmp_path / "notes" / "GOAL.md"
+    goal.parent.mkdir()
+    goal.write_text("# Goal\n", encoding="utf-8")
+    path = write(tmp_path / "t.jsonl", [user(START), skill_use("pursue-goal", START + MIN), touch(str(goal), START + 2 * MIN)])
+    done = run(tmp_path, START + 50 * MIN, path)
+    assert done.returncode == 2
+    assert f"Its purpose is the goal in {goal}: its use cases, and the means they must be reached by." in done.stderr
+
+
+def test_a_goal_file_without_pursue_goal_leaves_the_request_as_purpose(tmp_path: Path) -> None:
+    goal = tmp_path / "GOAL.md"
+    goal.write_text("# Goal\n", encoding="utf-8")
+    path = write(tmp_path / "t.jsonl", [user(START), touch(str(goal), START + MIN)])
+    done = run(tmp_path, START + 50 * MIN, path)
+    assert "Its purpose is the user's request." in done.stderr

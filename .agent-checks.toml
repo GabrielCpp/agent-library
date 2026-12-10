@@ -1,0 +1,13 @@
+[[check-clones.coincidence]]
+files = ["library/hooks/goal-steer/goal_steer.py", "library/hooks/clock/clock.py"]
+reasons = [
+  "goal_steer.py keeps the stop holds of a pursued goal in its own state folder, installed alone under hooks/goal-steer",
+  "clock.py keeps the nudge times of every session in its own state folder, installed alone under hooks/clock",
+]
+
+[[check-clones.coincidence]]
+files = ["library/hooks/goal-steer/goal_steer.py", "library/hooks/follow-up-check/follow_up_check.py"]
+reasons = [
+  "goal_steer.py reads the transcript for the goal folder and running background work, and answers the Stop call from the folder",
+  "follow_up_check.py reads the transcript for the last reply, and answers the Stop call from its closing lines",
+]

@@ -12,7 +12,8 @@ passed since that prompt, and since the last nudge, it blocks one call with a me
 The next call passes. Any failure lets the call through.
 
 State lives in ``$CLOCK_HOOK_STATE_DIR``, else ``~/.local/state/clock-hook``. The interval
-is ``$CLOCK_HOOK_MINUTES``, default 45. ``$CLOCK_HOOK_NOW`` overrides the clock in epoch seconds.
+is ``$CLOCK_HOOK_MINUTES``, default 45. In a Claude session that loaded pursue-goal, the
+message names the newest ``GOAL.md`` the session touched as the purpose self-reflect tests. ``$CLOCK_HOOK_NOW`` overrides the clock in epoch seconds.
 """
 
 from __future__ import annotations
@@ -32,18 +33,20 @@ parse_json: Callable[[str], object] = json.loads
 
 DEFAULT_MINUTES = 45
 MESSAGE = (
-    "Clock: {elapsed} since the request ({start}). Before this call, write three lines. "
-    "1. What the person who asked has in hand now that they did not have at the start. "
-    "2. What the next {interval} buy toward the outcome they asked for, and whether any "
-    "result would change your next action. "
-    "3. Continue, cut scope, or stop and report. Stopping with the outcome delivered and "
-    "the rest named is a finished turn. "
-    "Before line 3, load a skill when its case holds. "
-    "Load step-back when line 2 names nothing new, when the same kind of attempt has repeated, "
-    "or when a sub-task has outgrown the task it serves. "
+    "Clock: {elapsed} since the request ({start}). Before this call, load self-reflect with the "
+    "Skill tool. Its purpose is {purpose}. Its topic is the work in hand: run the four linked whys "
+    "and name who would feel the change this work makes. "
+    "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
+    "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
     "Load whole-first, then vet-proposal, when the work in hand is something the request did not name. "
+    "Then write one line: continue, cut scope, or stop and report. Stopping with the outcome "
+    "delivered and the rest named is a finished turn. "
     "{waited}Then retry the call."
 )
+REQUEST_PURPOSE = "the user's request"
+GOAL_PURPOSE = "the goal in {path}: its use cases, and the means they must be reached by"
+GOAL_SKILL = "pursue-goal"
+GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
 WAIT_FLOOR_S = 120
 WAIT_SHARE = 1 / 3
 WAITS_SHOWN = 3
@@ -96,6 +99,37 @@ def waits(transcript: object, since: float) -> list[tuple[float, str]]:
     except OSError:
         return []
     return found
+
+
+def goal_file(transcript: object) -> str | None:
+    if not isinstance(transcript, str) or not transcript:
+        return None
+    pursuing = False
+    found: str | None = None
+    try:
+        with open(transcript, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    entry = as_object(parse_json(line))
+                except ValueError:
+                    continue
+                message = as_object(entry.get("message")) if entry else None
+                blocks = message.get("content") if message else None
+                if not isinstance(blocks, list):
+                    continue
+                for item in cast("list[object]", blocks):
+                    block = as_object(item) or {}
+                    if block.get("type") != "tool_use":
+                        continue
+                    entry_input = as_object(block.get("input")) or {}
+                    if block.get("name") == "Skill" and entry_input.get("skill") == GOAL_SKILL:
+                        pursuing = True
+                    for value in entry_input.values():
+                        if isinstance(value, str) and (match := GOAL_PATH.search(value)):
+                            found = match.group(1)
+    except OSError:
+        return None
+    return found if pursuing and found and Path(found).is_file() else None
 
 
 def agy_call_label(block: dict[str, object]) -> str:
@@ -347,7 +381,9 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     if not nudge:
         return None
     waited = waited_line(call.get("transcript_path"), start, elapsed, harness) if harness in ("claude", "antigravity") else ""
+    goal = goal_file(call.get("transcript_path")) if harness == "claude" else None
     return MESSAGE.format(
+        purpose=GOAL_PURPOSE.format(path=goal) if goal else REQUEST_PURPOSE,
         waited=waited,
         elapsed=human(elapsed),
         start=datetime.fromtimestamp(start).strftime("%H:%M"),

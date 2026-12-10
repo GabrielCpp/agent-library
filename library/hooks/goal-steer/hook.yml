@@ -1,0 +1,5 @@
+command: python3 {dir}/goal_steer.py
+when: done
+not_on: [codex, copilot, opencode, pi, antigravity]
+timeout: 10
+status: Checking the pursued goal before stopping

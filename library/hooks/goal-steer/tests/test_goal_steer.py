@@ -1,0 +1,119 @@
+"""When the goal-steer hook holds a turn open, and when it lets the turn end.
+
+Every case runs the script as the harness does, with a goal folder and a transcript in its own `tmp_path`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "goal_steer.py"
+
+
+def user(text: str) -> dict[str, object]:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def tool(name: str, given: dict[str, object]) -> dict[str, object]:
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": name, "input": given}]}}
+
+
+def folder(tmp_path: Path, goal: str = "# Goal\n", tracks: str = "## Open tracks\n\n- T1. Build the thing\n") -> Path:
+    notes = tmp_path / "notes"
+    notes.mkdir(exist_ok=True)
+    (notes / "GOAL.md").write_text(goal, encoding="utf-8")
+    (notes / "TRACKS.md").write_text(tracks, encoding="utf-8")
+    return notes / "GOAL.md"
+
+
+def pursuing(goal: Path, *extra: dict[str, object]) -> list[dict[str, object]]:
+    return [user("pursue it"), tool("Skill", {"skill": "pursue-goal"}), tool("Read", {"file_path": str(goal)}), *extra]
+
+
+def run(tmp_path: Path, entries: list[dict[str, object]], **environ_extra: str) -> dict[str, object] | None:
+    path = tmp_path / "t.jsonl"
+    path.write_text("\n".join(json.dumps(entry) for entry in entries) + "\n", encoding="utf-8")
+    call = {"session_id": "s1", "transcript_path": str(path), "stop_hook_active": False}
+    environ = {key: value for key, value in os.environ.items() if key != "GOAL_STEER_OFF"}
+    environ.update(GOAL_STEER_STATE_DIR=str(tmp_path / "state"), **environ_extra)
+    done = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(call),
+                          capture_output=True, text=True, env=environ, check=False)
+    assert done.returncode == 0
+    return json.loads(done.stdout) if done.stdout.strip() else None
+
+
+def test_an_open_track_holds_the_turn_and_names_it(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path)))
+    assert held is not None and held["decision"] == "block"
+    assert 'top open track is: "T1. Build the thing"' in held["reason"]
+
+
+def test_a_session_that_never_loaded_pursue_goal_ends(tmp_path: Path) -> None:
+    goal = folder(tmp_path)
+    assert run(tmp_path, [user("hi"), tool("Read", {"file_path": str(goal)})]) is None
+
+
+def test_a_met_goal_ends(tmp_path: Path) -> None:
+    assert run(tmp_path, pursuing(folder(tmp_path, goal="# Goal\n\n## Met\n\nThe operator: done.\n"))) is None
+
+
+def test_an_open_question_ends(tmp_path: Path) -> None:
+    goal = folder(tmp_path, goal="# Goal\n\n## Open question\n\nFork: copy or own planner?\n\n## Readings\n")
+    assert run(tmp_path, pursuing(goal)) is None
+
+
+def test_an_empty_open_question_section_still_holds(tmp_path: Path) -> None:
+    goal = folder(tmp_path, goal="# Goal\n\n## Open question\n\n## Readings\n")
+    assert run(tmp_path, pursuing(goal)) is not None
+
+
+def test_running_background_work_ends(tmp_path: Path) -> None:
+    launched = user("Command running in background with ID: b9abc. Output is being written to: x")
+    assert run(tmp_path, pursuing(folder(tmp_path), launched)) is None
+
+
+def test_finished_background_work_holds_again(tmp_path: Path) -> None:
+    launched = user("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
+    ended = user("<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>\n</task-notification>")
+    assert run(tmp_path, pursuing(folder(tmp_path), launched, ended)) is not None
+
+
+def test_a_stopped_background_task_holds_again(tmp_path: Path) -> None:
+    launched = user("Command running in background with ID: b9abc.")
+    stopped = user('{"message":"Successfully stopped task: b9abc (sleep)"}')
+    assert run(tmp_path, pursuing(folder(tmp_path), launched, stopped)) is not None
+
+
+def test_no_open_track_asks_for_a_new_route(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks="## Spent routes\n\n- The copy\n")))
+    assert held is not None
+    assert "has no open track" in held["reason"] and "step-back" in held["reason"]
+
+
+def test_the_third_stop_with_the_folder_unchanged_ends(tmp_path: Path) -> None:
+    entries = pursuing(folder(tmp_path))
+    assert run(tmp_path, entries) is not None
+    assert run(tmp_path, entries) is not None
+    assert run(tmp_path, entries) is None
+
+
+def test_a_changed_folder_resets_the_limit(tmp_path: Path) -> None:
+    goal = folder(tmp_path)
+    entries = pursuing(goal)
+    run(tmp_path, entries)
+    run(tmp_path, entries)
+    (goal.parent / "TRIED.md").write_text("- T0 ended\n", encoding="utf-8")
+    assert run(tmp_path, entries) is not None
+
+
+def test_the_off_switch_ends(tmp_path: Path) -> None:
+    assert run(tmp_path, pursuing(folder(tmp_path)), GOAL_STEER_OFF="1") is None
+
+
+def test_garbage_input_ends(tmp_path: Path) -> None:
+    done = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True, check=False)
+    assert (done.returncode, done.stdout) == (0, "")

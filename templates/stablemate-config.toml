@@ -107,7 +107,7 @@ packs = [
 ]
 prompts = ["land"]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "design-guard", "follow-up-check"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "design-guard", "follow-up-check", "goal-steer"]
 agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile"]
 mcp = ["groom"]
 settings = ["claude"]
