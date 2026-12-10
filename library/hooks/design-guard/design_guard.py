@@ -16,10 +16,15 @@ current node, outside test files:
 2. A source file that gains a public type whose name uses such a word is refused.
    `public_types.py` says what is public in each language and reads it with a parser.
 
+When the session changed a file under a mapped folder or a page of the tree:
+
+3. A contract item of a current page that the code no longer matches is refused. `contract_code.py`
+   says how an item is held to a function's parameters, a command's flags or a name.
+
 In the tree, when the session changed a node file:
 
-3. Every finding of `design_tree.py check` is refused.
-4. A concept or term new to a current node is refused, so the reply names it to the operator.
+4. Every finding of `design_tree.py check` is refused.
+5. A concept or term new to a current node is refused, so the reply names it to the operator.
 
 The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The tree
 comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
@@ -34,6 +39,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+from contract_code import item_findings, read_code
 from design_tree import Tree, parse_node, parse_tree, unknown_words
 from public_types import public_types
 
@@ -130,6 +136,32 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
     return findings
 
 
+def contract_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
+    changed = (_git(top, "diff", "--name-only", "-z", "HEAD") or "") + (_git(top, "ls-files", "-o", "--exclude-standard", "-z") or "")
+    in_code = any(rel.startswith(f + "/") for rel in changed.split("\0") for f in folders)
+    if not in_code and not (_git(tree.root, "status", "--porcelain", "--", ".") or "").strip():
+        return []
+    systems: dict[str, list[str]] = {}
+    for folder, name in folders.items():
+        if name in tree.nodes:
+            systems.setdefault(tree.nodes[name].system, []).append(folder)
+    listed = ((_git(top, "ls-files", "-z") or "") + (_git(top, "ls-files", "-o", "--exclude-standard", "-z") or "")).split("\0")
+    findings: list[str] = []
+    for system, mapped in systems.items():
+        files = [
+            rel for rel in listed
+            if rel.endswith(".py") and not is_test_file(rel) and any(rel.startswith(f + "/") for f in mapped) and (Path(top) / rel).is_file()
+        ]
+        if not files:
+            continue
+        code = read_code(Path(top), files)
+        for node in tree.nodes.values():
+            if node.system == system and node.status == "current":
+                for item in node.operations:
+                    findings += item_findings(node.path, item, node.signatures[item], node.arguments[item], code)
+    return findings
+
+
 def tree_findings(tree: Tree) -> list[str]:
     top = (_git(tree.root, "rev-parse", "--show-toplevel") or "").strip()
     if not top:
@@ -168,7 +200,7 @@ def stop_decision(payload: dict[str, object]) -> str | None:
         return None
     tree = parse_tree(folder)
     folders = mapping(top)
-    findings = (code_findings(top, tree, folders) if folders else []) + tree_findings(tree)
+    findings = (code_findings(top, tree, folders) + contract_findings(top, tree, folders) if folders else []) + tree_findings(tree)
     if not findings:
         return None
     lines = "\n".join(f"{n}. {f}" for n, f in enumerate(findings, 1))

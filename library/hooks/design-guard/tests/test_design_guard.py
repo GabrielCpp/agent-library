@@ -64,6 +64,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
     code = tmp_path / "acme"
     (code / "src" / "coder").mkdir(parents=True)
     (code / "src" / "coder" / "steps.py").write_text("class Step:\n    pass\n", encoding="utf-8")
+    (code / "src" / "coder" / "checks.py").write_text("def check(story):\n    return story\n", encoding="utf-8")
     (code / ".agent-checks.toml").write_text('[design-guard]\n"src/coder" = "coder"\n', encoding="utf-8")
     git(code, "init", "-q")
     commit_all(code)
@@ -250,3 +251,40 @@ def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, 
     )
     reason = stop(world)
     assert reason is not None and "gains the words `Budget` in `coder`" in reason
+
+
+@pytest.mark.parametrize(
+    ("source", "item", "refused"),
+    [
+        ("def check(story, lap=1):\n    return story\n", CHECK, "`coder.md` states `check` and leaves out `lap`, which `src/coder/checks.py:1` takes."),
+        ("def check():\n    return 1\n", CHECK, "`coder.md` states `check` and names `story`, which `src/coder/checks.py:1` does not take."),
+        ("def judge(story):\n    return story\n", CHECK, "`coder.md` states `check(story)`, and the code defines no function or class `check`."),
+        ("class check:\n    story: str\n", CHECK, None),
+        ("class check:\n    def __init__(self, story):\n        pass\n", CHECK, None),
+        ("def check(story):\n    return story\n\ndef check(story, lap):\n    return lap\n", CHECK, None),
+        ('ARGS = ["check", "--step"]\n', "### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n", None),
+        ('ARGS = ["check"]\n', "### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n", "`coder.md` states `check` with `--step`, and the code holds no such flag."),
+        ("STEP = 1\n", "### `CHECK_STEP`\n\nThe step a check starts at.\n\nFor the operator.\n", "`coder.md` states `CHECK_STEP`, and the code never names it."),
+        ('import os\nSTEP = os.environ.get("CHECK_STEP")\n', "### `CHECK_STEP`\n\nThe step a check starts at.\n\nFor the operator.\n", None),
+    ],
+)
+def test_a_contract_item_is_held_to_the_code(world: dict[str, Path], source: str, item: str, refused: str | None) -> None:
+    design(world).write_text(DESIGN.format(status="current", rules=item), encoding="utf-8")
+    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    (world["code"] / "src" / "coder" / "checks.py").write_text(source, encoding="utf-8")
+    reason = stop(world)
+    assert (refused is None and reason is None) or (refused is not None and reason is not None and refused in reason), reason
+
+
+def test_a_proposed_page_is_not_held_to_the_code(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(status="proposed", rules=CHECK), encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    (world["code"] / "src" / "coder" / "checks.py").write_text("def judge(story):\n    return story\n", encoding="utf-8")
+    assert stop(world) is None
+
+
+def test_drift_the_session_did_not_touch_is_left_alone(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "checks.py").write_text("def judge(story):\n    return story\n", encoding="utf-8")
+    commit_all(world["code"])
+    assert stop(world) is None

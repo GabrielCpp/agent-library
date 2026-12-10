@@ -97,6 +97,7 @@ class Node:
     operations: dict[str, str] = field(default_factory=dict)
     arguments: dict[str, list[str]] = field(default_factory=dict)
     audiences: dict[str, str] = field(default_factory=dict)
+    signatures: dict[str, str] = field(default_factory=dict)
     links: list[str] = field(default_factory=list)
     bold: list[tuple[int, str]] = field(default_factory=list)
     cited: list[tuple[int, str]] = field(default_factory=list)
@@ -249,6 +250,7 @@ def _contract(rel: str, body: list[tuple[int, str]], node: Node) -> list[str]:
         described = {re.split(r"[\s=:(]", m.group(1).lstrip("*"))[0] for m in map(ARGUMENT.match, lines) if m}
         node.operations[name] = f"{name}{signature}: {purpose}"
         node.arguments[name] = _arguments(signature)
+        node.signatures[name] = signature.strip()
         for argument in node.arguments[name]:
             if argument not in described:
                 findings.append(f"{rel}:{number}: `{name}` takes `{argument}`, and no line - `{argument}`: says what it is")
