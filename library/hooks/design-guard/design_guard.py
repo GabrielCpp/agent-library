@@ -49,7 +49,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from contract_code import item_findings, read_code, surface_findings
+from contract_code import item_findings, read_code, script_names, surface_findings
 from design_tree import Tree, parse_node, parse_tree, unknown_words
 from public_types import public_types
 
@@ -180,6 +180,10 @@ def gap(root: Path, listed: list[str], tree: Tree, folders: dict[str, str]) -> l
         if not files:
             continue
         code = read_code(root, files)
+        modules = {".".join(Path(rel).with_suffix("").parts[cut:]) for rel in files for cut in range(len(Path(rel).parts))}
+        for rel in listed:
+            if Path(rel).name == "pyproject.toml" and (root / rel).is_file():
+                code.literals |= script_names((root / rel).read_text(encoding="utf-8"), modules)
         pages = [node for node in tree.nodes.values() if node.system == system]
         for node in pages:
             for item in node.operations:

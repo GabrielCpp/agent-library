@@ -9,6 +9,8 @@ folders mapped to a system, outside tests, and `item_findings` judges one item a
   from its parent flow, so the item may leave it out.
 - `rewind --to STATE` names a command. The command and each `--flag` are string literals of the code.
   A flag written as a placeholder, such as `--<input>`, is not looked up.
+  A script name in `pyproject.toml` that starts a module of the code names its command. Each field of
+  the class handed to `entry_point` is a flag of that command.
 - `WorkflowFailed` or `WORKHORSE_OTEL`, with no arguments, is a definition, a module constant or a
   string literal of the code.
 
@@ -22,6 +24,7 @@ Folders that hold no Python are not judged.
 from __future__ import annotations
 
 import ast
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -152,6 +155,7 @@ def read_code(top: Path, files: list[str]) -> Code:
     code = Code()
     classes: dict[str, list[tuple[str, ast.ClassDef]]] = {}
     tuples: dict[str, frozenset[str]] = {}
+    entries: set[str] = set()
     for rel in files:
         try:
             module = ast.parse((top / rel).read_text(encoding="utf-8"))
@@ -160,6 +164,8 @@ def read_code(top: Path, files: list[str]) -> Code:
         for node in ast.walk(module):
             where = f"{rel}:{getattr(node, 'lineno', 0)}"
             _surface(node, where, code)
+            if isinstance(node, ast.Call) and _called(node) == "entry_point":
+                entries.update(a.id for a in node.args if isinstance(a, ast.Name))
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 code.callables.setdefault(node.name, []).append((where, _parameters(node)))
             elif isinstance(node, ast.ClassDef):
@@ -172,7 +178,18 @@ def read_code(top: Path, files: list[str]) -> Code:
             elif isinstance(node, ast.Name):
                 code.names.add(node.id)
     _inherited(code, classes, tuples)
+    for where, node in (one for name in sorted(entries) for one in classes.get(name, [])):
+        for parameter in sorted(_class_parameters(node)):
+            code.flags.setdefault("--" + parameter.replace("_", "-"), where)
     return code
+
+
+def script_names(text: str, modules: set[str]) -> set[str]:
+    try:
+        scripts = tomllib.loads(text).get("project", {}).get("scripts", {})
+    except tomllib.TOMLDecodeError:
+        return set()
+    return {name for name, target in scripts.items() if isinstance(target, str) and target.split(":")[0] in modules}
 
 
 def _listed(names: set[str] | frozenset[str]) -> str:
@@ -202,7 +219,7 @@ def item_findings(page: str, name: str, signature: str, arguments: list[str], co
     if not signature:
         return [] if name in known else [f"`{page}` states `{name}`, and the code never names it."]
     findings = [] if name in known else [f"`{page}` states the command `{name}`, and the code never names it."]
-    missing = {a for a in arguments if a.startswith("--") and "<" not in a and a not in code.literals}
+    missing = {a for a in arguments if a.startswith("--") and "<" not in a and a not in code.literals and a not in code.flags}
     if missing:
         findings.append(f"`{page}` states `{name}` with {_listed(missing)}, and the code holds no such flag.")
     return findings

@@ -295,6 +295,8 @@ def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, 
         ("def check(story):\n    return story\n\ndef check(story, lap):\n    return lap\n", CHECK, None),
         ('ARGS = ["check", "--step"]\n', "### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n", None),
         ('ARGS = ["check"]\n', "### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n", "`coder.md` states `check` with `--step`, and the code holds no such flag."),
+        ('ARGS = ["check"]\nclass Step:\n    step: str\n\nmain = entry_point(Step)\n', "### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n", None),
+        ('ARGS = ["check"]\nclass Step:\n    step: str\n', "### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n", "`coder.md` states `check` with `--step`, and the code holds no such flag."),
         ("STEP = 1\n", "### `CHECK_STEP`\n\nThe step a check starts at.\n\nFor the operator.\n", "`coder.md` states `CHECK_STEP`, and the code never names it."),
         ('import os\nSTEP = os.environ.get("CHECK_STEP")\n', "### `CHECK_STEP`\n\nThe step a check starts at.\n\nFor the operator.\n", None),
     ],
@@ -304,6 +306,17 @@ def test_a_contract_item_is_held_to_the_code(world: dict[str, Path], source: str
     (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "checks.py").write_text(source, encoding="utf-8")
+    reason = stop(world)
+    assert (refused is None and reason is None) or (refused is not None and reason is not None and refused in reason), reason
+
+
+@pytest.mark.parametrize(("target", "refused"), [("coder.checks:main", None), ("other.checks:main", "`coder.md` states the command `check`, and the code never names it.")])
+def test_a_command_is_named_by_the_script_that_starts_the_code(world: dict[str, Path], target: str, refused: str | None) -> None:
+    design(world).write_text(DESIGN.format(rules="### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n"), encoding="utf-8")
+    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    (world["code"] / "pyproject.toml").write_text(f'[project.scripts]\ncheck = "{target}"\n', encoding="utf-8")
+    (world["code"] / "src" / "coder" / "checks.py").write_text("class Step:\n    step: str\n\nmain = entry_point(Step)\n", encoding="utf-8")
     reason = stop(world)
     assert (refused is None and reason is None) or (refused is not None and reason is not None and refused in reason), reason
 
@@ -369,6 +382,7 @@ def test_a_commit_that_moves_a_gap_it_did_not_open_passes(world: dict[str, Path]
     ("source", "named"),
     [
         ("import argparse\np = argparse.ArgumentParser()\np.add_argument('--depth')\n", "the flag `--depth`"),
+        ("class Step:\n    depth: int\n\nmain = entry_point(Step)\n", "the flag `--depth`"),
         ("import os\nDEPTH = os.environ.get('CODER_DEPTH')\n", "the environment variable `CODER_DEPTH`"),
         ("import os\nDEPTH = os.environ['CODER_DEPTH']\n", "the environment variable `CODER_DEPTH`"),
         ("import os\nDEPTH = os.getenv('CODER_DEPTH')\n", "the environment variable `CODER_DEPTH`"),
