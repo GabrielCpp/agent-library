@@ -15,21 +15,13 @@ A page reads:
 
     One execution of a workflow, from launch to its end, under one id.
 
-    ## Kinds
-
-    - **Dry Run**: a run that answers every step with a stub.
-
-    ## Relations
-
-    - walks a [Workflow](workflow.md).
-    - changes a **worktree**, never the operator's own checkout.
-
     ## Never knows
 
     What its workflow is for.
 
     ## Lexicon
 
+    - **Dry Run**: a run that answers every step with a stub.
     - **Worktree**: a git checkout cut for the run.
 
 The header key is `status`, `current` or `proposed`. A system keeps the manuals that operate it in
@@ -37,22 +29,21 @@ its folder, `<system>/manuals/<slug>.md`, and they are no pages of the tree. The
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
 it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Contract` holds one `###` section per item,
 headed by the item in a code span with its arguments, such as ### `claim(count, kind=None)`. The line under the heading says what the
-item is for, and each argument the heading names has a line, `- `count`: what it is`. `Kinds` and `Lexicon` define names,
+item is for, and each argument the heading names has a line, `- `count`: what it is`. A line `For the operator.` under it says who uses the item. `Lexicon` defines names,
 one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
 beyond the system and its pages cite, such as another tool or one workflow used as an example. A
-page cites only what the system defines: a word in bold, the first word of a code span, and a
-capitalised word inside a sentence are each a defined name, and a link points at a page of the
+page cites only what the system defines: a word in bold and the first word of a code span are each a defined name, and a link points at a page of the
 tree. A value with a digit, such as `ACME-12`, is an example and no citation, and an environment
 variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
 from its system page. A system page holds `## Interfaces`, a table with one row per boundary between two
 parts. Each row links the page that states what crosses, and every concept page is named by a row.
 A name a page shows in a code block, such as a field of a file, is citable in a code span, and a
-name in a diagram is not. A page holds no `Rules` section: a rule is part of a `Contract` item or of nothing. A manual names no rule of
+name in a diagram is not. A page holds no `Rules` section: a rule is part of a `Contract` item or of nothing. It holds no `Relations` section either: the system page's table states each boundary once. A manual names no rule of
 its own. A step of its flows links the contract item it relies on by the item's name, such as
 `([run](../run.md#run))`, and the link reaches an item that page states. Any other `##` section is prose.
 
 A system's **vocabulary** is the lowercase words of every name its pages define: the concepts, their
-kinds and their lexicon, plus those of `index.md`. An `Outside` name is citable and stays out of it. A kind with a page of its own is linked from the line
+lexicon and their contract items, plus those of `index.md`. An `Outside` name is citable and stays out of it. A lexicon name with a page of its own is linked from the line
 that names it, such as `- **Turn**: a step an agent takes. See [Turn](turn.md).` A code name is in the vocabulary when each of its
 words is, read singular: `StepCheck`, `step_check` and `checks` split into words the same way.
 
@@ -74,11 +65,12 @@ HEADER_KEYS = ("status",)
 STATUSES = ("current", "proposed")
 REQUIRED = ("never knows",)
 SYSTEM_REQUIRED = ("parts", "interfaces", "how it works")
-DEFINING = ("kinds", "lexicon", "outside")
-RENAMED = {"words": "it is `## Lexicon`", "holds": "it is `## Feature`", "fails": "it is `## Failure modes`", "rules": "a rule is part of a `Contract` item"}
+DEFINING = ("lexicon", "outside")
+RENAMED = {"words": "it is `## Lexicon`", "holds": "it is `## Feature`", "fails": "it is `## Failure modes`", "kinds": "a kind is a `## Lexicon` line", "relations": "the system page's `Interfaces` table states each one", "rules": "a rule is part of a `Contract` item"}
 NAME = re.compile(r"^(?:[A-Z][a-z0-9]*|[A-Z]{2,})(?: (?:[A-Za-z][a-z0-9]*|[A-Z]{2,}))*$")
 ITEM = re.compile(r"^### `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`\s*$")
 ARGUMENT = re.compile(r"^- `([^`]+)`:\s+\S")
+AUDIENCE = re.compile(r"^For the [a-z][a-z ,]*\.$")
 DEFINITION = re.compile(r"^- \*\*([^*]+)\*\*:\s*(\S.*)$")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
@@ -100,11 +92,11 @@ class Node:
     concept: str
     statement: str
     never_knows: str = ""
-    kinds: dict[str, str] = field(default_factory=dict)
     lexicon: dict[str, str] = field(default_factory=dict)
     outside: dict[str, str] = field(default_factory=dict)
     operations: dict[str, str] = field(default_factory=dict)
     arguments: dict[str, list[str]] = field(default_factory=dict)
+    audiences: dict[str, str] = field(default_factory=dict)
     links: list[str] = field(default_factory=list)
     bold: list[tuple[int, str]] = field(default_factory=list)
     cited: list[tuple[int, str]] = field(default_factory=list)
@@ -116,10 +108,10 @@ class Node:
         return self.name.split("/")[0]
 
     def named(self) -> list[str]:
-        return [n for n in (self.concept, *self.kinds, *self.lexicon, *self.outside) if n]
+        return [n for n in (self.concept, *self.lexicon, *self.outside) if n]
 
     def owned(self) -> list[str]:
-        return [n for n in (self.concept, *self.kinds, *self.lexicon) if n]
+        return [n for n in (self.concept, *self.lexicon) if n]
 
 
 @dataclass
@@ -250,6 +242,10 @@ def _contract(rel: str, body: list[tuple[int, str]], node: Node) -> list[str]:
         purpose = lines[0] if lines and not LIST_MARK.match(lines[0]) else ""
         if not purpose:
             findings.append(f"{rel}:{number}: the line under `{name}` says what it is for")
+        audience = next((line for line in lines if AUDIENCE.match(line)), "")
+        if not audience:
+            findings.append(f"{rel}:{number}: `{name}` has no line saying who it is for, such as `For the operator.`")
+        node.audiences[name] = audience[8:-1]
         described = {re.split(r"[\s=:(]", m.group(1).lstrip("*"))[0] for m in map(ARGUMENT.match, lines) if m}
         node.operations[name] = f"{name}{signature}: {purpose}"
         node.arguments[name] = _arguments(signature)
@@ -375,13 +371,6 @@ def _cited(line: str) -> list[str]:
         head = re.split(r"[\s(:]", code.strip())[0].strip("\"'),;")
         if head and head[0].isalpha() and not head.isupper() and not any(c in head for c in "./=<>{}[]$0123456789"):
             cited.append(head)
-    prose = BOLD.sub(" ", LINKED.sub(" ", CODE.sub(" ", text)))
-    start = True
-    for token in prose.split():
-        word = token.strip("\"'(),:;.!?").removesuffix("'s")
-        if word[:1].isupper() and not start and not any(c.isdigit() for c in word):
-            cited.append(word)
-        start = token.endswith((".", ":", "!", "?", "|"))
     return cited
 
 

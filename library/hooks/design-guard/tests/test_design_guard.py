@@ -26,7 +26,7 @@ MANUAL = """# Steps
 1. Run `coder check ACME-1`. ([check](../../coder.md#check))
 """
 
-CHECK = "### `check(story)`\n\nJudges the step of a story.\n\n- `story`: the story id.\n"
+CHECK = "### `check(story)`\n\nJudges the step of a story.\n\nFor the operator.\n\n- `story`: the story id.\n"
 
 DESIGN = """status: {status}
 

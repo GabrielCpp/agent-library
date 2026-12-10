@@ -33,14 +33,14 @@ def tree(tmp_path: Path) -> Path:
     (root / "ostler").mkdir(parents=True)
     (root / "index.md").write_text(page("Index", "The product.", "\n## Lexicon\n\n- **Story**: one piece of work.\n"), encoding="utf-8")
     (root / "ostler.md").write_text(
-        page("Ostler", "Plays books.", "\n## Relations\n\n- plays each **book element** through a [Play](ostler/play.md).\n\n"
+        page("Ostler", "Plays books.", "\n## Flow\n\n- plays each **book element** through a [Play](ostler/play.md).\n\n"
              "## Lexicon\n\n- **Book Element**: one behaviour the book states.\n\n"
              "## Interfaces\n\n| From, to | What crosses | Stated on |\n| --- | --- | --- |\n"
              "| operator to play | one element | [Play](ostler/play.md) |\n"),
         encoding="utf-8",
     )
     (root / "ostler" / "play.md").write_text(
-        page("Play", "One run of an element.", "\n## Kinds\n\n- **Dry Play**: a play that touches no surface.\n"),
+        page("Play", "One run of an element.", "\n## Lexicon\n\n- **Dry Play**: a play that touches no surface.\n"),
         encoding="utf-8",
     )
     return root
@@ -62,7 +62,7 @@ def test_dump_extracts_each_page(tree: Path) -> None:
     assert sorted(pages) == ["index", "ostler", "ostler/play"]
     assert set(pages["ostler"]["links"]) == {"ostler/play"}
     assert [row[1] for row in pages["ostler"]["interfaces"]] == [["ostler/play"]]
-    assert pages["ostler/play"]["kinds"] == {"Dry Play": "a play that touches no surface."}
+    assert pages["ostler/play"]["lexicon"] == {"Dry Play": "a play that touches no surface."}
 
 
 def test_the_outline_follows_the_links(tree: Path) -> None:
@@ -100,7 +100,7 @@ def test_a_name_defined_twice_is_refused(tree: Path) -> None:
 
 def test_a_kind_that_links_its_own_page_is_one_name(tree: Path) -> None:
     text = (tree / "ostler.md").read_text(encoding="utf-8")
-    (tree / "ostler.md").write_text(text + "\n## Kinds\n\n- **Play**: a run of the book. See [Play](ostler/play.md).\n", encoding="utf-8")
+    (tree / "ostler.md").write_text(text + "\n## Lexicon\n\n- **Play**: a run of the book. See [Play](ostler/play.md).\n", encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
 
 
@@ -131,7 +131,7 @@ def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
     (tree / "ostler.md").write_text(
         page(
             "Ostler", "Plays.",
-            "\n## Relations\n\n- runs on a [Play CLI](ostler/play-cli.md).\n\n"
+            "\n## Flow\n\n- runs on a [Play CLI](ostler/play-cli.md).\n\n"
             "## Interfaces\n\n| From, to | Stated on |\n| --- | --- |\n| operator to play | [Play CLI](ostler/play-cli.md) |\n",
         ), encoding="utf-8"
     )
@@ -145,7 +145,7 @@ def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
     ("statement", "cited"),
     [
         ("Run by `groom status`.", "`groom`"),
-        ("One run of a Surface.", "`Surface`"),
+        ("One run of a Surface.", None),
         ("One run. Groom shows it.", None),
         ("One run of `ACME-12` in `coder-47effc862641`.", None),
     ],
@@ -186,17 +186,18 @@ def contract(body: str) -> str:
 
 
 def test_a_contract_item_is_citable_and_a_code_word(tree: Path) -> None:
-    text = contract("### `replay(element, *, times=1)`\n\nPlays one element again.\n\n- `element`: the one played.\n- `times`: how often, and `element` is kept.\n")
+    text = contract("### `replay(element, *, times=1)`\n\nPlays one element again.\n\nFor the operator, the author.\n\n- `element`: the one played.\n- `times`: how often, and `element` is kept.\n")
     (tree / "ostler" / "play.md").write_text(text, encoding="utf-8")
     assert run("check", str(tree)).stdout.strip() == "ok: 3 pages"
     assert "replay" in run("words", str(tree), "ostler").stdout.split()
     dumped = json.loads(run("dump", str(tree)).stdout)["ostler/play"]
     assert dumped["operations"] == {"replay": "replay(element, *, times=1): Plays one element again."}
     assert dumped["arguments"] == {"replay": ["element", "times"]}
+    assert dumped["audiences"] == {"replay": "operator, the author"}
 
 
 def test_a_contract_item_with_no_argument_needs_its_purpose_only(tree: Path) -> None:
-    (tree / "ostler" / "play.md").write_text(contract("### `ReplayError`\n\nRaised when no element is recorded.\n"), encoding="utf-8")
+    (tree / "ostler" / "play.md").write_text(contract("### `ReplayError`\n\nRaised when no element is recorded.\n\nFor the author.\n"), encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
 
 
@@ -210,6 +211,7 @@ def test_a_contract_item_with_no_argument_needs_its_purpose_only(tree: Path) -> 
         ("### `replay(element, times=1)`\n\nPlays again.\n\n- `element`: the one played.\n", "ostler/play.md:13: `replay` takes `times`, and no line - `times`: says what it is"),
         ("### `replay --to STATE [NAME]`\n\nPlays again.\n\n- `--to STATE`: where.\n", "ostler/play.md:13: `replay` takes `NAME`, and no line - `NAME`: says what it is"),
         ("### `replay --to STATE`\n\nPlays again.\n", "ostler/play.md:13: `replay` takes `--to`, and no line - `--to`: says what it is"),
+        ("### `replay()`\n\nPlays again.\n", "ostler/play.md:13: `replay` has no line saying who it is for, such as `For the operator.`"),
         ("### `replay()`\n\nPlays again.\n\n### `replay()`\n\nPlays twice.\n", "ostler/play.md:17: `replay` already has a section on this page"),
     ],
 )
@@ -253,7 +255,7 @@ def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
 def with_manual(tree: Path, flow: str) -> None:
     (tree / "ostler" / "manuals").mkdir()
     (tree / "ostler" / "manuals" / "plays.md").write_text(f"# plays\n\n## U1. Play once\n\n1. Run `ostler play`. {flow}\n", encoding="utf-8")
-    (tree / "ostler" / "play.md").write_text(contract("### `replay()`\n\nPlays again, and always ends.\n"), encoding="utf-8")
+    (tree / "ostler" / "play.md").write_text(contract("### `replay()`\n\nPlays again, and always ends.\n\nFor the operator.\n"), encoding="utf-8")
 
 
 def test_a_flow_links_a_contract_item_a_concept_states(tree: Path) -> None:
@@ -273,6 +275,8 @@ def test_a_flow_link_to_no_contract_item_is_refused(tree: Path) -> None:
         ("## Rules\n\n- A play ends.", "ostler/play.md: no page holds `## Rules`: a rule is part of a `Contract` item"),
         ("## Words\n\n- **Lap**: one try.", "ostler/play.md: no page holds `## Words`: it is `## Lexicon`"),
         ("## Holds\n\nIts records.", "ostler/play.md: no page holds `## Holds`: it is `## Feature`"),
+        ("## Kinds\n\n- **Lap**: one try.", "ostler/play.md: no page holds `## Kinds`: a kind is a `## Lexicon` line"),
+        ("## Relations\n\n- walks a book.", "ostler/play.md: no page holds `## Relations`: the system page's `Interfaces` table states each one"),
         ("## Fails\n\nIt stops.", "ostler/play.md: no page holds `## Fails`: it is `## Failure modes`"),
     ],
 )
