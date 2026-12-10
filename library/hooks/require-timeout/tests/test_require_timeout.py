@@ -10,9 +10,11 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import shlex
+import sqlite3
 import shutil
 import time
 from datetime import UTC, datetime
@@ -397,7 +399,8 @@ def transcript_line(command: str, timeout: int | None, made: str, background: bo
 
 def run_seed(cache: Path, home: Path) -> Done:
     environ = dict(os.environ, REQUIRE_TIMEOUT_CACHE=str(cache), HOME=str(home))
-    _ = environ.pop("CLAUDE_CONFIG_DIR", None)
+    for variable in ("CLAUDE_CONFIG_DIR", "COPILOT_HOME", "XDG_DATA_HOME"):
+        _ = environ.pop(variable, None)
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--seed"], capture_output=True, text=True, env=environ, check=False,
     )
@@ -448,3 +451,54 @@ def test_a_seed_deletes_temporary_files_a_cut_write_left(cache: Path, tmp_path: 
     os.utime(stale, (time.time() - 7200, time.time() - 7200))
     assert seed(cache, tmp_path / "home").returncode == 0
     assert (stale.exists(), fresh.exists()) == (False, True)
+
+
+def write_lines(path: Path, *entries: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_text("\n".join(json.dumps(entry) for entry in entries) + "\n", encoding="utf-8")
+
+
+def test_a_seed_reads_copilot_session_events(cache: Path, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    requests = [
+        {"toolCallId": "a", "name": "bash", "arguments": {"command": "timeout 30 make check"}},
+        {"toolCallId": "b", "name": "bash", "arguments": {"command": "make lint", "timeout": 90_000}},
+    ]
+    write_lines(home / ".copilot" / "session-state" / "s1" / "events.jsonl",
+                {"type": "assistant.message", "timestamp": stamp(1), "data": {"toolRequests": requests}})
+    assert run_seed(cache, home).returncode == 0
+    assert output_of(run(cache, "make check")) == rewrite("make check", 30_000)
+    assert refusal(run(cache, "make lint")) == "parameter"
+
+
+def test_a_seed_reads_antigravity_transcripts(cache: Path, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    use = {"name": "run_command", "args": {"CommandLine": json.dumps("timeout 40 npm test"), "WaitMsBeforeAsync": "5000"}}
+    write_lines(home / ".gemini" / "antigravity-cli" / "brain" / "c1" / ".system_generated" / "logs" / "transcript.jsonl",
+                {"step_index": 3, "type": "PLANNER_RESPONSE", "created_at": stamp(1), "tool_calls": [use]})
+    assert run_seed(cache, home).returncode == 0
+    assert output_of(run(cache, "npm test")) == rewrite("npm test", 40_000)
+
+
+def test_a_seed_reads_the_newest_opencode_parts(cache: Path, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    folder = home / ".local" / "share" / "opencode"
+    folder.mkdir(parents=True)
+    with closing(sqlite3.connect(folder / "opencode.db")) as db:
+        _ = db.execute("CREATE TABLE session (id TEXT PRIMARY KEY, time_updated INTEGER)")
+        _ = db.execute("CREATE TABLE part (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)")
+        _ = db.executemany("INSERT INTO session VALUES (?, ?)", [("s-old", stamp_ms(20)), ("s-new", stamp_ms(1))])
+        rows = [
+            ("2", "s-new", stamp_ms(1), {"type": "tool", "tool": "bash", "callID": "new", "state": {"input": {"command": "cargo test", "timeout": 120_000}}}),
+            ("1", "s-old", stamp_ms(20), {"type": "tool", "tool": "bash", "callID": "old", "state": {"input": {"command": "cargo build", "timeout": 300_000}}}),
+            ("3", "s-new", stamp_ms(1), {"type": "text", "text": "done"}),
+        ]
+        _ = db.executemany("INSERT INTO part VALUES (?, ?, ?, ?)", [(key, session, made, json.dumps(data)) for key, session, made, data in rows])
+        db.commit()
+    assert run_seed(cache, home).returncode == 0
+    assert output_of(run(cache, "cargo test")) == rewrite("cargo test", 120_000)
+    assert refusal(run(cache, "cargo build")) == "parameter"
+
+
+def stamp_ms(days_ago: float) -> int:
+    return int((time.time() - days_ago * 86400) * 1000)

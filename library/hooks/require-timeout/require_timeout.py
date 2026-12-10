@@ -34,9 +34,12 @@ with a timed command, or run only instant builtins such as ``cd`` and ``export``
 harness, and the guard learns the sum of its durations. Claude and OpenCode also get that
 sum, plus a kill margin, as their timeout parameter when the call sets none.
 
-``--seed`` fills the cache from the Bash calls of the last 14 days of Claude transcripts, under
-``$CLAUDE_CONFIG_DIR/projects`` or ``~/.claude/projects``. The guard's install runs it. A seed
-never replaces a key the guard used more recently, and it always exits 0.
+``--seed`` fills the cache from the shell calls of the last 14 days, in the history of every
+harness the guard serves: Claude's transcripts, Copilot's session events, OpenCode's database
+and Antigravity's transcripts. Each harness's history sits where the clock guard reads it. A
+call teaches the timeout parameter where its harness has one, and its own ``timeout <duration>``
+everywhere. The guard's install runs the seed. A seed never replaces a key the guard used more
+recently, and it always exits 0.
 
 The cache lives in ``$REQUIRE_TIMEOUT_CACHE``, else ``$XDG_CACHE_HOME/agent-hooks``, else
 ``~/.cache/agent-hooks``. A cache the guard cannot read, or one an older guard wrote, counts
@@ -50,13 +53,14 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import sys
 import tempfile
 import time
 from datetime import datetime
 from collections import Counter
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -146,11 +150,6 @@ def cache_path() -> Path:
         return Path(override)
     base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
     return Path(base) / "agent-hooks" / "require-timeout.json"
-
-
-def transcripts_root() -> Path:
-    base = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
-    return Path(base) / "projects"
 
 
 def normalized(command: str) -> str:
@@ -659,70 +658,176 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
     return rewrite(dict(tool_input, command=wrapped(command, timeout, program)))
 
 
-def call_time(entry: dict[str, object]) -> float | None:
-    stamp = entry.get("timestamp")
-    if not isinstance(stamp, str):
+@dataclass
+class Call:
+    """One past shell call: when it was made, its id, its input and whether its harness takes a timeout."""
+
+    made: float
+    call_id: str
+    tool_input: dict[str, object]
+    native: bool
+
+
+@dataclass
+class Source:
+    """One history file or database a seed reads, and the time it last changed."""
+
+    changed: float
+    calls: Callable[[float], Iterator[Call]]
+
+
+def iso_time(value: object) -> float | None:
+    if not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
 
 
-def shell_calls(path: Path) -> Iterator[tuple[float, str, dict[str, object]]]:
-    """Each Bash call in the transcript at *path*, with the time it was made and its id."""
+def json_lines(path: Path, marker: str) -> Iterator[dict[str, object]]:
+    """Each JSON object on a line of *path* that holds *marker*, nothing when it cannot be read."""
     try:
         with open(path, encoding="utf-8", errors="ignore") as lines:
             for line in lines:
-                if '"Bash"' not in line:
+                if marker not in line:
                     continue
                 try:
                     entry = as_object(parse_json(line))
                 except ValueError:
                     continue
-                message = as_object((entry or {}).get("message")) or {}
-                made = call_time(entry or {})
-                for item in as_list(message.get("content")):
-                    use = as_object(item) or {}
-                    tool_input = as_object(use.get("input"))
-                    if made is not None and use.get("type") == "tool_use" and use.get("name") == "Bash" and tool_input:
-                        yield made, str(use.get("id")), tool_input
+                if entry is not None:
+                    yield entry
     except OSError:
         return
 
 
-def seed(cache: Cache, root: Path, now: float) -> int:
-    """Teach *cache* the timeouts of the recent shell calls in the transcripts under *root*.
+def claude_calls(path: Path) -> Callable[[float], Iterator[Call]]:
+    def calls(since: float) -> Iterator[Call]:
+        for entry in json_lines(path, '"Bash"'):
+            made = iso_time(entry.get("timestamp"))
+            message = as_object(entry.get("message")) or {}
+            for item in as_list(message.get("content")):
+                use = as_object(item) or {}
+                tool_input = as_object(use.get("input"))
+                if made and made >= since and use.get("type") == "tool_use" and use.get("name") == "Bash" and tool_input:
+                    yield Call(made, f"claude:{use.get('id')}", tool_input, native=True)
 
-    The seed reads the newest transcripts first and stops once each key kind holds as many
-    keys as the cache keeps. A forked session copies the calls before its fork, so each call
+    return calls
+
+
+def copilot_calls(path: Path) -> Callable[[float], Iterator[Call]]:
+    def calls(since: float) -> Iterator[Call]:
+        for entry in json_lines(path, '"toolRequests"'):
+            made = iso_time(entry.get("timestamp"))
+            data = as_object(entry.get("data")) or {}
+            for item in as_list(data.get("toolRequests")):
+                request = as_object(item) or {}
+                arguments = as_object(request.get("arguments"))
+                if made and made >= since and request.get("name") == "bash" and arguments:
+                    yield Call(made, f"copilot:{request.get('toolCallId')}", arguments, native=False)
+
+    return calls
+
+
+def antigravity_calls(path: Path) -> Callable[[float], Iterator[Call]]:
+    def calls(since: float) -> Iterator[Call]:
+        for entry in json_lines(path, '"run_command"'):
+            made = iso_time(entry.get("created_at"))
+            if not made or made < since or entry.get("type") != "PLANNER_RESPONSE":
+                continue
+            for index, item in enumerate(as_list(entry.get("tool_calls"))):
+                use = as_object(item) or {}
+                line = (as_object(use.get("args")) or {}).get("CommandLine")
+                if use.get("name") != "run_command" or not isinstance(line, str):
+                    continue
+                try:
+                    command = parse_json(line)
+                except ValueError:
+                    command = line
+                if isinstance(command, str):
+                    call_id = f"antigravity:{path}:{entry.get('step_index')}:{index}"
+                    yield Call(made, call_id, {"command": command}, native=False)
+
+    return calls
+
+
+def opencode_calls(path: Path) -> Callable[[float], Iterator[Call]]:
+    def calls(since: float) -> Iterator[Call]:
+        try:
+            with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                rows = db.execute(
+                    "SELECT part.time_created, part.data FROM session CROSS JOIN part ON part.session_id = session.id"
+                    " WHERE session.time_updated >= ?1 AND part.time_created >= ?1",
+                    (int(since * 1000),),
+                )
+                for created, data in rows:
+                    made = created / 1000 if isinstance(created, (int, float)) else None
+                    if made is None:
+                        continue
+                    if not isinstance(data, str) or '"bash"' not in data:
+                        continue
+                    part = as_object(parse_json(data)) or {}
+                    if part.get("tool") != "bash":
+                        continue
+                    tool_input = as_object((as_object(part.get("state")) or {}).get("input"))
+                    if tool_input:
+                        yield Call(made, f"opencode:{part.get('callID')}", tool_input, native=True)
+        except (sqlite3.Error, ValueError):
+            return
+
+    return calls
+
+
+def home_dir(variable: str, *default: str) -> Path:
+    override = os.environ.get(variable)
+    return Path(override) if override else Path.home().joinpath(*default)
+
+
+def history_sources(since: float) -> list[Source]:
+    """Every history file of every harness the guard serves, changed since *since*, newest first."""
+    readers: list[tuple[Callable[[Path], Callable[[float], Iterator[Call]]], Path, str]] = [
+        (claude_calls, home_dir("CLAUDE_CONFIG_DIR", ".claude") / "projects", "**/*.jsonl"),
+        (copilot_calls, home_dir("COPILOT_HOME", ".copilot") / "session-state", "*/events.jsonl"),
+        (antigravity_calls, Path.home() / ".gemini" / "antigravity-cli" / "brain", "*/.system_generated/logs/transcript.jsonl"),
+        (opencode_calls, home_dir("XDG_DATA_HOME", ".local", "share") / "opencode", "opencode.db"),
+    ]
+    sources: list[Source] = []
+    for reader, root, pattern in readers:
+        try:
+            for path in root.glob(pattern):
+                changed = path.stat().st_mtime
+                if changed >= since:
+                    sources.append(Source(changed, reader(path)))
+        except OSError:
+            continue
+    return sorted(sources, key=lambda source: source.changed, reverse=True)
+
+
+def seed(cache: Cache, now: float) -> int:
+    """Teach *cache* the timeouts of the recent shell calls in every harness's history.
+
+    The seed reads the newest history first and stops once each key kind holds as many keys
+    as the cache keeps. A forked session copies the calls before its fork, so each call
     counts once, by its id.
     """
     since = now - SEED_DAYS * 86400
-    try:
-        paths = sorted(
-            (path for path in root.rglob("*.jsonl") if path.stat().st_mtime >= since),
-            key=lambda path: path.stat().st_mtime,
-            reverse=True,
-        )
-    except OSError:
-        paths = []
     calls: dict[str, list[tuple[float, int]]] = {}
     seen: set[str] = set()
     plans: dict[str, list[str]] = {}
-    for path in paths:
-        for made, call_id, tool_input in shell_calls(path):
-            if call_id in seen or made < since or tool_input.get("run_in_background") is True:
+    for source in history_sources(since):
+        for call in source.calls(since):
+            if call.call_id in seen or call.tool_input.get("run_in_background") is True:
                 continue
-            seen.add(call_id)
-            lesson_of = lesson(tool_input, native=True)
+            seen.add(call.call_id)
+            lesson_of = lesson(call.tool_input, call.native)
             if lesson_of is None:
                 continue
             timeout, taught = lesson_of
             if taught not in plans:
                 plans[taught] = plan(taught).teaches
             for name in plans[taught]:
-                calls.setdefault(name, []).append((made, timeout))
+                calls.setdefault(name, []).append((call.made, timeout))
         kinds = Counter(name.split("\0", 1)[0] for name in calls)
         if min(kinds["shape"], kinds["sig"]) >= MAX_ENTRIES_PER_KIND:
             break
@@ -736,8 +841,8 @@ def seed(cache: Cache, root: Path, now: float) -> int:
 
 def main(argv: list[str]) -> int:
     if "--seed" in argv:
-        added = seed(Cache(cache_path()), transcripts_root(), time.time())
-        print(f"require-timeout: seeded {added} keys from {transcripts_root()}", file=sys.stderr)
+        added = seed(Cache(cache_path()), time.time())
+        print(f"require-timeout: seeded {added} keys from the shell history of every harness", file=sys.stderr)
         return 0
     harness = named_harness(argv)
     try:
