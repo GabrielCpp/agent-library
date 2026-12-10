@@ -34,8 +34,12 @@ from hookkit.transcript import entries
 from hookkit.values import as_list, as_object, parse_json
 
 LAUNCHED = re.compile(r"(?:running in background with ID: |agentId: |\"resumedAgentId\":\")([A-Za-z0-9]+)")
-ENDED = re.compile(r"<task-id>([A-Za-z0-9]+)</task-id>.{0,400}?<status>(?:completed|failed|killed|stopped)</status>"
-                   r"|Successfully stopped task: ([A-Za-z0-9]+)", re.DOTALL)
+ENDED = re.compile(
+    r"<task-id>([A-Za-z0-9]+)</task-id>(?:(?!</task-notification>).){0,2000}?<status>(?:completed|failed|killed|stopped)</status>"
+    r"(?!(?:(?!</summary>).){0,400}waiting on its own background work)"
+    r"|Successfully stopped task: ([A-Za-z0-9]+)",
+    re.DOTALL,
+)
 LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully",
                    '{"success":true,"message":"Resuming agent')
 STALE_LIMIT = 3

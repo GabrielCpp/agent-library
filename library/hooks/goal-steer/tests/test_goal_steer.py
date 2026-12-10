@@ -92,6 +92,13 @@ def test_an_agent_resumed_after_its_notification_runs_again(tmp_path: Path) -> N
     assert run(tmp_path, pursuing(folder(tmp_path), launched, ended, resumed)) is None
 
 
+def test_an_agent_waiting_on_its_own_background_work_still_runs(tmp_path: Path) -> None:
+    launched = result("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
+    waiting = user("<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>\n"
+                   "<summary>Agent \"x\" is waiting on its own background work</summary>\n</task-notification>")
+    assert run(tmp_path, pursuing(folder(tmp_path), launched, waiting)) is None
+
+
 def test_finished_background_work_holds_again(tmp_path: Path) -> None:
     launched = result("Async agent launched successfully. agentId: a1b2c3 (internal ID)")
     ended = user("<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>\n</task-notification>")
