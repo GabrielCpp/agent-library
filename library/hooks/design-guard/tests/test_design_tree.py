@@ -420,3 +420,25 @@ def test_a_link_to_a_heading_of_the_same_page_is_no_page(tree: Path) -> None:
     system = tree / "ostler.md"
     system.write_text(system.read_text(encoding="utf-8") + "\n## Why\n\nSee [the table](#interfaces).\n", encoding="utf-8")
     assert run("check", str(tree)).returncode == 0
+
+
+def built_on(tree: Path, flow: str) -> None:
+    (tree / "groom.md").write_text(
+        page("Groom", "Shows what ostler does.", f"\n## Flow\n\n{flow}\n\n## Outside\n\n- **Ostler**: the tool that plays a book. See [Ostler](ostler.md).\n"),
+        encoding="utf-8",
+    )
+
+
+def test_a_concept_borrowed_from_a_system_it_builds_on_is_linked(tree: Path) -> None:
+    built_on(tree, "It shows each [play](ostler/play.md) as it ends, and every later play too.")
+    assert run("check", str(tree)).stdout.startswith("ok")
+
+
+def test_a_concept_borrowed_with_no_link_is_refused(tree: Path) -> None:
+    built_on(tree, "It shows both plays as they end.")
+    assert "groom.md:13: `Play` is a concept of `ostler`, and the page links `ostler/play.md` nowhere" in findings(tree)
+
+
+def test_a_system_that_names_no_other_system_outside_owes_it_no_link(tree: Path) -> None:
+    (tree / "groom.md").write_text(page("Groom", "Shows a run.", "\n## Flow\n\nIt shows each play as it ends.\n"), encoding="utf-8")
+    assert run("check", str(tree)).stdout.startswith("ok")

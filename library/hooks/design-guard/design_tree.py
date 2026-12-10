@@ -32,6 +32,9 @@ headed by the item in a code span with its arguments, such as ### `claim(count, 
 item is for, and each argument the heading names has a line, `- `count`: what it is`. A line `For the operator.` under it says who uses the item. `Lexicon` defines names,
 one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
 beyond the system and its pages cite, such as another tool or one workflow used as an example. A
+system that builds on another system of the tree names it there with a link to its page, such as
+`- **Workhorse**: the engine that runs it. See [Workhorse](workhorse.md).` Each of its pages that uses the name of a
+concept of that system, singular or plural, links that concept's page at least once. A
 page cites only what the system defines: a word in bold and the first word of a code span are each a defined name, and a link points at a page of the
 tree. A value with a digit, such as `ACME-12`, is an example and no citation, and an environment
 variable in capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is an input from outside. Every concept page is reached by links
@@ -456,6 +459,45 @@ def _shape_findings(tree: Tree) -> list[str]:
     return findings
 
 
+def _built_on(tree: Tree, system: str) -> list[str]:
+    node = tree.nodes[system]
+    outside = {_key(name) for name in node.outside}
+    return [k for k in dict.fromkeys(node.links) if "/" not in k and k != system and k in tree.nodes and _key(tree.nodes[k].concept) in outside]
+
+
+def _prose(text: str) -> list[tuple[int, str]]:
+    lines: list[tuple[int, str]] = []
+    fenced = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if not fenced:
+            lines.append((number, LINKED.sub(" ", CODE.sub(" ", line))))
+    return lines
+
+
+def _borrowed_findings(tree: Tree) -> list[str]:
+    findings: list[str] = []
+    systems = [name for name in tree.nodes if "/" not in name]
+    for system in systems:
+        lent = [tree.nodes[n] for base in _built_on(tree, system) for n in tree.nodes if n.startswith(f"{base}/")]
+        if not lent:
+            continue
+        uses = {n.name: re.compile(r"\b" + r"\s+".join(map(re.escape, n.concept.split())) + r"s?\b", re.IGNORECASE) for n in lent}
+        for name, node in tree.nodes.items():
+            if name.split("/")[0] != system:
+                continue
+            prose = _prose((tree.root / node.path).read_text(encoding="utf-8"))
+            for other in lent:
+                if other.name in node.links:
+                    continue
+                number = next((n for n, line in prose if uses[other.name].search(line)), None)
+                if number is not None:
+                    findings.append(f"{node.path}:{number}: `{other.concept}` is a concept of `{other.system}`, and the page links `{other.path}` nowhere")
+    return findings
+
+
 def _manual_findings(tree: Tree) -> list[str]:
     findings: list[str] = []
     for path in sorted(tree.root.glob("*/manuals/*.md")):
@@ -514,7 +556,7 @@ def parse_tree(root: Path) -> Tree:
         nodes[node.name] = node
         findings += found
     tree = Tree(root, nodes, findings)
-    tree.findings += _shape_findings(tree) + _manual_findings(tree) + _index_findings(tree)
+    tree.findings += _shape_findings(tree) + _manual_findings(tree) + _index_findings(tree) + _borrowed_findings(tree)
     return tree
 
 
