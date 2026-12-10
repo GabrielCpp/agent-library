@@ -3,7 +3,7 @@ rules:
   - id: root-cause-escape-hatch
     skill: root-cause
     when: edit
-    paths:
+    paths: &source_files
       - "**/*.py"
       - "**/*.pyi"
       - "**/*.ts"
@@ -22,7 +22,7 @@ rules:
       - "**/*.rb"
       - "**/*.sh"
       - "**/*.bash"
-    exclude_paths:
+    exclude_paths: &test_files
       - "**/tests/**"
       - "**/test/**"
       - "**/__tests__/**"
@@ -52,7 +52,7 @@ rules:
         ignore_case: true
       - what: a shell error swallowed
         pattern: '\|\|\s*true\b'
-    message: >-
+    message: &root_cause_message >-
       This edit adds {what} to {path}. That is an escape hatch, the move the root-cause
       skill exists for. Load root-cause and write the why-chain for this fix before the
       edit. If the chain ends at a core property of the problem, retry the edit unchanged.
@@ -61,66 +61,17 @@ rules:
   - id: root-cause-skipped-test
     skill: root-cause
     when: edit
-    paths:
-      - "**/*.py"
-      - "**/*.pyi"
-      - "**/*.ts"
-      - "**/*.tsx"
-      - "**/*.js"
-      - "**/*.jsx"
-      - "**/*.mjs"
-      - "**/*.go"
-      - "**/*.dart"
-      - "**/*.kt"
-      - "**/*.kts"
-      - "**/*.java"
-      - "**/*.swift"
-      - "**/*.rs"
-      - "**/*.php"
-      - "**/*.rb"
-      - "**/*.sh"
-      - "**/*.bash"
+    paths: *source_files
     moves:
       - what: a skipped test
         pattern: '\bpytest\.mark\.(?:skip|skipif|xfail)\b|\bpytest\.(?:skip|xfail)\(|\b(?:it|test|describe)\.(?:skip|todo)\(|\bt\.Skip\(|@(?:Disabled|Ignore)\b'
-    message: >-
-      This edit adds {what} to {path}. That is an escape hatch, the move the root-cause
-      skill exists for. Load root-cause and write the why-chain for this fix before the
-      edit. If the chain ends at a core property of the problem, retry the edit unchanged.
-      Otherwise fix the origin instead. This check fires once per session.
+    message: *root_cause_message
 
   - id: vet-proposal-carrier
     skill: vet-proposal
     when: edit
-    paths:
-      - "**/*.py"
-      - "**/*.pyi"
-      - "**/*.ts"
-      - "**/*.tsx"
-      - "**/*.js"
-      - "**/*.jsx"
-      - "**/*.mjs"
-      - "**/*.go"
-      - "**/*.dart"
-      - "**/*.kt"
-      - "**/*.kts"
-      - "**/*.java"
-      - "**/*.swift"
-      - "**/*.rs"
-      - "**/*.php"
-      - "**/*.rb"
-      - "**/*.sh"
-      - "**/*.bash"
-    exclude_paths:
-      - "**/tests/**"
-      - "**/test/**"
-      - "**/__tests__/**"
-      - "**/spec/**"
-      - "**/e2e/**"
-      - "**/test_*"
-      - "**/*_test.*"
-      - "**/*.test.*"
-      - "**/*.spec.*"
+    paths: *source_files
+    exclude_paths: *test_files
     moves:
       - what: a command-line flag
         pattern: '\badd_argument\(\s*[''"]-|@click\.option\(|\btyper\.Option\(|\bflag\.(?:String|Bool|Int|Duration|Float)(?:Var)?\('
@@ -128,7 +79,7 @@ rules:
         pattern: '\bos\.environ\.get\(|\bos\.getenv\(|\bos\.environ\[|\bprocess\.env\.\w|\bos\.Getenv\('
       - what: a set of kinds
         pattern: '\bLiteral\[|\bclass\s+\w+\((?:Str|Int)?Enum\)'
-    message: >-
+    message: &carrier_message >-
       This edit adds {what} to {path}. A new carrier is the move the vet-proposal skill
       exists for. Load vet-proposal and vet it: name who needs it and the variable it
       stands for. Then retry the edit, or drop it. This check fires once per session.
@@ -147,10 +98,7 @@ rules:
       - what: a row to a plan
         pattern: '^\s*(?:[-*+] |\d+\. |\|(?!\s*-+\s*\|))'
         multiline: true
-    message: >-
-      This edit adds {what} to {path}. A new carrier is the move the vet-proposal skill
-      exists for. Load vet-proposal and vet it: name who needs it and the variable it
-      stands for. Then retry the edit, or drop it. This check fires once per session.
+    message: *carrier_message
 
   - id: ui-design-system-surface
     skill: ui-design-system
