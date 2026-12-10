@@ -56,6 +56,7 @@ from public_types import public_types
 SOURCE_SUFFIXES = frozenset({".py", ".ts", ".tsx", ".mts", ".go", ".rs"})
 TEST_FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test"})
 LINE_NUMBER = re.compile(r":\d+")
+STATED_ITEM = re.compile(r"`[^`]+` states (?:the command )?`[^`(]+")
 TEST_ENDINGS = ("_test.py", "_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx")
 
 
@@ -195,8 +196,9 @@ def contract_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str
     return gap(Path(top), listed, tree, folders)
 
 
-def _placeless(finding: str) -> str:
-    return LINE_NUMBER.sub("", finding)
+def _item(finding: str) -> str:
+    stated = STATED_ITEM.match(finding)
+    return stated.group(0) if stated else LINE_NUMBER.sub("", finding)
 
 
 def widened_gap(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
@@ -209,8 +211,8 @@ def widened_gap(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
             return after
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
             tar.extractall(before_dir, filter="data")
-        before = {_placeless(f) for f in gap(Path(before_dir), (_git(top, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0"), tree, folders)}
-    return [f for f in after if _placeless(f) not in before]
+        before = {_item(f) for f in gap(Path(before_dir), (_git(top, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0"), tree, folders)}
+    return [f for f in after if _item(f) not in before]
 
 
 def commit_findings(cwd: str) -> list[str]:

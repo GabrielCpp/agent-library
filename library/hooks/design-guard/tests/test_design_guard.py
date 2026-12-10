@@ -338,6 +338,13 @@ def test_a_commit_passes_over_a_gap_it_did_not_open(world: dict[str, Path]) -> N
     assert commit(world) == (0, "")
 
 
+def test_a_commit_that_moves_a_gap_it_did_not_open_passes(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "checks.py").write_text("def check(story, depth):\n    return story\n", encoding="utf-8")
+    commit_all(world["code"])
+    (world["code"] / "src" / "coder" / "checks.py").write_text("def check(story, mode):\n    return story\n", encoding="utf-8")
+    assert commit(world) == (0, "")
+
+
 @pytest.mark.parametrize(
     ("source", "named"),
     [
