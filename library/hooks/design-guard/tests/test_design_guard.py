@@ -283,3 +283,69 @@ def test_drift_the_session_did_not_touch_is_left_alone(world: dict[str, Path]) -
     (world["code"] / "src" / "coder" / "checks.py").write_text("def judge(story):\n    return story\n", encoding="utf-8")
     commit_all(world["code"])
     assert stop(world) is None
+
+
+def commit(world: dict[str, Path]) -> tuple[int, str]:
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    env["PATH"] = f"{world['bin']}{os.pathsep}{env['PATH']}"
+    git(world["code"], "add", "-A")
+    done = subprocess.run([*COMMAND, "--commit"], capture_output=True, text=True, env=env, cwd=world["code"], check=False)
+    return done.returncode, done.stdout
+
+
+def test_a_commit_in_the_designs_words_passes(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "step_checks.py").write_text("class StepCheck:\n    pass\n", encoding="utf-8")
+    assert commit(world) == (0, "")
+
+
+def test_a_commit_that_leaves_the_design_is_refused_every_time(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "advisor.py").write_text("def advise():\n    pass\n", encoding="utf-8")
+    first = commit(world)
+    assert first[0] == 1 and "`src/coder/advisor.py` is named with `advisor`" in first[1]
+    assert commit(world) == first
+
+
+def test_a_commit_that_breaks_a_contract_item_is_refused(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "checks.py").write_text("def check(story, depth):\n    return story\n", encoding="utf-8")
+    code, out = commit(world)
+    assert code == 1 and "depth" in out
+
+
+def test_a_commit_passes_over_a_gap_it_did_not_open(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "checks.py").write_text("def check(story, depth):\n    return story\n", encoding="utf-8")
+    commit_all(world["code"])
+    (world["code"] / "src" / "coder" / "steps.py").write_text("class Step:\n    kind = 1\n", encoding="utf-8")
+    assert commit(world) == (0, "")
+
+
+@pytest.mark.parametrize(
+    ("source", "named"),
+    [
+        ("import argparse\np = argparse.ArgumentParser()\np.add_argument('--depth')\n", "the flag `--depth`"),
+        ("import os\nDEPTH = os.environ.get('CODER_DEPTH')\n", "the environment variable `CODER_DEPTH`"),
+        ("import os\nDEPTH = os.environ['CODER_DEPTH']\n", "the environment variable `CODER_DEPTH`"),
+        ("import os\nDEPTH = os.getenv('CODER_DEPTH')\n", "the environment variable `CODER_DEPTH`"),
+    ],
+)
+def test_a_commit_that_adds_a_switch_the_design_does_not_state_is_refused(world: dict[str, Path], source: str, named: str) -> None:
+    (world["code"] / "src" / "coder" / "steps.py").write_text("class Step:\n    pass\n" + source, encoding="utf-8")
+    code, out = commit(world)
+    assert code == 1 and named in out and "no page of `coder` states it" in out
+
+
+def test_a_switch_the_design_states_passes(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(rules=CHECK) + "\nThe step reads `CODER_DEPTH`.\n", encoding="utf-8")
+    (world["code"] / "src" / "coder" / "steps.py").write_text("import os\n\nclass Step:\n    depth = os.getenv('CODER_DEPTH')\n", encoding="utf-8")
+    assert commit(world) == (0, "")
+
+
+def test_new_code_under_no_mapped_folder_is_refused_once_the_repo_lists_its_free_folders(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "advisor").mkdir()
+    (world["code"] / "src" / "advisor" / "steps.py").write_text("def step():\n    pass\n", encoding="utf-8")
+    assert commit(world) == (0, "")
+    (world["code"] / ".agent-checks.toml").write_text('[design-guard]\n"src/coder" = "coder"\nunmapped = ["scripts"]\n', encoding="utf-8")
+    code, out = commit(world)
+    assert code == 1 and "`src/advisor/steps.py` is new code under no folder" in out
+    (world["code"] / "scripts").mkdir()
+    git(world["code"], "mv", "src/advisor/steps.py", "scripts/steps.py")
+    assert commit(world) == (0, "")

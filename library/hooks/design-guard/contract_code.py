@@ -11,6 +11,10 @@ folders mapped to a system, outside tests, and `item_findings` judges one item a
 - `WorkflowFailed` or `WORKHORSE_OTEL`, with no arguments, is a definition, a module constant or a
   string literal of the code.
 
+`surface_findings` reads the other way. A flag the code hands to an argument parser, or an environment
+variable it reads by name, is part of what an operator must know. One that no page of the system writes
+is refused, so the code grows no switch the design does not state.
+
 Folders that hold no Python are not judged.
 """
 
@@ -26,12 +30,56 @@ class Code:
     callables: dict[str, list[tuple[str, frozenset[str]]]] = field(default_factory=dict)
     names: set[str] = field(default_factory=set)
     literals: set[str] = field(default_factory=set)
+    flags: dict[str, str] = field(default_factory=dict)
+    environment: dict[str, str] = field(default_factory=dict)
 
 
 def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
     spec = function.args
     named = [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, *filter(None, (spec.vararg, spec.kwarg))]
     return frozenset(a.arg for a in named) - {"self", "cls"}
+
+
+PARSER_CALLS = frozenset({"add_argument", "add_option", "option", "Option"})
+
+
+def _called(call: ast.Call) -> str:
+    return call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
+
+
+def _reads_environment(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Attribute) and node.attr == "environ") or (isinstance(node, ast.Name) and node.id == "environ")
+
+
+def _surface(node: ast.AST, where: str, code: Code) -> None:
+    if isinstance(node, ast.Call):
+        texts = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+        if _called(node) in PARSER_CALLS:
+            for text in texts:
+                if text.startswith("--"):
+                    code.flags.setdefault(text, where)
+        reads = _called(node) == "getenv" or (isinstance(node.func, ast.Attribute) and node.func.attr == "get" and _reads_environment(node.func.value))
+        if reads and texts:
+            code.environment.setdefault(texts[0], where)
+    elif (
+        isinstance(node, ast.Subscript)
+        and _reads_environment(node.value)
+        and isinstance(node.slice, ast.Constant)
+        and isinstance(node.slice.value, str)
+    ):
+        code.environment.setdefault(node.slice.value, where)
+
+
+def surface_findings(system: str, pages: str, code: Code) -> list[str]:
+    findings = [
+        f"`{where}` takes the flag `{flag}`, and no page of `{system}` states it."
+        for flag, where in sorted(code.flags.items()) if flag not in pages
+    ]
+    findings += [
+        f"`{where}` reads the environment variable `{name}`, and no page of `{system}` states it."
+        for name, where in sorted(code.environment.items()) if name not in pages
+    ]
+    return findings
 
 
 def _class_parameters(node: ast.ClassDef) -> frozenset[str]:
@@ -54,6 +102,7 @@ def read_code(top: Path, files: list[str]) -> Code:
             continue
         for node in ast.walk(module):
             where = f"{rel}:{getattr(node, 'lineno', 0)}"
+            _surface(node, where, code)
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 code.callables.setdefault(node.name, []).append((where, _parameters(node)))
             elif isinstance(node, ast.ClassDef):

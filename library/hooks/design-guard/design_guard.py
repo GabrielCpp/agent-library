@@ -26,6 +26,12 @@ In the tree, when the session changed a node file:
 4. Every finding of `design_tree.py check` is refused.
 5. A concept or term new to a node is refused, so the reply names it to the operator.
 
+`design_guard.py --commit` is the same judgement as a commit check, on the staged files. It refuses
+rules 1 and 2, new code under no mapped folder when the table lists `unmapped = [...]` folders, and a
+commit that widens the gap between the code and the contract: a mismatch or an unstated flag or
+environment variable that HEAD did not have. A gap that was there before the commit passes, so the
+code can reach a design written ahead of it one commit at a time. Nothing passes on a second try.
+
 The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The tree
 comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
 With no ostler, no tree or no `[design-guard]` table, the stop passes.
@@ -33,18 +39,23 @@ With no ostler, no tree or no `[design-guard]` table, the stop passes.
 
 from __future__ import annotations
 
+import io
 import json
+import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 import tomllib
 from pathlib import Path
 
-from contract_code import item_findings, read_code
+from contract_code import item_findings, read_code, surface_findings
 from design_tree import Tree, parse_node, parse_tree, unknown_words
 from public_types import public_types
 
 SOURCE_SUFFIXES = frozenset({".py", ".ts", ".tsx", ".mts", ".go", ".rs"})
 TEST_FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test"})
+LINE_NUMBER = re.compile(r":\d+")
 TEST_ENDINGS = ("_test.py", "_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx")
 
 
@@ -96,17 +107,37 @@ def _path_words(inner: str) -> str:
     return "_".join(p for p in named if p)
 
 
-def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
-    changed = _git(top, "diff", "--name-only", "-z", "HEAD") or ""
-    fresh = _git(top, "ls-files", "-o", "--exclude-standard", "-z") or ""
+def unmapped(top: str) -> list[str] | None:
+    path = Path(top) / ".agent-checks.toml"
+    if not path.is_file():
+        return None
+    listed = tomllib.loads(path.read_text(encoding="utf-8")).get("design-guard", {}).get("unmapped")
+    return [str(f).strip("/") for f in listed] if isinstance(listed, list) else None
+
+
+def changed_files(top: str, staged: bool) -> list[str]:
+    if staged:
+        names = _git(top, "diff", "--cached", "--name-only", "-z", "HEAD") or ""
+    else:
+        names = (_git(top, "diff", "--name-only", "-z", "HEAD") or "") + (_git(top, "ls-files", "-o", "--exclude-standard", "-z") or "")
+    return sorted(set(names.split("\0")) - {""})
+
+
+def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = False) -> list[str]:
     findings: list[str] = []
-    for rel in sorted(set((changed + fresh).split("\0")) - {""}):
+    free = unmapped(top)
+    for rel in changed_files(top, staged):
         disk = Path(top) / rel
         suffix = Path(rel).suffix
         if suffix not in SOURCE_SUFFIXES or is_test_file(rel) or not disk.is_file():
             continue
         folder = next((f for f in sorted(folders, key=len, reverse=True) if rel.startswith(f + "/")), None)
         if folder is None:
+            if free is not None and _git(top, "show", f"HEAD:{rel}") is None and not any(rel.startswith(f + "/") for f in free):
+                findings.append(
+                    f"`{rel}` is new code under no folder `.agent-checks.toml` maps to a design. "
+                    "Put it under a mapped folder, or write the system's design and map its folder."
+                )
             continue
         node = tree.nodes.get(folders[folder])
         if node is None:
@@ -134,30 +165,62 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
     return findings
 
 
-def contract_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
-    changed = (_git(top, "diff", "--name-only", "-z", "HEAD") or "") + (_git(top, "ls-files", "-o", "--exclude-standard", "-z") or "")
-    in_code = any(rel.startswith(f + "/") for rel in changed.split("\0") for f in folders)
-    if not in_code and not (_git(tree.root, "status", "--porcelain", "--", ".") or "").strip():
-        return []
+def gap(root: Path, listed: list[str], tree: Tree, folders: dict[str, str]) -> list[str]:
     systems: dict[str, list[str]] = {}
     for folder, name in folders.items():
         if name in tree.nodes:
             systems.setdefault(tree.nodes[name].system, []).append(folder)
-    listed = ((_git(top, "ls-files", "-z") or "") + (_git(top, "ls-files", "-o", "--exclude-standard", "-z") or "")).split("\0")
     findings: list[str] = []
     for system, mapped in systems.items():
         files = [
             rel for rel in listed
-            if rel.endswith(".py") and not is_test_file(rel) and any(rel.startswith(f + "/") for f in mapped) and (Path(top) / rel).is_file()
+            if rel.endswith(".py") and not is_test_file(rel) and any(rel.startswith(f + "/") for f in mapped) and (root / rel).is_file()
         ]
         if not files:
             continue
-        code = read_code(Path(top), files)
-        for node in tree.nodes.values():
-            if node.system == system:
-                for item in node.operations:
-                    findings += item_findings(node.path, item, node.signatures[item], node.arguments[item], code)
+        code = read_code(root, files)
+        pages = [node for node in tree.nodes.values() if node.system == system]
+        for node in pages:
+            for item in node.operations:
+                findings += item_findings(node.path, item, node.signatures[item], node.arguments[item], code)
+        findings += surface_findings(system, "\n".join((tree.root / node.path).read_text(encoding="utf-8") for node in pages), code)
     return findings
+
+
+def contract_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
+    in_code = any(rel.startswith(f + "/") for rel in changed_files(top, staged=False) for f in folders)
+    if not in_code and not (_git(tree.root, "status", "--porcelain", "--", ".") or "").strip():
+        return []
+    listed = ((_git(top, "ls-files", "-z") or "") + (_git(top, "ls-files", "-o", "--exclude-standard", "-z") or "")).split("\0")
+    return gap(Path(top), listed, tree, folders)
+
+
+def _placeless(finding: str) -> str:
+    return LINE_NUMBER.sub("", finding)
+
+
+def widened_gap(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
+    if not any(rel.startswith(f + "/") for rel in changed_files(top, staged=True) for f in folders):
+        return []
+    after = gap(Path(top), (_git(top, "ls-files", "-z") or "").split("\0"), tree, folders)
+    with tempfile.TemporaryDirectory() as before_dir:
+        archive = subprocess.run(["git", "-C", top, "archive", "HEAD", "--", *folders], capture_output=True, check=False)
+        if archive.returncode != 0:
+            return after
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            tar.extractall(before_dir, filter="data")
+        before = {_placeless(f) for f in gap(Path(before_dir), (_git(top, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0"), tree, folders)}
+    return [f for f in after if _placeless(f) not in before]
+
+
+def commit_findings(cwd: str) -> list[str]:
+    folder = tree_folder(cwd)
+    top = (_git(cwd, "rev-parse", "--show-toplevel") or "").strip()
+    folders = mapping(top) if top else {}
+    if folder is None or not folders:
+        return []
+    tree = parse_tree(folder)
+    return code_findings(top, tree, folders, staged=True) + widened_gap(top, tree, folders)
 
 
 def tree_findings(tree: Tree) -> list[str]:
@@ -204,6 +267,13 @@ def stop_decision(payload: dict[str, object]) -> str | None:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--commit"]:
+        findings = commit_findings(str(Path.cwd()))
+        for number, finding in enumerate(findings, 1):
+            print(f"{number}. {finding}")
+        if findings:
+            print("The commit leaves the system design. Change the code to match it. A change to the design itself goes to the operator first.")
+        return 1 if findings else 0
     payload = json.load(sys.stdin)
     reason = stop_decision(payload) if isinstance(payload, dict) else None
     if reason is not None:

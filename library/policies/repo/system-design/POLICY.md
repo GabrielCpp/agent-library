@@ -1,0 +1,22 @@
+---
+name: system-design
+description: "The rule for a repo whose code is built from a system design: a folder mapped under `[design-guard]` in `.agent-checks.toml` holds only what its design states, and an agent commit check refuses a commit that leaves it."
+commit_checks:
+  - run: scripts/check_design.py
+    budget: 10
+---
+
+## The system design binds the code
+
+Each folder under `[design-guard]` in `.agent-checks.toml` is built from one system's
+design pages. `ostler path design` prints where they live. Read the system's pages
+before you change its code, and use its words for every file and public type.
+
+A commit check holds each commit to the design. It refuses a file or a public type
+named with a word the design does not hold. It refuses a contract item the commit
+stops matching. It refuses a new flag or a new environment variable that no page
+states. It refuses new code under no mapped folder once the table lists `unmapped`.
+The check gives the same answer on every try.
+
+Change the code to match the design. When the design itself is wrong, stop and
+bring the change to the operator before you edit a page.
