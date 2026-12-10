@@ -23,12 +23,12 @@ def verdict(tool: str, tool_input: dict[str, object]) -> str:
     [
         ("mcp__launchdarkly__get-flag", {"environmentKey": "production"}, "pass"),
         ("mcp__launchdarkly__search-flag-evaluations", {}, "pass"),
-        ("mcp__launchdarkly__toggle-flag", {"environmentKey": "test"}, "pass"),
+        ("mcp__launchdarkly__toggle-flag", {"environmentKey": "test"}, "deny"),
         ("mcp__launchdarkly__toggle-flag", {"environmentKey": "dev"}, "pass"),
         ("mcp__launchdarkly__toggle-flag", {"environmentKey": "production"}, "deny"),
         ("mcp__launchdarkly__toggle-flag", {"flagKey": "f"}, "deny"),
-        ("mcp__launchdarkly__update-flag-targeting", {"environments": ["test", "production"]}, "deny"),
-        ("mcp__launchdarkly__update-flag-targeting", {"environments": ["test"]}, "pass"),
+        ("mcp__launchdarkly__update-flag-targeting", {"environments": ["dev", "production"]}, "deny"),
+        ("mcp__launchdarkly__update-flag-targeting", {"environments": ["dev"]}, "pass"),
         ("mcp__launchdarkly__copy-flag-config", {"source": "production", "target": "test"}, "deny"),
         ("mcp__launchdarkly__archive-flag", {"environmentKey": "test"}, "deny"),
         ("mcp__launchdarkly__apply-approval-request", {"environmentKey": "test"}, "deny"),
@@ -36,5 +36,5 @@ def verdict(tool: str, tool_input: dict[str, object]) -> str:
         ("Bash", {"command": "ls"}, "pass"),
     ],
 )
-def test_the_guard_lets_through_only_reads_and_test_environment_edits(tool: str, tool_input: dict[str, object], expected: str) -> None:
+def test_the_guard_lets_through_only_reads_and_dev_environment_edits(tool: str, tool_input: dict[str, object], expected: str) -> None:
     assert verdict(tool, tool_input) == expected
