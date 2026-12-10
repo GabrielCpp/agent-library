@@ -18,8 +18,22 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "hookkit" },
     { name = "pytest" },
 ]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hookkit", editable = "../hookkit" },
+    { name = "pytest", specifier = ">=8" },
+]
+
+[[package]]
+name = "hookkit"
+version = "0.1.0"
+source = { editable = "../hookkit" }
 
 [package.metadata]
 

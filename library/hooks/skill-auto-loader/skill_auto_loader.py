@@ -13,14 +13,13 @@ import json
 import os
 import re
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 import yaml
-
-parse_json: Callable[[str], object] = json.loads
+from hookkit.state import state_dir as kept_state_dir
+from hookkit.values import as_list, as_object, parse_json
 
 DEFAULT_MAX_PER_BLOCK = 3
 IMAGE_EXT = re.compile(r"\.(?:png|jpe?g|webp|gif)\b", re.IGNORECASE)
@@ -59,21 +58,12 @@ class EditPart:
     is_write: bool
 
 
-def as_object(value: object) -> dict[str, object] | None:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
-
-
-def as_list(value: object) -> list[object]:
-    return cast("list[object]", value) if isinstance(value, list) else []
-
-
 def text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
 def state_dir() -> Path:
-    override = os.environ.get("SKILL_AUTO_LOADER_STATE_DIR")
-    return Path(override) if override else Path.home() / ".local" / "state" / "skill-auto-loader"
+    return kept_state_dir("SKILL_AUTO_LOADER_STATE_DIR", "skill-auto-loader")
 
 
 def home_rules_path() -> Path:

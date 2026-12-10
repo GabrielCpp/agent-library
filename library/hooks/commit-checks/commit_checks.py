@@ -32,6 +32,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hookkit.cli import harness as named_harness
+
 MARKER = "AGENT_COMMIT_COMMAND="
 DEFAULT_TIMEOUT_MS = 120_000
 MAX_TIMEOUT_MS = 600_000
@@ -388,7 +390,7 @@ def decide(call: dict, harness: str) -> dict | None:
 
 
 def main(argv: list[str]) -> int:
-    harness = argv[argv.index("--harness") + 1] if "--harness" in argv[:-1] else "claude"
+    harness = named_harness(argv)
     try:
         call = json.load(sys.stdin)
     except (json.JSONDecodeError, UnicodeDecodeError):

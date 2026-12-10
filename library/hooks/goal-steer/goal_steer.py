@@ -25,15 +25,14 @@ import json
 import os
 import re
 import sys
-from collections.abc import Callable
 from pathlib import Path
-from typing import cast
 
-parse_json: Callable[[str], object] = json.loads
+from hookkit.cli import answer_stop
+from hookkit.goal import GoalTrail
+from hookkit.state import state_dir as kept_state_dir
+from hookkit.transcript import entries
+from hookkit.values import as_list, as_object, parse_json
 
-GOAL_SKILL = "pursue-goal"
-COMMAND = f"<command-name>/{GOAL_SKILL}</command-name>"
-GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
 LAUNCHED = re.compile(r"(?:running in background with ID: |agentId: |\"resumedAgentId\":\")([A-Za-z0-9]+)")
 ENDED = re.compile(r"<task-id>([A-Za-z0-9]+)</task-id>.{0,400}?<status>(?:completed|failed|killed|stopped)</status>"
                    r"|Successfully stopped task: ([A-Za-z0-9]+)", re.DOTALL)
@@ -56,23 +55,18 @@ NO_TRACK = (
 )
 
 
-def as_object(value: object) -> dict[str, object] | None:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
-
-
 def state_dir() -> Path:
-    override = os.environ.get("GOAL_STEER_STATE_DIR")
-    return Path(override) if override else Path.home() / ".local" / "state" / "goal-steer"
+    return kept_state_dir("GOAL_STEER_STATE_DIR", "goal-steer")
 
 
 def launched(blocks: object) -> list[str]:
     found: list[str] = []
-    for item in cast("list[object]", blocks) if isinstance(blocks, list) else []:
+    for item in as_list(blocks):
         block = as_object(item) or {}
         if block.get("type") != "tool_result":
             continue
         content = block.get("content")
-        parts = cast("list[object]", content) if isinstance(content, list) else [content]
+        parts = as_list(content) if isinstance(content, list) else [content]
         text = "\n".join(str((as_object(part) or {}).get("text", part)) for part in parts)
         if text.startswith(LAUNCH_OPENINGS) and (match := LAUNCHED.search(text)):
             found.append(match.group(1))
@@ -80,46 +74,19 @@ def launched(blocks: object) -> list[str]:
 
 
 def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
-    if not isinstance(transcript, str) or not transcript:
-        return None, set()
-    pursuing = False
-    goal: str | None = None
+    trail = GoalTrail()
     running: set[str] = set()
-    with open(transcript, encoding="utf-8", errors="ignore") as lines:
-        for line in lines:
-            try:
-                entry = as_object(parse_json(line))
-            except ValueError:
-                continue
-            if entry is None or entry.get("isSidechain") is True:
-                continue
-            kind = entry.get("type")
-            if kind != "assistant":
-                for task, stopped in ENDED.findall(line):
-                    running.discard(task or stopped)
-            if kind != "user" and kind != "assistant":
-                continue
+    for line, entry in entries(transcript):
+        kind = entry.get("type")
+        if kind != "assistant":
+            for task, stopped in ENDED.findall(line):
+                running.discard(task or stopped)
+        if kind == "user":
             message = as_object(entry.get("message")) or {}
-            blocks = message.get("content")
-            if kind == "user":
-                running.update(launched(blocks))
-                if isinstance(blocks, str):
-                    pursuing = pursuing or COMMAND in blocks
-                    goal = (found := GOAL_PATH.findall(blocks)) and found[-1] or goal
-                continue
-            for item in cast("list[object]", blocks) if isinstance(blocks, list) else []:
-                block = as_object(item) or {}
-                if block.get("type") != "tool_use":
-                    continue
-                given = as_object(block.get("input")) or {}
-                if block.get("name") == "Skill" and given.get("skill") == GOAL_SKILL:
-                    pursuing = True
-                for value in given.values():
-                    if isinstance(value, str) and (match := GOAL_PATH.search(value)):
-                        goal = match.group(1)
-    path = Path(goal) if pursuing and goal else None
-    return (path if path and path.is_file() else None), running
-
+            running.update(launched(message.get("content")))
+        if kind == "user" or kind == "assistant":
+            trail.see(entry)
+    return trail.path, running
 
 def section(text: str, heading: str) -> str | None:
     match = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
@@ -181,15 +148,7 @@ def verdict(call: dict[str, object]) -> dict[str, str] | None:
 
 
 def main() -> int:
-    try:
-        call = as_object(parse_json(sys.stdin.read() or "{}"))
-        decision = verdict(call) if call else None
-    except (OSError, ValueError, TypeError):
-        return 0
-    if decision is not None:
-        print(json.dumps(decision))
-    return 0
-
+    return answer_stop(verdict)
 
 if __name__ == "__main__":
     sys.exit(main())

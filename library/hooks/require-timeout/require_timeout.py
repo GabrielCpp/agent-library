@@ -48,6 +48,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TypeVar, cast
 
+from hookkit.cli import harness as named_harness
+from hookkit.values import as_object, parse_json
+
 if sys.platform == "win32":
     import msvcrt
 
@@ -70,7 +73,6 @@ else:
         yield
 
 T = TypeVar("T")
-parse_json: Callable[[str], object] = json.loads
 
 MAX_TIMEOUT_MS = 600_000
 KILL_AFTER_SECONDS = 5
@@ -193,10 +195,6 @@ def keys(cwd: str, command: str) -> tuple[str, str | None]:
     exact = f"exact\0{cwd}\0{normalized(command)}"
     sig = signature(command)
     return exact, (f"sig\0{cwd}\0{sig}" if sig else None)
-
-
-def as_object(value: object) -> dict[str, object] | None:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
 
 
 def as_ints(value: object) -> list[int]:
@@ -469,7 +467,7 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
 
 
 def main(argv: list[str]) -> int:
-    harness = argv[argv.index("--harness") + 1] if "--harness" in argv[:-1] else "claude"
+    harness = named_harness(argv)
     try:
         call = as_object(parse_json(sys.stdin.read()))
     except (json.JSONDecodeError, UnicodeDecodeError):

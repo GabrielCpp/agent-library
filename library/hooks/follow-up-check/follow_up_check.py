@@ -16,14 +16,13 @@ end. ``FOLLOW_UP_CHECK_OFF=1`` disables the hook.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
-from collections.abc import Callable
-from typing import cast
 
-parse_json: Callable[[str], object] = json.loads
+from hookkit.cli import answer_stop
+from hookkit.transcript import entries, is_human_prompt
+from hookkit.values import as_list, as_object
 
 CLOSING_CHARS = 700
 OFFER = re.compile(
@@ -47,58 +46,33 @@ REASON = (
 )
 
 
-def as_object(value: object) -> dict[str, object] | None:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
-
-
 def message_text(entry: dict[str, object]) -> str:
     message = as_object(entry.get("message")) or {}
     content = message.get("content")
     if isinstance(content, str):
         return content
-    items = cast("list[object]", content) if isinstance(content, list) else []
+    items = as_list(content)
     parts = [text for item in items if (block := as_object(item)) and block.get("type") == "text"
              and isinstance(text := block.get("text"), str)]
     return "\n".join(parts)
 
 
-def is_human_prompt(entry: dict[str, object]) -> bool:
-    if entry.get("source") == "USER_EXPLICIT" and entry.get("type") == "USER_INPUT":
-        return True
-    if entry.get("type") != "user" or entry.get("isMeta") is True or entry.get("isSidechain") is True:
-        return False
-    message = as_object(entry.get("message")) or {}
-    content = message.get("content")
-    if isinstance(content, str):
-        return True
-    items = cast("list[object]", content) if isinstance(content, list) else []
-    return bool(items) and not any((as_object(item) or {}).get("type") == "tool_result" for item in items)
-
 
 def read_session(transcript: object) -> str:
     """The last reply text since the user's last prompt."""
-    if not isinstance(transcript, str) or not transcript:
-        return ""
     reply = ""
-    with open(transcript, encoding="utf-8", errors="ignore") as lines:
-        for line in lines:
-            try:
-                entry = as_object(parse_json(line))
-            except ValueError:
-                continue
-            if entry is None or entry.get("isSidechain") is True:
-                continue
-            if is_human_prompt(entry):
-                reply = ""
-                continue
-            if entry.get("type") == "assistant":
-                said = message_text(entry)
-                if said.strip():
-                    reply = said
-            elif entry.get("type") == "PLANNER_RESPONSE":
-                said = entry.get("content")
-                if isinstance(said, str) and said.strip():
-                    reply = said
+    for _line, entry in entries(transcript):
+        if is_human_prompt(entry):
+            reply = ""
+            continue
+        if entry.get("type") == "assistant":
+            said = message_text(entry)
+            if said.strip():
+                reply = said
+        elif entry.get("type") == "PLANNER_RESPONSE":
+            said = entry.get("content")
+            if isinstance(said, str) and said.strip():
+                reply = said
     return reply
 
 
@@ -130,15 +104,7 @@ def verdict(call: dict[str, object]) -> dict[str, str] | None:
 
 
 def main() -> int:
-    try:
-        call = as_object(parse_json(sys.stdin.read() or "{}"))
-        decision = verdict(call) if call else None
-    except (OSError, ValueError, TypeError):
-        return 0
-    if decision is not None:
-        print(json.dumps(decision))
-    return 0
-
+    return answer_stop(verdict)
 
 if __name__ == "__main__":
     sys.exit(main())

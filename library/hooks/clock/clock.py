@@ -29,7 +29,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-parse_json: Callable[[str], object] = json.loads
+from hookkit.cli import harness as named_harness
+from hookkit.goal import GoalTrail
+from hookkit.state import state_dir as kept_state_dir
+from hookkit.transcript import entries, is_human_prompt
+from hookkit.values import as_list, as_object, parse_json
 
 DEFAULT_MINUTES = 45
 MESSAGE = (
@@ -45,9 +49,6 @@ MESSAGE = (
 )
 REQUEST_PURPOSE = "the user's request"
 GOAL_PURPOSE = "the goal in {path}: its use cases, and the means they must be reached by"
-GOAL_SKILL = "pursue-goal"
-GOAL_COMMAND = f"<command-name>/{GOAL_SKILL}</command-name>"
-GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
 WAIT_FLOOR_S = 120
 WAIT_SHARE = 1 / 3
 WAITS_SHOWN = 3
@@ -70,71 +71,36 @@ def call_label(block: dict[str, object]) -> str:
 
 
 def waits(transcript: object, since: float) -> list[tuple[float, str]]:
-    if not isinstance(transcript, str) or not transcript:
-        return []
     started: dict[str, tuple[float, str]] = {}
     found: list[tuple[float, str]] = []
-    try:
-        with open(transcript, encoding="utf-8") as lines:
-            for line in lines:
-                try:
-                    entry = as_object(parse_json(line))
-                    stamp = entry.get("timestamp") if entry else None
-                    if not entry or not isinstance(stamp, str):
-                        continue
-                    at = parse_time(stamp)
-                    message = as_object(entry.get("message")) or {}
-                    blocks = message.get("content")
-                    if at < since or not isinstance(blocks, list):
-                        continue
-                    for item in cast("list[object]", blocks):
-                        block = as_object(item) or {}
-                        if block.get("type") == "tool_use" and isinstance(block.get("id"), str):
-                            started[cast("str", block["id"])] = (at, call_label(block))
-                        elif block.get("type") == "tool_result" and block.get("tool_use_id") in started:
-                            begun, label = started.pop(cast("str", block["tool_use_id"]))
-                            if at - begun >= WAIT_FLOOR_S:
-                                found.append((at - begun, label))
-                except ValueError:
-                    continue
-    except OSError:
-        return []
+    for _line, entry in entries(transcript):
+        stamp = entry.get("timestamp")
+        if not isinstance(stamp, str):
+            continue
+        try:
+            at = parse_time(stamp)
+        except ValueError:
+            continue
+        message = as_object(entry.get("message")) or {}
+        blocks = message.get("content")
+        if at < since or not isinstance(blocks, list):
+            continue
+        for item in as_list(blocks):
+            block = as_object(item) or {}
+            if block.get("type") == "tool_use" and isinstance(block.get("id"), str):
+                started[cast("str", block["id"])] = (at, call_label(block))
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in started:
+                begun, label = started.pop(cast("str", block["tool_use_id"]))
+                if at - begun >= WAIT_FLOOR_S:
+                    found.append((at - begun, label))
     return found
 
-
 def goal_file(transcript: object) -> str | None:
-    if not isinstance(transcript, str) or not transcript:
-        return None
-    pursuing = False
-    found: str | None = None
-    try:
-        with open(transcript, encoding="utf-8") as lines:
-            for line in lines:
-                try:
-                    entry = as_object(parse_json(line))
-                except ValueError:
-                    continue
-                message = as_object(entry.get("message")) if entry else None
-                blocks = message.get("content") if message else None
-                if isinstance(blocks, str) and entry and entry.get("type") == "user":
-                    pursuing = pursuing or GOAL_COMMAND in blocks
-                    found = (named := GOAL_PATH.findall(blocks)) and named[-1] or found
-                    continue
-                if not isinstance(blocks, list):
-                    continue
-                for item in cast("list[object]", blocks):
-                    block = as_object(item) or {}
-                    if block.get("type") != "tool_use":
-                        continue
-                    entry_input = as_object(block.get("input")) or {}
-                    if block.get("name") == "Skill" and entry_input.get("skill") == GOAL_SKILL:
-                        pursuing = True
-                    for value in entry_input.values():
-                        if isinstance(value, str) and (match := GOAL_PATH.search(value)):
-                            found = match.group(1)
-    except OSError:
-        return None
-    return found if pursuing and found and Path(found).is_file() else None
+    trail = GoalTrail()
+    for _line, entry in entries(transcript):
+        trail.see(entry)
+    path = trail.path
+    return str(path) if path else None
 
 
 def agy_call_label(block: dict[str, object]) -> str:
@@ -155,45 +121,30 @@ def agy_call_label(block: dict[str, object]) -> str:
 
 
 def agy_waits(transcript: object, since: float) -> list[tuple[float, str]]:
-    if not isinstance(transcript, str) or not transcript:
-        return []
     pending: list[str] = []
     found: list[tuple[float, str]] = []
-    try:
-        with open(transcript, encoding="utf-8") as lines:
-            for line in lines:
-                try:
-                    entry = as_object(parse_json(line))
-                    if not entry:
-                        continue
-                    kind = entry.get("type")
-                    if kind == "PLANNER_RESPONSE":
-                        calls = entry.get("tool_calls")
-                        pending = [
-                            agy_call_label(item)
-                            for item in (cast("list[object]", calls) if isinstance(calls, list) else [])
-                            if isinstance(item, dict)
-                        ]
-                        continue
-                    if kind != "GENERIC":
-                        continue
-                    label = pending.pop(0) if pending else "tool"
-                    content = entry.get("content")
-                    if not isinstance(content, str):
-                        continue
-                    m_start = AGY_CREATED.search(content[:200])
-                    m_end = AGY_COMPLETED.search(content[:200])
-                    if not m_start or not m_end:
-                        continue
-                    begun, ended = parse_time(m_start.group(1)), parse_time(m_end.group(1))
-                    if begun >= since and ended - begun >= WAIT_FLOOR_S:
-                        found.append((ended - begun, label))
-                except ValueError:
-                    continue
-    except OSError:
-        return []
+    for _line, entry in entries(transcript):
+        kind = entry.get("type")
+        if kind == "PLANNER_RESPONSE":
+            pending = [agy_call_label(item) for item in as_list(entry.get("tool_calls")) if isinstance(item, dict)]
+            continue
+        if kind != "GENERIC":
+            continue
+        label = pending.pop(0) if pending else "tool"
+        content = entry.get("content")
+        if not isinstance(content, str):
+            continue
+        m_start = AGY_CREATED.search(content[:200])
+        m_end = AGY_COMPLETED.search(content[:200])
+        if not m_start or not m_end:
+            continue
+        try:
+            begun, ended = parse_time(m_start.group(1)), parse_time(m_end.group(1))
+        except ValueError:
+            continue
+        if begun >= since and ended - begun >= WAIT_FLOOR_S:
+            found.append((ended - begun, label))
     return found
-
 
 def waited_line(transcript: object, since: float, elapsed: float, harness: str = "claude") -> str:
     found = agy_waits(transcript, since) if harness == "antigravity" else waits(transcript, since)
@@ -209,38 +160,17 @@ def waited_line(transcript: object, since: float, elapsed: float, harness: str =
     )
 
 
-def as_object(value: object) -> dict[str, object] | None:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
-
-
 def state_dir() -> Path:
-    override = os.environ.get("CLOCK_HOOK_STATE_DIR")
-    return Path(override) if override else Path.home() / ".local" / "state" / "clock-hook"
+    return kept_state_dir("CLOCK_HOOK_STATE_DIR", "clock-hook")
 
 
 def now() -> float:
     override = os.environ.get("CLOCK_HOOK_NOW")
     return float(override) if override else time.time()
 
-
 def minutes() -> float:
     override = os.environ.get("CLOCK_HOOK_MINUTES")
     return float(override) if override else float(DEFAULT_MINUTES)
-
-
-def is_human_prompt(entry: dict[str, object]) -> bool:
-    if entry.get("type") != "user" or entry.get("isMeta") is True:
-        return False
-    message = as_object(entry.get("message"))
-    content = message.get("content") if message else None
-    if isinstance(content, str):
-        return True
-    if isinstance(content, list):
-        items = cast("list[object]", content)
-        return not any(
-            (as_object(item) or {}).get("type") == "tool_result" for item in items
-        )
-    return False
 
 
 def is_codex_request(entry: dict[str, object]) -> bool:
@@ -276,20 +206,14 @@ def is_copilot_request(entry: dict[str, object]) -> bool:
 
 def newest_request(path: Path, accepts: Callable[[dict[str, object]], bool]) -> float | None:
     found: float | None = None
-    try:
-        with open(path, encoding="utf-8") as lines:
-            for line in lines:
-                try:
-                    entry = as_object(parse_json(line))
-                    stamp = (entry.get("timestamp") or entry.get("created_at")) if entry else None
-                    if entry and accepts(entry) and isinstance(stamp, str):
-                        found = parse_time(stamp)
-                except ValueError:
-                    continue
-    except OSError:
-        return None
+    for _line, entry in entries(str(path)):
+        stamp = entry.get("timestamp") or entry.get("created_at")
+        if accepts(entry) and isinstance(stamp, str):
+            try:
+                found = parse_time(stamp)
+            except ValueError:
+                continue
     return found
-
 
 def copilot_request_time(session: str) -> float | None:
     if clean_name(session) != session:
@@ -397,7 +321,7 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    harness = argv[argv.index("--harness") + 1] if "--harness" in argv[:-1] else "claude"
+    harness = named_harness(argv)
     try:
         call = as_object(parse_json(sys.stdin.read()))
         message = decide(call, harness) if call else None

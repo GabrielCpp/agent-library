@@ -3,3 +3,4 @@ when: done
 not_on: [codex, copilot, opencode, pi, antigravity]
 timeout: 10
 status: Checking the pursued goal before stopping
+build: uv run --quiet --no-project python ../hookkit/stage.py {target}

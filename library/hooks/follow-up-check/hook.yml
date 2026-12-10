@@ -3,3 +3,4 @@ when: done
 not_on: [codex, copilot, opencode, pi]
 timeout: 10
 status: Checking the reply for an offer of more work
+build: uv run --quiet --no-project python ../hookkit/stage.py {target}

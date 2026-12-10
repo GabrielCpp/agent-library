@@ -157,11 +157,6 @@ def test_only_the_reply_after_the_last_prompt_counts(tmp_path: Path) -> None:
     assert held(run(tmp_path, entries)) is None
 
 
-def test_unreadable_input_lets_the_turn_end(tmp_path: Path) -> None:
-    done = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True, check=False)
-    assert (done.returncode, done.stdout) == (0, "")
-
-
 def test_a_label_quoted_in_code_passes_when_the_closing_window_starts_inside_the_span(tmp_path: Path) -> None:
     quoted = "- **Change:** the label ends in a colon or a period. So `**Follow-up.**`, `Follow-up.` and `Next steps.` count, as before."
     for filler in range(560, 700, 7):

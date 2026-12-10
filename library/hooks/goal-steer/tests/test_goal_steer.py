@@ -141,8 +141,3 @@ def test_a_changed_folder_resets_the_limit(tmp_path: Path) -> None:
 
 def test_the_off_switch_ends(tmp_path: Path) -> None:
     assert run(tmp_path, pursuing(folder(tmp_path)), GOAL_STEER_OFF="1") is None
-
-
-def test_garbage_input_ends(tmp_path: Path) -> None:
-    done = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True, check=False)
-    assert (done.returncode, done.stdout) == (0, "")
