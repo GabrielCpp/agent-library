@@ -14,6 +14,8 @@ from pathlib import Path
 
 import shlex
 import shutil
+import time
+from datetime import UTC, datetime
 
 import pytest
 
@@ -134,7 +136,7 @@ def test_a_command_bounded_by_its_own_timeouts_passes(cache: Path, command: str)
 @pytest.mark.parametrize("command", [
     "echo hi | make all",
     "cd /repo && make all",
-    "timeout 30 curl -s x $(cat list)",
+    "timeout 30 curl -s x $(make list)",
 ])
 def test_a_command_with_an_untimed_step_is_refused(cache: Path, command: str) -> None:
     assert refusal(run(cache, command, harness="copilot")) == "prefix"
@@ -246,11 +248,11 @@ def test_a_similar_command_gets_the_largest_recent_timeout_of_its_signature(cach
     assert output_of(run(cache, "cd /repo && uv run pytest -q tests/d.py")) == rewrite("cd /repo && uv run pytest -q tests/d.py", 60_000)
 
 
-def test_the_exact_command_wins_over_its_signature(cache: Path) -> None:
-    teach(cache, "pytest -q tests/slow", 300_000)
-    teach(cache, "pytest -q tests/fast", 5_000)
-    assert output_of(run(cache, "pytest -q tests/fast")) == rewrite("pytest -q tests/fast", 5_000)
-    assert output_of(run(cache, "pytest -q tests/other")) == rewrite("pytest -q tests/other", 300_000)
+def test_the_shape_wins_over_the_signature(cache: Path) -> None:
+    teach(cache, "pytest -q tests/slow.py", 300_000)
+    teach(cache, "cd /r && pytest -q tests/fast.py", 5_000)
+    assert output_of(run(cache, "cd /other && pytest -q tests/b.py")) == rewrite("cd /other && pytest -q tests/b.py", 5_000)
+    assert output_of(run(cache, "pytest -q tests/b.py -x")) == rewrite("pytest -q tests/b.py -x", 300_000)
 
 
 def test_a_different_program_is_not_similar(cache: Path) -> None:
@@ -258,9 +260,11 @@ def test_a_different_program_is_not_similar(cache: Path) -> None:
     assert refusal(run(cache, "npm test")) == "parameter"
 
 
-def test_history_does_not_cross_working_directories(cache: Path) -> None:
-    teach(cache, "pytest -q", 30_000, cwd="/one")
-    assert refusal(run(cache, "pytest -q", cwd="/two")) == "parameter"
+def test_history_crosses_working_directories_and_paths(cache: Path) -> None:
+    teach(cache, "cd /one && pytest -q tests/a.py", 45_000, cwd="/one")
+    command = "cd /two/other && pytest -q tests/b.py"
+    assert output_of(run(cache, command, cwd="/two")) == rewrite(command, 45_000)
+    assert output_of(run(cache, "pytest -q tests/c.py", cwd="/three")) == rewrite("pytest -q tests/c.py", 45_000)
 
 
 def test_only_recent_timeouts_count_for_a_signature(cache: Path) -> None:
@@ -339,3 +343,108 @@ def test_antigravity_refuses_untimed_command_without_auto_allow_and_suggests_lea
 def test_antigravity_allows_non_polling_daemon_and_refuses_polling_daemon(cache: Path) -> None:
     assert run(cache, "npm run dev", background=True, harness="antigravity").stdout == ""
     assert poll_refusal(run(cache, "until pgrep x; do sleep 1; done", background=True, harness="antigravity"))
+
+
+@pytest.mark.parametrize(("command", "timeout"), [
+    ("cd /any/new/path && git status", 15_000),
+    ("ls /some/dir", 5_000),
+    ("echo hi", 5_000),
+    ("cat a.txt | grep -n 'x y' | wc -l", 40_000),
+    ("git -C /repo log --oneline -3", 15_000),
+    ("S=/a/b; cd $S && git add f.py", 30_000),
+    ("for f in a b; do cat $f; done", 5_000),
+    ("ls /x 2>/dev/null && grep -rn foo src", 35_000),
+])
+def test_a_well_known_command_gets_its_table_timeout_with_no_history(cache: Path, command: str, timeout: int) -> None:
+    assert output_of(run(cache, command)) == rewrite(command, timeout)
+
+
+def test_a_well_known_command_is_wrapped_where_the_harness_has_no_parameter(cache: Path) -> None:
+    assert output_of(run(cache, "cd /x && ls", harness="copilot")) == wrapped("cd /x && ls", 5)
+
+
+@pytest.mark.parametrize("command", [
+    "git commit -m wip",
+    "git push origin main",
+    "ls && make all",
+    "while true; do ls; done",
+])
+def test_a_command_outside_the_table_with_no_history_is_refused(cache: Path, command: str) -> None:
+    assert refusal(run(cache, command)) == "parameter"
+
+
+def test_a_learned_shape_wins_over_the_table(cache: Path) -> None:
+    teach(cache, "grep -rn 'a b' /big", 120_000)
+    assert output_of(run(cache, "grep -rn 'c d' /other")) == rewrite("grep -rn 'c d' /other", 120_000)
+
+
+def test_a_cache_an_older_guard_wrote_counts_as_empty(cache: Path) -> None:
+    cache.parent.mkdir(parents=True)
+    old = {"version": 1, "entries": {"sig\0/repo\0pytest -q": {"timeouts": [30_000], "used": 1.0}}}
+    _ = cache.write_text(json.dumps(old), encoding="utf-8")
+    assert refusal(run(cache, "pytest -q", cwd="/repo")) == "parameter"
+
+
+def transcript_line(command: str, timeout: int | None, made: str, background: bool = False) -> str:
+    tool_input: dict[str, object] = {"command": command}
+    if timeout is not None:
+        tool_input["timeout"] = timeout
+    if background:
+        tool_input["run_in_background"] = True
+    use = {"type": "tool_use", "id": f"{command}@{made}", "name": "Bash", "input": tool_input}
+    return json.dumps({"type": "assistant", "timestamp": made, "message": {"content": [use]}})
+
+
+def run_seed(cache: Path, home: Path) -> Done:
+    environ = dict(os.environ, REQUIRE_TIMEOUT_CACHE=str(cache), HOME=str(home))
+    _ = environ.pop("CLAUDE_CONFIG_DIR", None)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--seed"], capture_output=True, text=True, env=environ, check=False,
+    )
+
+
+def seed(cache: Path, home: Path, *lines: str) -> Done:
+    projects = home / ".claude" / "projects" / "-repo"
+    projects.mkdir(parents=True, exist_ok=True)
+    _ = (projects / "session.jsonl").write_text("\n".join(["not json", *lines]) + "\n", encoding="utf-8")
+    return run_seed(cache, home)
+
+
+def stamp(days_ago: float) -> str:
+    return datetime.fromtimestamp(time.time() - days_ago * 86400, tz=UTC).isoformat()
+
+
+def test_a_seed_teaches_the_timeouts_of_past_transcript_calls(cache: Path, tmp_path: Path) -> None:
+    done = seed(cache, tmp_path / "home",
+                transcript_line("cd /old/repo && uv run pytest -q tests/a.py", 45_000, stamp(2)),
+                transcript_line("make serve", 600_000, stamp(1), background=True),
+                transcript_line("make release", 90_000, stamp(20)),
+                transcript_line("timeout 20 ostler search x", None, stamp(1)))
+    assert done.returncode == 0, done.stderr
+    command = "cd /new && uv run pytest -q tests/z.py"
+    assert output_of(run(cache, command)) == rewrite(command, 45_000)
+    assert output_of(run(cache, "ostler search x --kind rule")) == rewrite("ostler search x --kind rule", 20_000)
+    assert refusal(run(cache, "make serve")) == "parameter"
+    assert refusal(run(cache, "make release")) == "parameter"
+
+
+def test_a_seed_keeps_what_the_guard_learned_since(cache: Path, tmp_path: Path) -> None:
+    teach(cache, "pytest -q", 90_000)
+    assert seed(cache, tmp_path / "home", transcript_line("pytest -q", 10_000, stamp(1))).returncode == 0
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 90_000)
+
+
+def test_a_seed_with_no_transcripts_exits_cleanly(cache: Path, tmp_path: Path) -> None:
+    done = run_seed(cache, tmp_path / "nobody")
+    assert done.returncode == 0, done.stderr
+
+
+def test_a_seed_deletes_temporary_files_a_cut_write_left(cache: Path, tmp_path: Path) -> None:
+    cache.parent.mkdir(parents=True)
+    stale = cache.parent / ".require-timeout-abc"
+    fresh = cache.parent / ".require-timeout-def"
+    _ = stale.write_text("", encoding="utf-8")
+    _ = fresh.write_text("", encoding="utf-8")
+    os.utime(stale, (time.time() - 7200, time.time() - 7200))
+    assert seed(cache, tmp_path / "home").returncode == 0
+    assert (stale.exists(), fresh.exists()) == (False, True)

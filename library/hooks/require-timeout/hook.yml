@@ -3,4 +3,4 @@ watches: [shell]
 not_on: [codex]
 timeout: 5
 status: Checking the shell timeout
-build: uv run --quiet --no-project python ../hookkit/stage.py {target}
+build: uv run --quiet --no-project python ../hookkit/stage.py {target} && PYTHONPATH=../hookkit/src uv run --quiet --no-project python require_timeout.py --seed

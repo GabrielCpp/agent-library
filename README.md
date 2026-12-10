@@ -75,9 +75,12 @@ A repository that needs one declares it in its own `.mcp.json`.
 Copilot takes the same home from the template's `[user_library.copilot]` table. Its settings
 come from `library/settings/copilot.json`, and its model names use dots, as in `claude-opus-5.5`.
 
-Copilot's shell tool takes no timeout, so `require-timeout` refuses a command until each of its
-pipelines starts with `timeout <seconds>` or runs only builtins such as `cd`.
-It then wraps the same command in the timeout it learned.
+Copilot's shell tool takes no timeout, so `require-timeout` wraps each command in coreutils
+`timeout`. A well-known quick command such as `ls` or `git status` gets its bound from a fixed
+table. Another command gets the timeout the guard learned for its shape, with paths and numbers
+abstracted, from past calls in any folder. The install seeds that history from the last 14 days of
+Claude transcripts. A command with no bound is refused until each of its pipelines starts with
+`timeout <seconds>` or runs only builtins such as `cd`.
 The `clock` guard reads the request time from Copilot's session log. Copilot documents `~/.copilot/settings.json` as JSONC.
 A comment written there stops the install, so keep that file plain JSON.
 

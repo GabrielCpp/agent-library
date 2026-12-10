@@ -6,15 +6,21 @@ unless it polls. A polling call runs ``until``, ``while`` or ``pgrep`` as a comm
 ``bash -c`` script, and it can wait forever. Each poll must sit inside a ``timeout <duration>``
 command, or the guard refuses the call.
 
-A foreground call that sets a timeout passes, and the guard records that timeout in its
-cache under two keys for the call's working directory: the command as written, and its
-signature.
-A signature keeps each simple command's program and the plain words after it, so
-``pytest -q tests/a.py`` and ``pytest -q tests/b.py`` share ``pytest -q``.
+The guard reads a command as tokens and abstracts each argument: a path becomes ``<path>``,
+a number ``<n>`` and any other quoted or odd word ``<arg>``. ``cd /a/b && git status`` has the
+shape ``cd <path> && git status``. Each simple command also has a signature: its program and
+the plain words that follow it, two at most, so ``pytest -q tests/a.py`` and ``pytest -q tests/b.py`` share
+``pytest -q``. No key holds the working folder, so what one folder teaches serves them all.
 
-A call with no timeout takes the last timeout recorded for the same command, or else the
-largest of the recent timeouts recorded for its signature. A call the cache knows nothing
-about is refused, so the agent estimates its own timeout and retries.
+A foreground call that sets a timeout passes, and the guard records that timeout under the
+command's shape and under the signature of each command in it.
+
+A call with no timeout takes the last timeout recorded for its shape. Else the guard bounds
+each simple command and adds the bounds up. A builtin such as ``cd`` bounds to nothing. A
+``timeout <duration>`` prefix bounds to its duration. A well-known quick command, such as
+``ls``, ``grep`` or ``git status``, bounds to its value in a fixed table. Any other command
+bounds to the largest recent timeout of its signature. A call with a command nothing bounds
+is refused, so the agent estimates its own timeout and retries.
 
 ``--harness`` names the harness that runs the guard. Claude and OpenCode carry a timeout
 parameter, so the guard rewrites that parameter and leaves the command alone. Claude's auto
@@ -28,8 +34,13 @@ with a timed command, or run only instant builtins such as ``cd`` and ``export``
 harness, and the guard learns the sum of its durations. Claude and OpenCode also get that
 sum, plus a kill margin, as their timeout parameter when the call sets none.
 
+``--seed`` fills the cache from the Bash calls of the last 14 days of Claude transcripts, under
+``$CLAUDE_CONFIG_DIR/projects`` or ``~/.claude/projects``. The guard's install runs it. A seed
+never replaces a key the guard used more recently, and it always exits 0.
+
 The cache lives in ``$REQUIRE_TIMEOUT_CACHE``, else ``$XDG_CACHE_HOME/agent-hooks``, else
-``~/.cache/agent-hooks``. A cache the guard cannot read counts as empty.
+``~/.cache/agent-hooks``. A cache the guard cannot read, or one an older guard wrote, counts
+as empty.
 """
 
 from __future__ import annotations
@@ -42,14 +53,17 @@ import shutil
 import sys
 import tempfile
 import time
+from datetime import datetime
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import IO, TypeVar, cast
 
 from hookkit.cli import harness as named_harness
-from hookkit.values import as_object, parse_json
+from hookkit.values import as_list, as_object, parse_json
 
 if sys.platform == "win32":
     import msvcrt
@@ -83,18 +97,47 @@ TIMEOUT_VALUE_OPTIONS = {"-k", "-s", "--kill-after", "--signal"}
 SHELLS = {"bash", "sh"}
 DURATION = re.compile(r"^(\d+(?:\.\d+)?)([smhd]?)$")
 DURATION_SECONDS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
-MAX_ENTRIES = 1000
+CACHE_VERSION = 2
+MAX_ENTRIES_PER_KIND = 2500
 RECENT = 5
-SIGNATURE_WORDS = 3
+SIGNATURE_WORDS = 2
+SEED_DAYS = 14
+STALE_TEMP_SECONDS = 3600
 SEPARATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")", "\n"}
 PIPES = {"|", "|&"}
 REDIRECT = re.compile(r"^(?:\d*|&)(?:>>?|<<?<?|>\||<>|>&|<&)$")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1.*?\n\t*\2(?=\n|$)", re.DOTALL)
-PLAIN_WORD = re.compile(r"^-{0,2}[A-Za-z][A-Za-z0-9_.:-]*$")
-SKIPPED_PROGRAMS = {"cd", "pushd", "popd", "export", "set", "echo", "true", ":"}
+PLAIN_WORD = re.compile(r"^-{0,2}[A-Za-z][A-Za-z0-9_:-]*$")
+NUMBER = re.compile(r"^-?\d+(?:\.\d+)?[A-Za-z%]?$")
+INSTANT_PROGRAMS = {"cd", "pushd", "popd", "export", "set", "unset", "echo", "true", ":", "for", "done", "fi", "esac", "}"}
 POLL_PROGRAMS = {"until", "while", "pgrep"}
 COMMAND_PREFIXES = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "time"}
+LEADING_KEYWORDS = COMMAND_PREFIXES - POLL_PROGRAMS
+QUICK_MS = 5_000
+SEARCH_MS = 30_000
+GIT_READ_MS = 15_000
+GIT_LOCAL_WRITE_MS = 30_000
+WELL_KNOWN_MS = {
+    **dict.fromkeys((
+        "ls", "pwd", "cat", "head", "tail", "wc", "printf", "basename", "dirname", "realpath",
+        "readlink", "stat", "file", "which", "type", "date", "whoami", "hostname", "uname", "false",
+        "test", "[", "env", "printenv", "nl", "cut", "tr", "uniq", "column", "paste", "comm", "seq",
+        "tee", "mkdir", "touch", "ln", "chmod",
+    ), QUICK_MS),
+    **dict.fromkeys(("grep", "egrep", "rg", "find", "sed", "awk", "jq", "sort", "diff", "cp", "mv", "rm", "du"), SEARCH_MS),
+}
+GIT_SUBCOMMAND_MS = {
+    **dict.fromkeys((
+        "status", "log", "diff", "show", "branch", "rev-parse", "ls-files", "grep", "config",
+        "remote", "check-ignore", "blame", "merge-base", "cat-file", "describe", "shortlog",
+        "for-each-ref", "show-ref", "symbolic-ref", "rev-list", "ls-tree", "diff-tree", "name-rev",
+        "tag", "mv", "rm",
+    ), GIT_READ_MS),
+    **dict.fromkeys(("add", "stash", "worktree", "checkout", "switch", "restore", "reset"), GIT_LOCAL_WRITE_MS),
+}
+GIT_VALUE_OPTIONS = {"-C", "-c"}
+GIT_PROGRAMS = {"git"}
 
 
 def cache_path() -> Path:
@@ -105,21 +148,98 @@ def cache_path() -> Path:
     return Path(base) / "agent-hooks" / "require-timeout.json"
 
 
+def transcripts_root() -> Path:
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+    return Path(base) / "projects"
+
+
 def normalized(command: str) -> str:
     return " ".join(command.split())
 
 
-def segment_signature(words: list[str]) -> str | None:
-    while words and ASSIGNMENT.match(words[0]):
-        words = words[1:]
+@lru_cache(maxsize=64)
+def _tokens(command: str) -> tuple[str, ...] | None:
+    lexer = shlex.shlex(HEREDOC_BODY.sub(" ", command), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        return tuple(lexer)
+    except ValueError:
+        return None
+
+
+def tokens_of(command: str) -> list[str] | None:
+    tokens = _tokens(command)
+    return None if tokens is None else list(tokens)
+
+
+def simple_commands(tokens: list[str]) -> list[tuple[list[str], str]]:
+    """Each simple command in *tokens* with the separator that ends it, redirections left out."""
+    found: list[tuple[list[str], str]] = []
+    words: list[str] = []
+    skip_next = False
+    for token in tokens + [";"]:
+        if skip_next:
+            skip_next = False
+        elif token in SEPARATORS:
+            found.append((words, token))
+            words = []
+        elif REDIRECT.match(token):
+            skip_next = True
+        else:
+            words.append(token)
+    return found
+
+
+def command_words(words: list[str]) -> list[str]:
+    """*words* without the variable assignments and shell keywords that lead it."""
+    index = 0
+    while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in LEADING_KEYWORDS):
+        index += 1
+    return words[index:]
+
+
+def abstract(word: str) -> str:
+    if word.startswith("-") and "=" in word:
+        name, value = word.split("=", 1)
+        return f"{name}={abstract(value)}"
+    if PLAIN_WORD.match(word):
+        return word
+    if NUMBER.match(word):
+        return "<n>"
+    if "/" in word or word.startswith(("~", ".", "$")) or re.match(r"^[\w.-]+\.\w+$", word):
+        return "<path>"
+    return "<arg>"
+
+
+def shape(command: str) -> str:
+    """*command* with every argument abstracted, so paths and numbers do not tell calls apart."""
+    tokens = tokens_of(command)
+    if tokens is None:
+        return f"raw {normalized(command)}"
+    parts: list[str] = []
+    for words, separator in simple_commands(tokens):
+        kept = command_words(words)
+        if kept:
+            parts.append(" ".join(abstract(word) for word in kept))
+            parts.append(separator)
+        elif separator in {"(", ")"}:
+            parts.append(separator)
+    while parts and parts[-1] in {";", "\n", "&"}:
+        _ = parts.pop()
+    return " ".join(parts)
+
+
+def signature(words: list[str]) -> str | None:
+    """The program *words* runs and up to two plain words after it, or None for an instant builtin."""
+    words = command_words(words)
+    bounded = timed(words)
+    if bounded is not None:
+        words = command_words(bounded[1])
     if not words:
         return None
     program = os.path.basename(words[0])
-    if program in SKIPPED_PROGRAMS:
+    if program in INSTANT_PROGRAMS:
         return None
-    bounded = timed(words)
-    if bounded is not None:
-        return segment_signature(bounded[1])
     kept = [program]
     for word in words[1:]:
         if len(kept) > SIGNATURE_WORDS or not PLAIN_WORD.match(word):
@@ -128,37 +248,17 @@ def segment_signature(words: list[str]) -> str | None:
     return " ".join(kept)
 
 
-def tokens_of(command: str) -> list[str] | None:
-    lexer = shlex.shlex(HEREDOC_BODY.sub(" ", command), posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        return list(lexer)
-    except ValueError:
+def well_known_ms(words: list[str]) -> int | None:
+    """The table bound of a well-known quick command, or None for any other."""
+    program = os.path.basename(words[0])
+    if program in WELL_KNOWN_MS:
+        return WELL_KNOWN_MS[program]
+    if program not in GIT_PROGRAMS:
         return None
-
-
-def signature(command: str) -> str | None:
-    """The programs *command* runs, each with its plain leading words, or None."""
-    tokens = tokens_of(command)
-    if tokens is None:
-        return None
-    parts: list[str] = []
-    words: list[str] = []
-    skip_next = False
-    for token in tokens + [";"]:
-        if skip_next:
-            skip_next = False
-            continue
-        if token in SEPARATORS:
-            part = segment_signature(words)
-            if part and (not parts or parts[-1] != part):
-                parts.append(part)
-            words = []
-        elif REDIRECT.match(token):
-            skip_next = True
-        else:
-            words.append(token)
-    return " ; ".join(parts) or None
+    index = 1
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in GIT_VALUE_OPTIONS else 1
+    return GIT_SUBCOMMAND_MS.get(words[index]) if index < len(words) else None
 
 
 def segment_end(tokens: list[str], start: int) -> int:
@@ -191,10 +291,50 @@ def unbounded_poll(command: str) -> bool:
     return False
 
 
-def keys(cwd: str, command: str) -> tuple[str, str | None]:
-    exact = f"exact\0{cwd}\0{normalized(command)}"
-    sig = signature(command)
-    return exact, (f"sig\0{cwd}\0{sig}" if sig else None)
+Bound = int | str | None
+
+
+@dataclass
+class Plan:
+    """The keys a command teaches and reads: its shape, each simple command's bound and signature.
+
+    A bound is a fixed time in ms, the signature key whose history bounds it, or None.
+    """
+
+    shape: str
+    bounds: list[Bound]
+    signatures: list[str]
+
+    @property
+    def teaches(self) -> list[str]:
+        return [self.shape, *self.signatures]
+
+
+def shape_key(command: str) -> str:
+    return f"shape\0{shape(command)}"
+
+
+def plan(command: str) -> Plan:
+    tokens = tokens_of(command)
+    if tokens is None:
+        return Plan(shape_key(command), [None], [])
+    commands = [words for words, _ in simple_commands(tokens)]
+    signatures = [f"sig\0{sig}" for sig in map(signature, commands) if sig]
+    return Plan(shape_key(command), [segment_bound(words) for words in commands], list(dict.fromkeys(signatures)))
+
+
+def segment_bound(words: list[str]) -> Bound:
+    words = command_words(words)
+    if not words or os.path.basename(words[0]) in INSTANT_PROGRAMS:
+        return 0
+    bounded = timed(words)
+    if bounded is not None:
+        return bounded[0]
+    known = well_known_ms(words)
+    if known is not None:
+        return known
+    sig = signature(words)
+    return f"sig\0{sig}" if sig else None
 
 
 def as_ints(value: object) -> list[int]:
@@ -222,8 +362,21 @@ class Entry:
             return None
         return cls(timeouts, float(used))
 
+    def add(self, timeout: int, used: float) -> None:
+        self.timeouts = self.timeouts[-(RECENT - 1):] + [timeout]
+        self.used = max(self.used, used)
+
 
 Entries = dict[str, Entry]
+
+
+def newest(entries: Entries) -> Entries:
+    """The newest entries of each key kind, at most ``MAX_ENTRIES_PER_KIND`` each."""
+    kept: Entries = {}
+    for kind in {name.split("\0", 1)[0] for name in entries}:
+        mine = [item for item in entries.items() if item[0].split("\0", 1)[0] == kind]
+        kept.update(sorted(mine, key=lambda item: item[1].used)[-MAX_ENTRIES_PER_KIND:])
+    return kept
 
 
 class Cache:
@@ -239,6 +392,8 @@ class Cache:
             data = as_object(parse_json(self.path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             return {}
+        if (data or {}).get("version") != CACHE_VERSION:
+            return {}
         stored = as_object((data or {}).get("entries")) or {}
         entries: Entries = {}
         for name, value in stored.items():
@@ -248,13 +403,12 @@ class Cache:
         return entries
 
     def _store(self, entries: Entries) -> None:
-        newest = sorted(entries.items(), key=lambda item: item[1].used)[-MAX_ENTRIES:]
         serial = {
-            name: {"timeouts": entry.timeouts, "used": entry.used} for name, entry in newest
+            name: {"timeouts": entry.timeouts, "used": entry.used} for name, entry in newest(entries).items()
         }
         handle, temp = tempfile.mkstemp(dir=self.path.parent, prefix=".require-timeout-")
         with os.fdopen(handle, "w", encoding="utf-8") as out:
-            json.dump({"version": 1, "entries": serial}, out)
+            json.dump({"version": CACHE_VERSION, "entries": serial}, out)
         os.replace(temp, self.path)
 
     def _locked(self, change: Callable[[Entries], tuple[T, bool]], default: T) -> T:
@@ -276,26 +430,58 @@ class Cache:
         def change(entries: Entries) -> tuple[None, bool]:
             now = time.time()
             for name in names:
-                entry = entries.get(name)
-                recent = entry.timeouts[-(RECENT - 1):] if entry else []
-                entries[name] = Entry(recent + [timeout], now)
+                entry = entries.setdefault(name, Entry([], now))
+                entry.add(timeout, now)
             return None, True
 
         self._locked(change, None)
 
-    def lookup(self, exact: str, sig: str | None) -> int | None:
+    def merge(self, learned: Entries) -> int:
+        """Add *learned*, keeping each entry the guard used more recently. The count it added."""
+        def change(entries: Entries) -> tuple[int, bool]:
+            added = 0
+            for name, entry in learned.items():
+                current = entries.get(name)
+                if current is None or current.used < entry.used:
+                    entries[name] = entry
+                    added += 1
+            return added, added > 0
+
+        return self._locked(change, 0)
+
+    def lookup(self, command: Plan) -> int | None:
         def change(entries: Entries) -> tuple[int | None, bool]:
-            exact_entry = entries.get(exact)
-            if exact_entry:
-                exact_entry.used = time.time()
-                return exact_entry.timeouts[-1], True
-            sig_entry = entries.get(sig) if sig else None
-            if sig_entry:
-                sig_entry.used = time.time()
-                return max(sig_entry.timeouts), True
-            return None, False
+            now = time.time()
+            known = entries.get(command.shape)
+            if known:
+                known.used = now
+                return known.timeouts[-1], True
+            total = 0
+            hits: list[Entry] = []
+            for bound in command.bounds:
+                if isinstance(bound, int):
+                    total += bound
+                    continue
+                entry = entries.get(bound) if bound else None
+                if entry is None:
+                    return None, False
+                hits.append(entry)
+                total += max(entry.timeouts)
+            for entry in hits:
+                entry.used = now
+            return max(total, QUICK_MS), bool(hits)
 
         return self._locked(change, None)
+
+    def sweep(self) -> None:
+        """Delete the temporary files a write cut short left beside the cache."""
+        cutoff = time.time() - STALE_TEMP_SECONDS
+        try:
+            for path in self.path.parent.glob(".require-timeout-*"):
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+        except OSError:
+            return
 
 
 def duration_ms(word: str) -> int | None:
@@ -336,7 +522,7 @@ def stage_bound(words: list[str]) -> int | None:
     """The time *words* may run: 0 for an instant builtin, a ``timeout`` duration, or None."""
     while words and ASSIGNMENT.match(words[0]):
         words = words[1:]
-    if not words or os.path.basename(words[0]) in SKIPPED_PROGRAMS:
+    if not words or os.path.basename(words[0]) in INSTANT_PROGRAMS:
         return 0
     bounded = timed(words)
     return None if bounded is None else bounded[0]
@@ -373,6 +559,18 @@ def own_timeout(command: str) -> tuple[int, str] | None:
     if len(inner) == 3 and os.path.basename(inner[0]) in SHELLS and inner[1] == "-c":
         return timeout, inner[2]
     return timeout, shlex.join(inner)
+
+
+def lesson(tool_input: dict[str, object], native: bool) -> tuple[int, str] | None:
+    """The timeout a call sets and the command it teaches it for, or None when it sets none."""
+    command = tool_input.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return None
+    own = own_timeout(command)
+    own_ms, taught = own if own is not None else (None, command)
+    timeout = valid_timeout(tool_input.get("timeout")) if native else own_ms
+    timeout = timeout or own_ms
+    return (timeout, taught) if timeout else None
 
 
 def timeout_program() -> str | None:
@@ -438,25 +636,20 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
         return None
     if tool_input.get("run_in_background") is True:
         return refuse(POLL_REFUSAL) if unbounded_poll(command) else None
-    cwd = call.get("cwd")
-    cwd = cwd if isinstance(cwd, str) and cwd else os.getcwd()
     native = harness in NATIVE_HARNESSES
-    own = own_timeout(command)
-    own_ms, taught = own if own is not None else (None, command)
-    timeout = valid_timeout(tool_input.get("timeout")) if native else own_ms
-    exact, sig = keys(cwd, taught)
-    if timeout:
-        cache.record([name for name in (exact, sig) if name], timeout)
+    learned = lesson(tool_input, native)
+    if learned is not None:
+        timeout, taught = learned
+        cache.record(plan(taught).teaches, timeout)
+        if native and valid_timeout(tool_input.get("timeout")) is None:
+            margin = valid_timeout(timeout + KILL_AFTER_SECONDS * 1000)
+            return rewrite(dict(tool_input, timeout=margin))
         return None
-    if own_ms:
-        cache.record([name for name in (exact, sig) if name], own_ms)
-        margin = valid_timeout(own_ms + KILL_AFTER_SECONDS * 1000)
-        return rewrite(dict(tool_input, timeout=margin))
     refuse_only = harness in REFUSE_ONLY_HARNESSES
     program = None if (native or refuse_only) else timeout_program()
     if not native and not refuse_only and program is None:
         return None
-    timeout = cache.lookup(exact, sig)
+    timeout = cache.lookup(plan(command))
     if timeout is None:
         return refuse(WRAPPED_REFUSAL if (program or refuse_only) else NATIVE_REFUSAL)
     if refuse_only:
@@ -466,7 +659,86 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
     return rewrite(dict(tool_input, command=wrapped(command, timeout, program)))
 
 
+def call_time(entry: dict[str, object]) -> float | None:
+    stamp = entry.get("timestamp")
+    if not isinstance(stamp, str):
+        return None
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def shell_calls(path: Path) -> Iterator[tuple[float, str, dict[str, object]]]:
+    """Each Bash call in the transcript at *path*, with the time it was made and its id."""
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as lines:
+            for line in lines:
+                if '"Bash"' not in line:
+                    continue
+                try:
+                    entry = as_object(parse_json(line))
+                except ValueError:
+                    continue
+                message = as_object((entry or {}).get("message")) or {}
+                made = call_time(entry or {})
+                for item in as_list(message.get("content")):
+                    use = as_object(item) or {}
+                    tool_input = as_object(use.get("input"))
+                    if made is not None and use.get("type") == "tool_use" and use.get("name") == "Bash" and tool_input:
+                        yield made, str(use.get("id")), tool_input
+    except OSError:
+        return
+
+
+def seed(cache: Cache, root: Path, now: float) -> int:
+    """Teach *cache* the timeouts of the recent shell calls in the transcripts under *root*.
+
+    The seed reads the newest transcripts first and stops once each key kind holds as many
+    keys as the cache keeps. A forked session copies the calls before its fork, so each call
+    counts once, by its id.
+    """
+    since = now - SEED_DAYS * 86400
+    try:
+        paths = sorted(
+            (path for path in root.rglob("*.jsonl") if path.stat().st_mtime >= since),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        paths = []
+    calls: dict[str, list[tuple[float, int]]] = {}
+    seen: set[str] = set()
+    plans: dict[str, list[str]] = {}
+    for path in paths:
+        for made, call_id, tool_input in shell_calls(path):
+            if call_id in seen or made < since or tool_input.get("run_in_background") is True:
+                continue
+            seen.add(call_id)
+            lesson_of = lesson(tool_input, native=True)
+            if lesson_of is None:
+                continue
+            timeout, taught = lesson_of
+            if taught not in plans:
+                plans[taught] = plan(taught).teaches
+            for name in plans[taught]:
+                calls.setdefault(name, []).append((made, timeout))
+        kinds = Counter(name.split("\0", 1)[0] for name in calls)
+        if min(kinds["shape"], kinds["sig"]) >= MAX_ENTRIES_PER_KIND:
+            break
+    learned: Entries = {}
+    for name, history in calls.items():
+        history.sort()
+        learned[name] = Entry([timeout for _, timeout in history[-RECENT:]], history[-1][0])
+    cache.sweep()
+    return cache.merge(newest(learned))
+
+
 def main(argv: list[str]) -> int:
+    if "--seed" in argv:
+        added = seed(Cache(cache_path()), transcripts_root(), time.time())
+        print(f"require-timeout: seeded {added} keys from {transcripts_root()}", file=sys.stderr)
+        return 0
     harness = named_harness(argv)
     try:
         call = as_object(parse_json(sys.stdin.read()))
