@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -25,12 +26,8 @@ The run.
 """
 
 
-def git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True, capture_output=True)
-
-
 @pytest.fixture
-def code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git: Callable[..., None]) -> Path:
     code = tmp_path / "acme"
     (code / "src" / "coder").mkdir(parents=True)
     (code / "src" / "coder" / "steps.py").write_text("class Step:\n    pass\n", encoding="utf-8")
@@ -53,18 +50,18 @@ def code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return code
 
 
-def check(code: Path) -> subprocess.CompletedProcess[str]:
+def check(code: Path, git: Callable[..., None]) -> subprocess.CompletedProcess[str]:
     git(code, "add", "-A")
     return subprocess.run([sys.executable, str(SCRIPT)], cwd=code, capture_output=True, text=True, check=False)
 
 
-def test_a_commit_in_the_designs_words_passes(code: Path) -> None:
+def test_a_commit_in_the_designs_words_passes(code: Path, git: Callable[..., None]) -> None:
     (code / "src" / "coder" / "step.py").write_text("class Step:\n    kind = 1\n", encoding="utf-8")
-    assert check(code).returncode == 0
+    assert check(code, git).returncode == 0
 
 
-def test_a_commit_that_leaves_the_design_is_refused(code: Path) -> None:
+def test_a_commit_that_leaves_the_design_is_refused(code: Path, git: Callable[..., None]) -> None:
     (code / "src" / "coder" / "advisor.py").write_text("def advise():\n    pass\n", encoding="utf-8")
-    done = check(code)
+    done = check(code, git)
     assert done.returncode == 1
     assert "`src/coder/advisor.py` is named with `advisor`" in done.stdout

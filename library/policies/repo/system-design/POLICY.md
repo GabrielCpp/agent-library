@@ -4,6 +4,8 @@ description: "The rule for a repo whose code is built from a system design: a fo
 commit_checks:
   - run: scripts/check_design.py
     budget: 10
+  - run: scripts/check_one_system.py
+    budget: 2
 ---
 
 ## The system design binds the code
@@ -20,3 +22,7 @@ The check gives the same answer on every try.
 
 Change the code to match the design. When the design itself is wrong, stop and
 bring the change to the operator before you edit a page.
+
+A commit changes one system. A commit that touches the folders of two systems is refused.
+The refusal names each system and its files, so the commit can be split. A file under no
+mapped folder belongs to no system here.
