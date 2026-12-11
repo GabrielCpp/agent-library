@@ -1,9 +1,10 @@
 ---
 description: "Review a pull request, verify every finding and human comment against code and long-run design health, and fix only what holds."
-argument-hint: "[pr-number-or-url]"
 ---
 
-Review a pull request, evaluate every automated finding and human comment against evidence and long-run code health, and fix what holds. `$ARGUMENTS` names the pull request URL or number, or defaults to the current branch's pull request.
+Review a pull request, evaluate every automated finding and human comment against evidence and long-run code health, and fix what holds.
+
+The request names the pull request by URL or number. With no name, it is the current branch's pull request. Below it is called the pull request.
 
 ## 1. Review and gather context
 

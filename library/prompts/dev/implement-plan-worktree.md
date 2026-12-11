@@ -1,6 +1,5 @@
 ---
 description: Take a plan as the goal, cut a git worktree for it under the machine's configured worktree directory, branch there, and start implementing — leaving the current checkout untouched
-argument-hint: "<path to the plan> [branch name]"
 ---
 
 # Implement a plan, on a branch, in its own worktree
@@ -9,11 +8,11 @@ The plan below is the goal for this session. Everything after it is about giving
 work its own checkout first, so the tree you are sitting in — which may hold someone
 else's uncommitted edits, or a run reading its files — is not where the plan gets built.
 
-$ARGUMENTS
+The request gives the plan as a path or as prose, and may add a branch name. Below it is called the plan.
 
 ## 1. Make the plan the goal
 
-Read the plan named above. If the argument is a path, read the file; if it is prose,
+Read the plan named above. If the request gives a path, read the file; if it gives prose,
 that prose is the plan. Then, before touching git, write down for yourself:
 
 - **the goal** — one sentence saying what is true when this is done;

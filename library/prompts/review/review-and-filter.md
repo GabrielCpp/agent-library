@@ -1,9 +1,10 @@
 ---
 description: "Review a pull request, keep only verified correctness findings and rule breaks, and post each with its proof."
-argument-hint: "[pr-number-or-url]"
 ---
 
-Review a pull request, keep only the correctness findings a test proves and the written rule breaks, and post each on the pull request. `$ARGUMENTS` names the pull request URL or number, or defaults to the current branch's pull request.
+Review a pull request, keep only the correctness findings a test proves and the written rule breaks, and post each on the pull request.
+
+The request names the pull request by URL or number. With no name, it is the current branch's pull request. Below it is called the pull request.
 
 ## 1. Gather context and run the review
 

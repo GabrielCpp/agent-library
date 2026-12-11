@@ -1,6 +1,5 @@
 ---
 description: Take a plan as the goal and implement it right here — on the branch already checked out, in this checkout, with no worktree and no branch switch
-argument-hint: "<path to the plan>"
 ---
 
 # Implement a plan, here, on the branch you are on
@@ -9,11 +8,11 @@ The plan below is the goal for this session, and this checkout is where it gets 
 No worktree, no new branch, no `git switch` — the work lands on whatever branch is
 currently checked out, which is a decision the operator already made by checking it out.
 
-$ARGUMENTS
+The request gives the plan as a path or as prose. Below it is called the plan.
 
 ## 1. Make the plan the goal
 
-Read the plan named above. If the argument is a path, read the file; if it is prose,
+Read the plan named above. If the request gives a path, read the file; if it gives prose,
 that prose is the plan. Then, before touching anything, write down for yourself:
 
 - **the goal** — one sentence saying what is true when this is done;

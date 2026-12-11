@@ -1,13 +1,14 @@
 ---
 description: "Harvest durable review lessons from recent pull requests into ostler project notes, generic review checks and paddock cases."
-argument-hint: "[days | owner/repo#pr ...]"
 ---
 
-Harvest review comments from authored pull requests and turn durable lessons into project memory or generic review checks without leaking project assumptions into shared prompts. `$ARGUMENTS` gives a lookback window in days, defaulting to `30`, or an explicit list of pull requests.
+Harvest review comments from authored pull requests and turn durable lessons into project memory or generic review checks without leaking project assumptions into shared prompts.
+
+The request gives a lookback window in days, or an explicit list of pull requests. With no window it is `30` days. Below they are called the window and the named pull requests.
 
 ## 1. Collect review comments and their outcomes
 
-Find authored pull requests in the window with `gh search prs --author @me --created >=<date>` when `$ARGUMENTS` gives a day count, or inspect the named pull requests directly. Fetch inline review comments, top-level reviews and issue comments through `gh api`, keeping `path`, `line`, `original_commit_id`, `commit_id`, author and body.
+Find authored pull requests in the window with `gh search prs --author @me --created >=<date>` when the request gives a day count, or inspect the named pull requests directly. Fetch inline review comments, top-level reviews and issue comments through `gh api`, keeping `path`, `line`, `original_commit_id`, `commit_id`, author and body.
 
 Pair each comment with what happened after it:
 
