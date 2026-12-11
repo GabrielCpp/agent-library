@@ -17,6 +17,8 @@ WRAPPERS = frozenset(
 TOKEN = re.compile(r"[A-Za-z_][\w.:]*")
 IDENT = re.compile(r"[A-Za-z_]\w*")
 SPANS = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
+DEFINITION = re.compile(rb"^\s*(?:async\s+)?(?:def|class)\s+(\w+)", re.MULTILINE)
+DEFINITION_LINE = re.compile(r"^\s*(?:async\s+)?(?:def|class)\s")
 DEPTH = 8
 
 Node = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
@@ -272,6 +274,30 @@ def added(pathspecs: list[str], index: Index, patterns: list[str]) -> list[Found
     return _unreached(fresh(pathspecs), index, patterns)
 
 
+def orphaned(pathspecs: list[str], index: Index, patterns: list[str]) -> list[Found]:
+    listed = _git("diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--", *pathspecs)
+    paths = [path for path in listed.decode("utf-8", errors="replace").split("\0") if path.endswith(".py") and not is_test(path)]
+    if not paths:
+        return []
+    diff = _git("diff", "--cached", "-U0", "--no-renames", "HEAD", "--", *paths).decode("utf-8", errors="replace")
+    removed: set[str] = set()
+    for line in diff.splitlines():
+        if line.startswith("-") and not line.startswith("---") and not DEFINITION_LINE.match(line[1:]):
+            removed |= set(IDENT.findall(line))
+    removed -= {item.node.name for item in fresh(pathspecs)}
+    if not removed:
+        return []
+    candidates: list[Definition] = []
+    for path in index.python():
+        blob = index.blobs[path]
+        if not {match.decode() for match in DEFINITION.findall(blob)} & removed:
+            continue
+        tree = index.tree(path)
+        if tree is not None:
+            candidates += [item for item in definitions(tree, path).values() if item.node.name in removed]
+    return _unreached(candidates, index, patterns)
+
+
 def _lines(found: list[Found], tests: Index) -> list[str]:
     return [
         f"  {item.path}:{item.line} {item.qualified} ({'only a test calls it' if tests.reached(item.name, '', 0, 0) else 'nothing calls it'})"
@@ -285,12 +311,16 @@ def main(argv: list[str]) -> int:
     index = Index()
     patterns = hooks()
     new = added(argv, index, patterns)
-    if not new:
+    left = orphaned(argv, index, patterns)
+    if not new and not left:
         return 0
     tests = Index(tests=True)
     if new:
         print("The commit adds code no production caller reaches. A test is not a caller:", file=sys.stderr)
         print("\n".join(_lines(new, tests)), file=sys.stderr)
+    if left:
+        print("The commit removes the last production caller of:", file=sys.stderr)
+        print("\n".join(_lines(left, tests)), file=sys.stderr)
     print(
         "Delete it, or wire it to its production caller in the same commit. "
         "A name that callers outside the repo use goes in backticks in the Markdown that tells them.",
