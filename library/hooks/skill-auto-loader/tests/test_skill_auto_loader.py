@@ -135,6 +135,31 @@ def test_count_unchanged_or_removed_passes(tmp_path: Path) -> None:
     assert (removed.returncode, removed.stderr) == (0, "")
 
 
+@pytest.mark.parametrize(("path", "new", "what", "skill"), [
+    ("/repo/store.py", "try:\n    load()\nexcept KeyError:\n    raise", "a catch", "error-handling"),
+    ("/repo/store.go", "logger.Error(\"load failed\", err)", "a failure log", "error-handling"),
+    ("/repo/client.ts", "for (let retry = 0; retry < 3; retry++) {}", "a retry", "error-handling"),
+    ("/repo/jobs.py", "asyncio.create_task(send(order))", "a task", "concurrency-ownership"),
+    ("/repo/jobs.go", "go func() { send(order) }()", "a task", "concurrency-ownership"),
+    ("/repo/cache.go", "var mu sync.Mutex", "a lock or a queue", "concurrency-ownership"),
+    ("/repo/feed.py", "async def feed() -> None: ...", "an await", "concurrency-ownership"),
+    ("/repo/api.py", "@router.get('/orders')\ndef orders(): ...", "a route", "http-design"),
+    ("/repo/api.go", "r.Get(\"/orders\", listOrders)", "a route", "http-design"),
+    ("/repo/api/openapi.yml", "paths:\n  /orders:\n    get: {}", "a route", "http-design"),
+    ("/repo/orders.py", "rows = store.list(limit=50)", "a paged or searched list", "http-design"),
+])
+def test_engineering_shape_names_its_skill(tmp_path: Path, path: str, new: str, what: str, skill: str) -> None:
+    done = run(tmp_path, edit_call(path, "", new))
+    assert done.returncode == 2
+    assert f"adds {what}" in done.stderr
+    assert f"Load {skill}" in done.stderr
+
+
+def test_engineering_shape_in_test_file_passes(tmp_path: Path) -> None:
+    done = run(tmp_path, edit_call("/repo/tests/test_api.py", "", "@router.get('/orders')\nasync def orders(): ..."))
+    assert (done.returncode, done.stderr) == (0, "")
+
+
 def test_second_trigger_in_same_session_passes(tmp_path: Path) -> None:
     first = run(tmp_path, edit_call("/repo/a.py", "", "time.sleep(1)"))
     second = run(tmp_path, edit_call("/repo/b.py", "", "time.sleep(2)"))

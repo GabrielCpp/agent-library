@@ -100,6 +100,85 @@ rules:
         multiline: true
     message: *carrier_message
 
+  - id: error-handling-failure-path
+    skill: error-handling
+    when: edit
+    paths: *source_files
+    exclude_paths: *test_files
+    moves:
+      - what: a catch
+        pattern: '\bexcept\b[^:\n]*:|\bcatch\s*[({]|\brecover\(\)|\.catch\('
+      - what: a retry
+        pattern: '\bretr(?:y|ies|ying)\b|\bmax_attempts\b|\bbackoff\b'
+        ignore_case: true
+      - what: a failure log
+        pattern: '\blog(?:ger)?\.(?:error|exception|warn(?:ing)?|Error|Warn)\w*\(|\bconsole\.(?:error|warn)\('
+    message: >-
+      This edit adds {what} to {path}. Load error-handling and scan its trigger table
+      before the edit: it says which failures a catch may handle, which ones a retry may
+      repeat, and who logs. Then retry the edit. This check fires once per session.
+
+  - id: concurrency-ownership-task
+    skill: concurrency-ownership
+    when: edit
+    paths:
+      - "**/*.py"
+      - "**/*.go"
+      - "**/*.rs"
+      - "**/*.kt"
+      - "**/*.kts"
+      - "**/*.java"
+      - "**/*.dart"
+      - "**/*.ts"
+    exclude_paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/__tests__/**"
+      - "**/spec/**"
+      - "**/e2e/**"
+      - "**/test_*"
+      - "**/*_test.*"
+      - "**/*.test.*"
+      - "**/*.spec.*"
+      - "**/assets/**"
+    moves:
+      - what: a task
+        pattern: '\bcreate_task\(|\bgather\(|\bTaskGroup\(|\bThread\(|\b\w*Pool(?:Executor)?\(|\bgo\s+(?:func\b|\w+[.(])|\bPromise\.(?:all|allSettled|race)\(|\bspawn\(|\blaunch\s*\{|\bIsolate\.'
+      - what: a lock or a queue
+        pattern: '\b(?:R?Lock|Mutex|RWMutex|Semaphore|Condition|Queue)\b\s*[({]|\bsync\.(?:Mutex|RWMutex|WaitGroup)\b|\bmake\(chan\b'
+      - what: an await
+        pattern: '\basync\s+(?:def|function|fn)\b|\bawait\b'
+    message: >-
+      This edit adds {what} to {path}. Load concurrency-ownership and scan its trigger
+      table before the edit: every task needs a scope that waits for it, and every
+      mutable needs one writer. Then retry the edit. This check fires once per session.
+
+  - id: http-design-endpoint
+    skill: http-design
+    when: edit
+    paths:
+      - "**/*.py"
+      - "**/*.go"
+      - "**/*.ts"
+      - "**/*.rs"
+      - "**/*.php"
+      - "**/*.kt"
+      - "**/openapi*.yml"
+      - "**/openapi*.yaml"
+      - "**/openapi*.json"
+    exclude_paths: *test_files
+    moves:
+      - what: a route
+        pattern: '@\w+\.(?:get|post|put|patch|delete|route)\(|\b\w+\.(?:Get|Post|Put|Patch|Delete|Handle|HandleFunc|GET|POST|PUT|PATCH|DELETE)\(\s*"|\bRoute::(?:get|post|put|patch|delete)\(|\b(?:app|router)\.(?:get|post|put|patch|delete)\(\s*[''"`]/|^\s{2}/[\w/{}.-]*:\s*$'
+        multiline: true
+      - what: a paged or searched list
+        pattern: '\b(?:limit|offset|cursor|page_size|per_page|page_token|next_token)\b'
+        ignore_case: true
+    message: >-
+      This edit adds {what} to {path}. Load http-design and scan its trigger table before
+      the edit: every collection states its order, pages in the API's one grammar and
+      filters in the store. Then retry the edit. This check fires once per session.
+
   - id: ui-design-system-surface
     skill: ui-design-system
     when: edit
