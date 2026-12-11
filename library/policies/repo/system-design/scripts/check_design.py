@@ -16,12 +16,19 @@ from pathlib import Path
 GUARD = Path(__file__).resolve().parents[4] / "hooks" / "design-guard"
 
 
-def main() -> int:
+def guard_command(script: str) -> list[str] | None:
     manifest = GUARD / "hook.yml"
     if not manifest.is_file():
-        return 0
+        return None
     command = manifest.read_text(encoding="utf-8").split("command:", 1)[1].splitlines()[0].replace("{dir}", str(GUARD))
-    return subprocess.run([*shlex.split(command), "--commit"], check=False).returncode
+    return shlex.split(command.replace("design_guard.py", script))
+
+
+def main() -> int:
+    command = guard_command("design_guard.py")
+    if command is None:
+        return 0
+    return subprocess.run([*command, "--commit"], check=False).returncode
 
 
 if __name__ == "__main__":
