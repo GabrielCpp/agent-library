@@ -277,6 +277,16 @@ def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, 
             None,
         ),
         (
+            "AMBIENT = ('repo_dir',)\nSETTINGS = AMBIENT + ('operator_mode',)\n\nclass Dev:\n    work: str\n    operator_mode: str\n    injects = SETTINGS\n",
+            "### `dev(work)`\n\nBuilds.\n\nFor the operator.\n",
+            None,
+        ),
+        (
+            "class Step:\n    work: str\n    target_env: str\n\nclass BookQa(Step):\n    play_minutes: int\n",
+            "### `book_qa(work, target_env, play_minutes)`\n\nPlays a book.\n\nFor the operator.\n",
+            None,
+        ),
+        (
             "class Dev:\n    work: str\n    operator_mode: str\n    depth: int\n    injects = ('operator_mode',)\n",
             "### `dev(work)`\n\nBuilds.\n\nFor the operator.\n",
             "`coder.md` states `dev` and leaves out `depth`, which `src/coder/checks.py:1` takes.",
@@ -308,6 +318,18 @@ def test_a_contract_item_is_held_to_the_code(world: dict[str, Path], source: str
     (world["code"] / "src" / "coder" / "checks.py").write_text(source, encoding="utf-8")
     reason = stop(world)
     assert (refused is None and reason is None) or (refused is not None and reason is not None and refused in reason), reason
+
+
+def test_a_folder_the_design_names_is_code_whatever_tests_are_called(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(rules="### `spec(work)`\n\nSpecifies.\n\nFor the operator.\n"), encoding="utf-8")
+    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    (world["code"] / "src" / "coder" / "spec").mkdir()
+    (world["code"] / "src" / "coder" / "spec" / "spec.py").write_text("class Spec:\n    work: str\n", encoding="utf-8")
+    assert stop(world) is None
+    (world["code"] / "src" / "coder" / "spec" / "spec.py").write_text("class Spec:\n    work: str\n\nclass Budget:\n    pass\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and "gains the type `Budget`" in reason
 
 
 @pytest.mark.parametrize(("target", "refused"), [("coder.checks:main", None), ("other.checks:main", "`coder.md` states the command `check`, and the code never names it.")])

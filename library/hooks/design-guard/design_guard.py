@@ -47,6 +47,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+from collections.abc import Collection
 from pathlib import Path
 
 from contract_code import item_findings, read_code, script_names, surface_findings
@@ -90,11 +91,11 @@ def mapping(top: str) -> dict[str, str]:
     return {str(k).strip("/"): str(v) for k, v in table.items() if isinstance(v, str)}
 
 
-def is_test_file(rel: str) -> bool:
+def is_test_file(rel: str, concepts: Collection[str] = ()) -> bool:
     parts = rel.split("/")
     name = parts[-1]
     return (
-        any(part in TEST_FOLDERS for part in parts[:-1])
+        any(part in TEST_FOLDERS and part not in concepts for part in parts[:-1])
         or name.startswith("test_")
         or name.endswith(TEST_ENDINGS)
         or name == "conftest.py"
@@ -130,10 +131,12 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = 
     for rel in changed_files(top, staged):
         disk = Path(top) / rel
         suffix = Path(rel).suffix
-        if suffix not in SOURCE_SUFFIXES or is_test_file(rel) or not disk.is_file():
+        if suffix not in SOURCE_SUFFIXES or not disk.is_file():
             continue
         folder = next((f for f in sorted(folders, key=len, reverse=True) if rel.startswith(f + "/")), None)
         if folder is None:
+            if is_test_file(rel):
+                continue
             if free is not None and _git(top, "show", f"HEAD:{rel}") is None and not any(rel.startswith(f + "/") for f in free):
                 findings.append(
                     f"`{rel}` is new code under no folder `.agent-checks.toml` maps to a design. "
@@ -145,6 +148,8 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = 
             findings.append(f"`.agent-checks.toml` maps `{folder}` to `{folders[folder]}`, a node the design tree lacks.")
             continue
         words = tree.vocabulary(node.name)
+        if is_test_file(rel, words):
+            continue
         before = _git(top, "show", f"HEAD:{rel}")
         reported: set[str] = set()
         if before is None:
@@ -173,9 +178,10 @@ def gap(root: Path, listed: list[str], tree: Tree, folders: dict[str, str]) -> l
             systems.setdefault(tree.nodes[name].system, []).append(folder)
     findings: list[str] = []
     for system, mapped in systems.items():
+        words = tree.vocabulary(system)
         files = [
             rel for rel in listed
-            if rel.endswith(".py") and not is_test_file(rel) and any(rel.startswith(f + "/") for f in mapped) and (root / rel).is_file()
+            if rel.endswith(".py") and not is_test_file(rel, words) and any(rel.startswith(f + "/") for f in mapped) and (root / rel).is_file()
         ]
         if not files:
             continue

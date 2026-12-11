@@ -96,11 +96,12 @@ def _camel(name: str) -> str:
     return "".join(part.capitalize() for part in name.split("_"))
 
 
-def _class_parameters(node: ast.ClassDef) -> frozenset[str]:
+def _class_parameters(node: ast.ClassDef, classes: dict[str, list[tuple[str, ast.ClassDef]]], seen: frozenset[str] = frozenset()) -> frozenset[str]:
     for child in node.body:
         if isinstance(child, ast.FunctionDef) and child.name == "__init__":
             return _parameters(child)
-    return frozenset(
+    bases = [base for name in _base_names(node) if name not in seen for _, base in classes.get(name, [])]
+    return frozenset().union(*(_class_parameters(base, classes, seen | {node.name}) for base in bases)) | frozenset(
         child.target.id
         for child in node.body
         if isinstance(child, ast.AnnAssign)
@@ -169,17 +170,18 @@ def read_code(top: Path, files: list[str]) -> Code:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 code.callables.setdefault(node.name, []).append((where, _parameters(node)))
             elif isinstance(node, ast.ClassDef):
-                code.callables.setdefault(node.name, []).append((where, _class_parameters(node)))
                 classes.setdefault(node.name, []).append((where, node))
-            elif isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(_assigned(node)[1], ast.Tuple):
+            elif isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(_assigned(node)[1], ast.Tuple | ast.BinOp):
                 tuples[_assigned(node)[0]] = _texts(_assigned(node)[1], tuples)
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 code.literals.add(node.value)
             elif isinstance(node, ast.Name):
                 code.names.add(node.id)
+    for name, defined in classes.items():
+        code.callables.setdefault(name, []).extend((where, _class_parameters(node, classes)) for where, node in defined)
     _inherited(code, classes, tuples)
     for where, node in (one for name in sorted(entries) for one in classes.get(name, [])):
-        for parameter in sorted(_class_parameters(node)):
+        for parameter in sorted(_class_parameters(node, classes)):
             code.flags.setdefault("--" + parameter.replace("_", "-"), where)
     return code
 
