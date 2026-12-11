@@ -166,3 +166,10 @@ def test_a_repo_with_no_head_passes(tmp_path: Path, git: Callable[..., None]) ->
     git(root, "add", "-A")
     done = subprocess.run([sys.executable, str(SCRIPT)], cwd=root, capture_output=True, text=True, check=False)
     assert done.returncode == 0
+
+
+def test_a_hyphenated_word_in_a_span_is_not_a_mention(repo: Path, stage: Stage) -> None:
+    text = BASE_A + "\n\ndef facing():\n    return 2\n"
+    done = stage(repo, {A: text, "docs/api.md": "```\nthe agent-facing markdown\n```\n"})
+    assert done.returncode == 1
+    assert "facing (nothing calls it)" in done.stderr

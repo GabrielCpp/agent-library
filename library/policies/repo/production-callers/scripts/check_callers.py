@@ -16,6 +16,7 @@ WRAPPERS = frozenset(
 )
 TOKEN = re.compile(r"[A-Za-z_][\w.:]*")
 IDENT = re.compile(r"[A-Za-z_]\w*")
+WORD = re.compile(r"(?<![\w-])[A-Za-z_]\w*(?![\w-])")
 SPANS = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
 DEFINITION = re.compile(rb"^\s*(?:async\s+)?(?:def|class)\s+(\w+)", re.MULTILINE)
 DEFINITION_LINE = re.compile(r"^\s*(?:async\s+)?(?:def|class)\s")
@@ -147,8 +148,9 @@ class Index:
         if path not in self._sets:
             text = self.blobs[path].decode("utf-8", errors="replace")
             if path.endswith(".md"):
-                text = "\n".join(SPANS.findall(text))
-            self._sets[path] = set(IDENT.findall(text))
+                self._sets[path] = set(WORD.findall("\n".join(SPANS.findall(text))))
+            else:
+                self._sets[path] = set(IDENT.findall(text))
         return self._sets[path]
 
     def reached(self, name: str, path: str, start: int, end: int) -> bool:
