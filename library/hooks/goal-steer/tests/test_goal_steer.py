@@ -26,7 +26,7 @@ def tool(name: str, given: dict[str, object]) -> dict[str, object]:
     return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": name, "input": given}]}}
 
 
-def folder(tmp_path: Path, goal: str = "# Goal\n", tracks: str = "## Open tracks\n\n- T1. Build the thing\n") -> Path:
+def folder(tmp_path: Path, goal: str = "# Goal\n", tracks: str = "## Bet\n\nThe planner as built.\n- `Tracks: 1 of 4`\n\n## Open tracks\n\n- T1. Build the thing\n") -> Path:
     notes = tmp_path / "notes"
     notes.mkdir(exist_ok=True)
     (notes / "GOAL.md").write_text(goal, encoding="utf-8")
@@ -124,10 +124,28 @@ def test_a_stopped_background_task_holds_again(tmp_path: Path) -> None:
     assert run(tmp_path, pursuing(folder(tmp_path), launched, stopped)) is not None
 
 
-def test_no_open_track_asks_for_a_new_route(tmp_path: Path) -> None:
-    held = run(tmp_path, pursuing(folder(tmp_path, tracks="## Spent routes\n\n- The copy\n")))
+def test_a_bet_with_no_open_track_asks_for_tracks_or_its_end(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks="## Bet\n\nThe planner.\nTracks: 0 of 3\n\n## Spent bets\n\n- The copy\n")))
     assert held is not None
     assert "has no open track" in held["reason"] and "step-back" in held["reason"]
+
+
+def test_a_missing_bet_holds_the_turn_and_names_no_track(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks="## Open tracks\n\n- T1. Build the thing\n")))
+    assert held is not None
+    assert "has no `## Bet`" in held["reason"] and "T1" not in held["reason"]
+
+
+def test_an_empty_bet_section_counts_as_missing(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks="## Bet\n\n## Open tracks\n\n- T1. Build the thing\n")))
+    assert held is not None and "has no `## Bet`" in held["reason"]
+
+
+def test_a_bet_that_used_its_tracks_holds_the_turn_and_names_no_track(tmp_path: Path) -> None:
+    tracks = "## Bet\n\nThe planner.\n- Tracks: 4 of 4\n\n## Open tracks\n\n- T5. One more rule\n"
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks=tracks)))
+    assert held is not None
+    assert "used its tracks (4 of 4)" in held["reason"] and "T5" not in held["reason"]
 
 
 def test_the_third_stop_with_the_folder_unchanged_ends(tmp_path: Path) -> None:

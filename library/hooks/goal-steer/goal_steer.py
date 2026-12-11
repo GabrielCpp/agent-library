@@ -10,8 +10,10 @@ from the folder's files, never from the reply:
 - ``GOAL.md`` has a ``## Met`` section: the operator said the goal is met, so the turn ends.
 - ``GOAL.md`` has a non-empty ``## Open question`` section: the run waits on the operator.
 - A background shell or agent the session started has not finished: the run waits on it.
+- ``TRACKS.md`` has no ``## Bet`` section with a body: the turn holds, asking for the bet.
+- The bet's ``Tracks: <ended> of <allowed>`` line is used up: the turn holds, asking to end the bet.
 - ``TRACKS.md`` lists a track under ``## Open tracks``: the turn holds, naming the top track.
-- Otherwise every route is spent or untracked: the turn holds, asking for a new route or a question.
+- Otherwise the bet has no track: the turn holds, asking for tracks, a new bet or a question.
 
 The third stop in a row with the goal folder unchanged ends the turn, so a run that cannot act
 is never trapped. State lives in
@@ -53,10 +55,25 @@ WORK_TRACK = (
 )
 NO_TRACK = (
     "The goal in {goal} is not met and TRACKS.md has no open track. Load step-back on the goal "
-    "folder, then brainstorm a new route that reaches the use cases by the means GOAL.md names, "
-    "and list its tracks under `## Open tracks`. If every route left needs the operator's choice, "
-    "write it under `## Open question` in GOAL.md with a recommendation, then end the turn."
+    "folder. Then either brainstorm tracks that move the next figure of the bet in TRACKS.md and "
+    "list them under `## Open tracks`, or end the bet by pursue-goal step 8. If every bet left "
+    "needs the operator's choice, write it under `## Open question` in GOAL.md with a "
+    "recommendation, then end the turn."
 )
+NO_BET = (
+    "The goal in {goal} is not met and TRACKS.md has no `## Bet`. Work no track yet. Write the bet "
+    "by pursue-goal step 5: what every open track leaves as it stands, its reach, its figures, its "
+    "end and the line `Tracks: 0 of <allowed>`. A benchmark at its floor or a folder resumed "
+    "without a bet takes it from explore-then-improve, with the approach in place as a control."
+)
+SPENT_BET = (
+    "The goal in {goal} is not met and the bet in TRACKS.md has used its tracks ({ended} of "
+    "{allowed}). Work no track under it and do not raise the count. Move the bet under "
+    "`## Spent bets` with the reading that ended it, empty `## Open tracks`, and take the next bet "
+    "from explore-then-improve by pursue-goal step 5. A candidate that keeps what the ended bet "
+    "kept is the ended bet."
+)
+COUNT = re.compile(r"^\W*Tracks:\W*(\d+)\s+of\s+(\d+)", re.MULTILINE)
 
 
 def state_dir() -> Path:
@@ -97,12 +114,8 @@ def section(text: str, heading: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def top_track(tracks: Path) -> str | None:
-    try:
-        body = section(tracks.read_text(encoding="utf-8"), "Open tracks")
-    except OSError:
-        return None
-    for line in (body or "").splitlines():
+def top_track(text: str) -> str | None:
+    for line in (section(text, "Open tracks") or "").splitlines():
         item = re.match(r"\s*(?:[-*]|\d+[.)])\s+(.*\S)", line)
         if item:
             return item.group(1)[:200]
@@ -146,9 +159,22 @@ def verdict(call: dict[str, object]) -> dict[str, str] | None:
         return None
     if not held(session, goal.parent):
         return None
-    track = top_track(goal.parent / "TRACKS.md")
-    reason = WORK_TRACK.format(goal=goal, track=track) if track else NO_TRACK.format(goal=goal)
-    return {"decision": "block", "reason": reason}
+    return {"decision": "block", "reason": steer(goal)}
+
+
+def steer(goal: Path) -> str:
+    try:
+        tracks = (goal.parent / "TRACKS.md").read_text(encoding="utf-8")
+    except OSError:
+        tracks = ""
+    bet = section(tracks, "Bet")
+    if not bet:
+        return NO_BET.format(goal=goal)
+    count = COUNT.search(bet)
+    if count and int(count.group(1)) >= int(count.group(2)):
+        return SPENT_BET.format(goal=goal, ended=count.group(1), allowed=count.group(2))
+    track = top_track(tracks)
+    return WORK_TRACK.format(goal=goal, track=track) if track else NO_TRACK.format(goal=goal)
 
 
 def main() -> int:
