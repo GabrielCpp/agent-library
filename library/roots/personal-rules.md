@@ -90,6 +90,8 @@ description: "The personal rules every coding agent follows on this machine."
 - A skill that stops for my approval of a note, a plan or a field of options
   means: write it, take its recommendation, and continue. Only a skill I
   invoked by name waits for my answers.
+- A correction I give about one case changes that case. It enters a generic
+  skill only when I say so.
 
 ## Measurement
 - Measure to decide. Name the decision a measurement settles and the action each
