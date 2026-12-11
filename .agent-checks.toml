@@ -12,3 +12,10 @@ reasons = [
   "check_ceilings.py reads the ceilings table of the index and HEAD, and farrier runs it alone as python3 SCRIPT, so it carries its own git call and config read",
   "check_one_system.py reads the design-guard table of the index, and farrier runs it alone as python3 SCRIPT, so it carries its own git call and config read",
 ]
+
+[[check-clones.coincidence]]
+files = ["library/policies/repo/production-callers/tests/conftest.py", "library/policies/repo/system-design/tests/test_check_one_system.py"]
+reasons = [
+  "conftest.py builds a throwaway repo with one base commit holding the Python files the callers check reads",
+  "test_check_one_system.py builds a throwaway repo with one base commit holding the design-guard table",
+]
