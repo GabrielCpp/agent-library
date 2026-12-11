@@ -5,3 +5,10 @@ ignore = [
   "**/migrations/**",
   "library/hooks/*/pyproject.toml",
 ]
+
+[[check-clones.coincidence]]
+files = ["library/policies/repo/file-length/scripts/check_ceilings.py", "library/policies/repo/system-design/scripts/check_one_system.py"]
+reasons = [
+  "check_ceilings.py reads the ceilings table of the index and HEAD, and farrier runs it alone as python3 SCRIPT, so it carries its own git call and config read",
+  "check_one_system.py reads the design-guard table of the index, and farrier runs it alone as python3 SCRIPT, so it carries its own git call and config read",
+]
