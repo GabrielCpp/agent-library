@@ -27,6 +27,7 @@ import ast
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 
 @dataclass
@@ -139,17 +140,18 @@ def _base_names(node: ast.ClassDef) -> list[str]:
     return [b.id if isinstance(b, ast.Name) else b.attr for b in node.bases if isinstance(b, ast.Name | ast.Attribute)]
 
 
-def _inherited(code: Code, classes: dict[str, list[tuple[str, ast.ClassDef]]], tuples: dict[str, frozenset[str]]) -> None:
-    def taken(node: ast.ClassDef, seen: frozenset[str]) -> frozenset[str]:
-        own = _injects(node)
-        if own is not None:
-            return _texts(own, tuples)
-        bases = [base for name in _base_names(node) if name not in seen for _, base in classes.get(name, [])]
-        return frozenset().union(*(taken(base, seen | {node.name}) for base in bases))
+def _taken(node: ast.ClassDef, classes: dict[str, list[tuple[str, ast.ClassDef]]], tuples: dict[str, frozenset[str]], seen: frozenset[str]) -> frozenset[str]:
+    own = _injects(node)
+    if own is not None:
+        return _texts(own, tuples)
+    bases = [base for name in _base_names(node) if name not in seen for _, base in classes.get(name, [])]
+    return frozenset().union(*(_taken(base, classes, tuples, seen | {node.name}) for base in bases))
 
+
+def _inherited(code: Code, classes: dict[str, list[tuple[str, ast.ClassDef]]], tuples: dict[str, frozenset[str]]) -> None:
     for defined in classes.values():
         for where, node in defined:
-            code.inherited[where] = taken(node, frozenset())
+            code.inherited[where] = _taken(node, classes, tuples, frozenset())
 
 
 def read_code(top: Path, files: list[str]) -> Code:
@@ -225,3 +227,66 @@ def item_findings(page: str, name: str, signature: str, arguments: list[str], co
     if missing:
         findings.append(f"`{page}` states `{name}` with {_listed(missing)}, and the code holds no such flag.")
     return findings
+
+
+@dataclass
+class Owner:
+    kind: Literal["class", "function", "method"]
+    where: str
+    parameters: dict[str, int]
+
+
+def _named_parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, int]:
+    spec = function.args
+    named = [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, *filter(None, (spec.vararg, spec.kwarg))]
+    return {a.arg: a.lineno for a in named if a.arg not in {"self", "cls"} and not a.arg.startswith("_")}
+
+
+def _fields(node: ast.ClassDef, taken: frozenset[str]) -> dict[str, int]:
+    found: dict[str, int] = {}
+    for child in node.body:
+        if (
+            isinstance(child, ast.AnnAssign)
+            and isinstance(child.target, ast.Name)
+            and not child.target.id.startswith("_")
+            and not _class_variable(child.annotation)
+        ):
+            found[child.target.id] = child.lineno
+        elif isinstance(child, ast.FunctionDef) and child.name == "__init__":
+            found.update(_named_parameters(child))
+    return {name: line for name, line in found.items() if name not in taken}
+
+
+def _own(owned: dict[str, Owner], name: str, kind: Literal["class", "function", "method"], where: str, parameters: dict[str, int]) -> None:
+    if name.rsplit(".", 1)[-1].startswith("_"):
+        return
+    known = owned.setdefault(name, Owner(kind, where, {}))
+    known.parameters.update(parameters)
+
+
+def owners(top: Path, files: list[str]) -> dict[str, Owner]:
+    classes: dict[str, list[tuple[str, ast.ClassDef]]] = {}
+    tuples: dict[str, frozenset[str]] = {}
+    modules: list[tuple[str, ast.Module]] = []
+    for rel in files:
+        try:
+            module = ast.parse((top / rel).read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError):
+            continue
+        modules.append((rel, module))
+        for node in ast.walk(module):
+            if isinstance(node, ast.ClassDef):
+                classes.setdefault(node.name, []).append((f"{rel}:{node.lineno}", node))
+            elif isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(_assigned(node)[1], ast.Tuple | ast.BinOp):
+                tuples[_assigned(node)[0]] = _texts(_assigned(node)[1], tuples)
+    owned: dict[str, Owner] = {}
+    for rel, module in modules:
+        for node in module.body:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                _own(owned, node.name, "function", rel, _named_parameters(node))
+            elif isinstance(node, ast.ClassDef):
+                _own(owned, node.name, "class", rel, _fields(node, _taken(node, classes, tuples, frozenset())))
+                for child in node.body:
+                    if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) and child.name != "__init__":
+                        _own(owned, f"{node.name}.{child.name}", "method", rel, _named_parameters(child))
+    return owned
