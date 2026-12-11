@@ -6,6 +6,8 @@ commit_checks:
     budget: 10
   - run: scripts/check_one_system.py
     budget: 2
+  - run: scripts/check_asked.py
+    budget: 20
 ---
 
 ## The system design binds the code
@@ -26,3 +28,5 @@ bring the change to the operator before you edit a page.
 A commit changes one system. A commit that touches the folders of two systems is refused.
 The refusal names each system and its files, so the commit can be split. A file under no
 mapped folder belongs to no system here.
+
+A commit that adds a parameter or a field under a mapped folder names who asked for it. A sentence of the system's pages asks for it, and the check finds that sentence. When no page asks, delete the addition, or add a line `Unasked: NAME, REASON` to the commit message so the operator sees it in the log.
