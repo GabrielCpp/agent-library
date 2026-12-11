@@ -90,6 +90,12 @@ def wrapped(command: str, seconds: int) -> dict[str, object]:
     }
 
 
+def wrapped_in_background(command: str) -> dict[str, object]:
+    output = wrapped(command, 7200)
+    output["hookSpecificOutput"]["updatedInput"]["run_in_background"] = True
+    return output
+
+
 def refusal(done: Done) -> str:
     output = output_of(done)
     assert isinstance(output, dict)
@@ -188,10 +194,31 @@ def test_a_call_with_a_timeout_passes_untouched(cache: Path) -> None:
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
-def test_a_background_call_passes_and_teaches_nothing(cache: Path) -> None:
-    assert run(cache, "pytest -q", timeout=30_000, background=True).returncode == 0
-    assert run(cache, "pytest -q", background=True).returncode == 0
+def test_a_background_call_is_wrapped_in_two_hours_and_teaches_nothing(cache: Path) -> None:
+    assert output_of(run(cache, "pytest -q", background=True)) == wrapped_in_background("pytest -q")
     assert refusal(run(cache, "pytest -q")) == "parameter"
+
+
+def limit_refusal(done: Done) -> bool:
+    output = output_of(done)
+    assert isinstance(output, dict)
+    decision = output["hookSpecificOutput"]
+    return decision["permissionDecision"] == "deny" and "2 hours" in decision["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("command", [
+    "timeout 3h pytest -q",
+    "timeout 90m pytest -q; timeout 31m make check",
+    "timeout 3h bash -c 'until pgrep -f server; do sleep 5; done'",
+])
+def test_a_background_call_that_may_run_past_two_hours_is_refused(cache: Path, command: str) -> None:
+    assert limit_refusal(run(cache, command, background=True))
+
+
+@pytest.mark.parametrize("command", ["timeout 2h pytest -q", "timeout 90m pytest -q; timeout 30m make check"])
+def test_a_background_call_inside_two_hours_passes_untouched(cache: Path, command: str) -> None:
+    done = run(cache, command, background=True)
+    assert (done.returncode, done.stdout) == (0, ""), done.stderr
 
 
 def poll_refusal(done: Done) -> bool:
@@ -218,11 +245,11 @@ def test_a_background_poll_is_refused_on_every_harness(cache: Path, harness: str
 
 
 @pytest.mark.parametrize("command", [
-    "timeout 3h bash -c 'until pgrep -f server; do sleep 5; done'",
+    "timeout 2h bash -c 'until pgrep -f server; do sleep 5; done'",
     "timeout -k 10 90m sh -c 'while true; do make check; sleep 60; done'",
     "timeout 10m pgrep -f vite",
     "timeout 3s bash -c 'until pgrep x; do sleep 1; done'; echo \"exit=$?\"",
-    "cd /repo && FOO=1 timeout 1h bash -c 'while true; do sleep 1; done' && make report",
+    "cd /repo && FOO=1 timeout 1h bash -c 'while true; do sleep 1; done' && timeout 5m make report",
 ])
 def test_a_background_poll_inside_a_timeout_passes(cache: Path, command: str) -> None:
     done = run(cache, command, background=True)
@@ -243,9 +270,8 @@ def test_a_timeout_that_does_not_bound_the_poll_is_refused(cache: Path, command:
     "grep -rn 'while true' src",
     "git log --grep=until",
 ])
-def test_a_background_call_that_only_names_a_poll_word_passes(cache: Path, command: str) -> None:
-    done = run(cache, command, background=True)
-    assert (done.returncode, done.stdout) == (0, ""), done.stderr
+def test_a_background_call_that_only_names_a_poll_word_is_not_refused_as_a_poll(cache: Path, command: str) -> None:
+    assert output_of(run(cache, command, background=True)) == wrapped_in_background(command)
 
 
 def test_the_same_command_gets_its_last_timeout(cache: Path) -> None:
@@ -353,8 +379,9 @@ def test_antigravity_refuses_untimed_command_without_auto_allow_and_suggests_lea
     assert "timeout 30" in decision["permissionDecisionReason"]
 
 
-def test_antigravity_allows_non_polling_daemon_and_refuses_polling_daemon(cache: Path) -> None:
-    assert run(cache, "npm run dev", background=True, harness="antigravity").stdout == ""
+def test_antigravity_refuses_an_unbounded_daemon_and_a_polling_daemon(cache: Path) -> None:
+    assert limit_refusal(run(cache, "npm run dev", background=True, harness="antigravity"))
+    assert run(cache, "timeout 1h npm run dev", background=True, harness="antigravity").stdout == ""
     assert poll_refusal(run(cache, "until pgrep x; do sleep 1; done", background=True, harness="antigravity"))
 
 

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Make every foreground shell call carry a timeout, filling it from past calls when it can.
 
-The guard reads one PreToolUse call on stdin. A call that runs in the background passes,
-unless it polls. A polling call runs ``until``, ``while`` or ``pgrep`` as a command, or in a
+The guard reads one PreToolUse call on stdin. A call that runs in the background gets at most
+two hours. A background call with no ``timeout`` of its own is wrapped in ``timeout 2h``, and one
+whose ``timeout`` commands add up to more than two hours is refused. Antigravity cannot rewrite a
+command, so it refuses an unbounded background call. A background call that polls is refused
+unless each poll sits inside a ``timeout``. A polling call runs ``until``, ``while`` or ``pgrep`` as a command, or in a
 ``bash -c`` script, and it can wait forever. Each poll must sit inside a ``timeout <duration>``
 command, or the guard refuses the call.
 
@@ -100,6 +103,8 @@ else:
 T = TypeVar("T")
 
 MAX_TIMEOUT_MS = 600_000
+BACKGROUND_MAX_MS = 7_200_000
+UNCAPPED_MS = sys.maxsize
 KILL_AFTER_SECONDS = 5
 NATIVE_HARNESSES = {"claude", "opencode"}
 REFUSE_ONLY_HARNESSES = {"antigravity"}
@@ -501,15 +506,15 @@ class Cache:
             return
 
 
-def duration_ms(word: str) -> int | None:
+def duration_ms(word: str, cap: int = MAX_TIMEOUT_MS) -> int | None:
     match = DURATION.match(word)
     if not match:
         return None
     seconds = float(match.group(1)) * DURATION_SECONDS[match.group(2)]
-    return valid_timeout(seconds * 1000)
+    return valid_timeout(seconds * 1000, cap)
 
 
-def timed(words: list[str]) -> tuple[int, list[str]] | None:
+def timed(words: list[str], cap: int = MAX_TIMEOUT_MS) -> tuple[int, list[str]] | None:
     """The timeout a simple command starting with ``timeout <duration>`` sets, and what it runs."""
     if not words or os.path.basename(words[0]) not in TIMEOUT_PROGRAMS:
         return None
@@ -518,7 +523,7 @@ def timed(words: list[str]) -> tuple[int, list[str]] | None:
         index += 2 if words[index] in TIMEOUT_VALUE_OPTIONS else 1
     if index + 1 >= len(words):
         return None
-    timeout = duration_ms(words[index])
+    timeout = duration_ms(words[index], cap)
     return None if timeout is None else (timeout, words[index + 1:])
 
 
@@ -535,17 +540,17 @@ def pipelines(tokens: list[str]) -> list[list[list[str]]]:
     return [[stage for stage in line if stage] for line in found if any(line)]
 
 
-def stage_bound(words: list[str]) -> int | None:
+def stage_bound(words: list[str], cap: int = MAX_TIMEOUT_MS) -> int | None:
     """The time *words* may run: 0 for an instant builtin, a ``timeout`` duration, or None."""
     while words and ASSIGNMENT.match(words[0]):
         words = words[1:]
     if not words or os.path.basename(words[0]) in INSTANT_PROGRAMS:
         return 0
-    bounded = timed(words)
+    bounded = timed(words, cap)
     return None if bounded is None else bounded[0]
 
 
-def own_timeout(command: str) -> tuple[int, str] | None:
+def own_timeout(command: str, cap: int = MAX_TIMEOUT_MS) -> tuple[int, str] | None:
     """The total time the ``timeout`` commands inside *command* allow it, and what to learn it for.
 
     Every pipeline must start with a timed command, or run only instant builtins.
@@ -556,7 +561,7 @@ def own_timeout(command: str) -> tuple[int, str] | None:
         return None
     total = 0
     for line in pipelines(tokens):
-        bounds = [stage_bound(stage) for stage in line]
+        bounds = [stage_bound(stage, cap) for stage in line]
         if bounds[0]:
             total += bounds[0]
         elif all(bound == 0 for bound in bounds):
@@ -569,7 +574,7 @@ def own_timeout(command: str) -> tuple[int, str] | None:
         return total, command
     while tokens and ASSIGNMENT.match(tokens[0]):
         tokens = tokens[1:]
-    bounded = timed(tokens)
+    bounded = timed(tokens, cap)
     if bounded is None:
         return None
     timeout, inner = bounded
@@ -600,10 +605,10 @@ def wrapped(command: str, timeout: int, program: str) -> str:
     return f"{program} -k {KILL_AFTER_SECONDS} {seconds} {shell} -c {shlex.quote(command)}"
 
 
-def valid_timeout(value: object) -> int | None:
+def valid_timeout(value: object, cap: int = MAX_TIMEOUT_MS) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
-    return int(min(value, MAX_TIMEOUT_MS))
+    return int(min(value, cap))
 
 
 Output = dict[str, object]
@@ -626,6 +631,10 @@ WRAPPED_REFUSAL = (
     "Blocked: estimate how long this command will take and start it with `timeout <seconds>`"
     " set to ~2x that estimate (max 600), or run it in the background for long jobs. Then retry."
 )
+BACKGROUND_REFUSAL = (
+    "Blocked: a background command may run for 2 hours at most. Start it with `timeout 2h`"
+    " or a shorter `timeout <duration>`, and keep the sum of its timeouts within 2 hours. Then retry."
+)
 LEARNED_REFUSAL = (
     "Blocked: this command usually needs `timeout {seconds}` (learned from past runs)."
     " Start it with `timeout {seconds}` (or another estimate, max 600), or run it as a daemon"
@@ -643,6 +652,18 @@ def refuse(reason: str) -> Output:
     }
 
 
+def limit_background(tool_input: dict[str, object], command: str, harness: str) -> Output | None:
+    own = own_timeout(command, UNCAPPED_MS)
+    if own is not None:
+        return refuse(BACKGROUND_REFUSAL) if own[0] > BACKGROUND_MAX_MS else None
+    if harness in REFUSE_ONLY_HARNESSES:
+        return refuse(BACKGROUND_REFUSAL)
+    program = timeout_program()
+    if program is None:
+        return None
+    return rewrite(dict(tool_input, command=wrapped(command, BACKGROUND_MAX_MS, program)))
+
+
 def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Output | None:
     """The JSON to print for *call*, or None to let it run as written."""
     tool_input = as_object(call.get("tool_input"))
@@ -652,7 +673,9 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
     if not isinstance(command, str) or not command.strip():
         return None
     if tool_input.get("run_in_background") is True:
-        return refuse(POLL_REFUSAL) if unbounded_poll(command) else None
+        if unbounded_poll(command):
+            return refuse(POLL_REFUSAL)
+        return limit_background(tool_input, command, harness)
     native = harness in NATIVE_HARNESSES
     learned = lesson(tool_input, native)
     if learned is not None:
