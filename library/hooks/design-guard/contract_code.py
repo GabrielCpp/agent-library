@@ -14,6 +14,10 @@ folders mapped to a system, outside tests, and `item_findings` judges one item a
 - `WorkflowFailed` or `WORKHORSE_OTEL`, with no arguments, is a definition, a module constant or a
   string literal of the code.
 
+`state_findings` holds a page that lists its states to the class its item names. Each state is a
+public method of the class or of a base the code defines. Each public method is a state the page
+lists or a contract item of the tree, such as a hook the engine calls.
+
 `surface_findings` reads the other way. A flag the code hands to an argument parser, or an environment
 variable it reads by name, is part of what an operator must know. One that no page of the system writes
 is refused, so the code grows no switch the design does not state.
@@ -38,6 +42,7 @@ class Code:
     flags: dict[str, str] = field(default_factory=dict)
     environment: dict[str, str] = field(default_factory=dict)
     inherited: dict[str, frozenset[str]] = field(default_factory=dict)
+    methods: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
@@ -148,10 +153,18 @@ def _taken(node: ast.ClassDef, classes: dict[str, list[tuple[str, ast.ClassDef]]
     return frozenset().union(*(_taken(base, classes, tuples, seen | {node.name}) for base in bases))
 
 
+def _methods(node: ast.ClassDef, classes: dict[str, list[tuple[str, ast.ClassDef]]], seen: frozenset[str] = frozenset()) -> frozenset[str]:
+    bases = [base for name in _base_names(node) if name not in seen for _, base in classes.get(name, [])]
+    return frozenset().union(*(_methods(base, classes, seen | {node.name}) for base in bases)) | frozenset(
+        child.name for child in node.body if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) and not child.name.startswith("_")
+    )
+
+
 def _inherited(code: Code, classes: dict[str, list[tuple[str, ast.ClassDef]]], tuples: dict[str, frozenset[str]]) -> None:
     for defined in classes.values():
         for where, node in defined:
             code.inherited[where] = _taken(node, classes, tuples, frozenset())
+            code.methods[where] = _methods(node, classes)
 
 
 def read_code(top: Path, files: list[str]) -> Code:
@@ -200,16 +213,43 @@ def _listed(names: set[str] | frozenset[str]) -> str:
     return ", ".join(f"`{n}`" for n in sorted(names))
 
 
+def _defined(name: str, arguments: list[str], code: Code) -> list[tuple[str, frozenset[str]]]:
+    found = code.callables.get(name, [])
+    if _camel(name) != name:
+        found = found + code.callables.get(_camel(name), [])
+    stated = frozenset(arguments)
+    return [(where, parameters - (code.inherited.get(where, frozenset()) - stated)) for where, parameters in found]
+
+
+def state_findings(page: str, states: list[str], items: dict[str, list[str]], stated: set[str], code: Code) -> list[str]:
+    classes = sorted(
+        {
+            where
+            for name, arguments in items.items()
+            for where, parameters in _defined(name, arguments, code)
+            if parameters == frozenset(arguments) and where in code.methods
+        }
+    )
+    if not states or not classes:
+        return []
+    held = frozenset().union(*(code.methods[where] for where in classes))
+    findings = [f"`{page}` names the state `{state}`, and `{classes[0]}` has no public method `{state}`." for state in states if state not in held]
+    for where in classes:
+        for method in sorted(code.methods[where] - set(states) - stated):
+            findings.append(
+                f"`{where}` has the public method `{method}`, and `{page}` lists no state `{method}`. "
+                "Make it private, or bring the state to the operator."
+            )
+    return findings
+
+
 def item_findings(page: str, name: str, signature: str, arguments: list[str], code: Code) -> list[str]:
     signature = signature.strip()
     if signature.startswith("("):
-        found = code.callables.get(name, [])
-        if _camel(name) != name:
-            found = found + code.callables.get(_camel(name), [])
+        found = _defined(name, arguments, code)
         if not found:
             return [f"`{page}` states `{name}{signature}`, and the code defines no function or class `{name}`."]
         stated = frozenset(arguments)
-        found = [(where, parameters - (code.inherited.get(where, frozenset()) - stated)) for where, parameters in found]
         if any(parameters == stated for _, parameters in found):
             return []
         where, parameters = min(found, key=lambda one: len(one[1] ^ stated))

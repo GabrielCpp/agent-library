@@ -15,24 +15,32 @@ is to become, and no header says which. Under a folder mapped to a node, outside
    `__init__.py`, `__main__.py` and other dunder names pass.
 2. A source file that gains a public type whose name uses such a word is refused.
    `public_types.py` says what is public in each language and reads it with a parser.
+3. A source file the session changed is refused when the folder or module it sits under, directly in
+   the mapped folder, starts with no name the system owns: a page, a `Lexicon` term or a contract
+   item. So code written under a name no page states is seen, whether the file is new or old.
 
 When the session changed a file under a mapped folder or a page of the tree:
 
-3. A contract item of a page that the code does not match is refused, so a design written ahead of its code is the list of what remains. `contract_code.py`
+4. A contract item of a page that the code does not match is refused, so a design written ahead of its code is the list of what remains. `contract_code.py`
    says how an item is held to a function's parameters, a command's flags or a name.
+5. A page that lists its states is held to the class its contract item names. A state the class has
+   no public method for is refused. A public method the page lists as no state is refused, unless a
+   contract item of the tree states it.
 
 In the tree, when the session changed a node file:
 
-4. Every finding of `design_tree.py check` is refused.
-5. A concept or term new to a node is refused, so the reply names it to the operator.
+6. Every finding of `design_tree.py check` is refused.
+7. A concept or term new to a node is refused, so the reply names it to the operator.
 
 `design_guard.py --commit` is the same judgement as a commit check, on the staged files. It refuses
-rules 1 and 2, new code under no mapped folder when the table lists `unmapped = [...]` folders, and a
-commit that widens the gap between the code and the contract: a mismatch or an unstated flag or
-environment variable that HEAD did not have. A gap that was there before the commit passes, so the
+rules 1 and 2, rule 3 for a file the commit adds, new code under no mapped folder when the table lists
+`unmapped = [...]` folders, and a commit that widens the gap between the code and the contract: a
+mismatch, a state, or an unstated flag or environment variable that HEAD did not have. A gap that was there before the commit passes, so the
 code can reach a design written ahead of it one commit at a time. Nothing passes on a second try.
 
-The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The tree
+The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The
+refusal tells the session to name each finding it leaves in its reply, under the heading
+`Design drift`, so the operator reads what the second stop let through. The tree
 comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
 With no ostler, no tree or no `[design-guard]` table, the stop passes.
 """
@@ -50,7 +58,13 @@ import tomllib
 from collections.abc import Collection
 from pathlib import Path
 
-from contract_code import item_findings, read_code, script_names, surface_findings
+from contract_code import (
+    item_findings,
+    read_code,
+    script_names,
+    state_findings,
+    surface_findings,
+)
 from design_tree import Tree, parse_node, parse_tree, unknown_words
 from public_types import public_types
 
@@ -127,6 +141,7 @@ def changed_files(top: str, staged: bool) -> list[str]:
 
 def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = False) -> list[str]:
     findings: list[str] = []
+    loose: dict[tuple[str, str, str], list[str]] = {}
     free = unmapped(top)
     for rel in changed_files(top, staged):
         disk = Path(top) / rel
@@ -152,14 +167,18 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = 
             continue
         before = _git(top, "show", f"HEAD:{rel}")
         reported: set[str] = set()
+        inner = rel[len(folder) + 1 :]
         if before is None:
-            missing = unknown_words(_path_words(rel[len(folder) + 1 :]), words)
+            missing = unknown_words(_path_words(inner), words)
             reported = set(missing)
             if missing:
                 findings.append(
                     f"`{rel}` is named with {', '.join(f'`{w}`' for w in missing)}, which the design node "
                     f"`{node.name}` never names. Put the work under a concept's name, or add the concept to the design."
                 )
+        head = Path(inner.split("/")[0]).stem
+        if not reported and not (staged and before is not None) and not head.startswith("__") and not tree.ties(node.name, head):
+            loose.setdefault((folder, head, node.system), []).append(inner)
         gained = public_types(suffix, disk.read_text(encoding="utf-8")) - public_types(suffix, before or "")
         for name in sorted(gained):
             missing = unknown_words(name, words)
@@ -168,6 +187,11 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = 
                     f"`{rel}` gains the type `{name}`, and {', '.join(f'`{w}`' for w in missing)} is no word of the "
                     f"design node `{node.name}`. Fold it into the concept that owns its work, or add the concept."
                 )
+    for (folder, head, system), files in loose.items():
+        findings.append(
+            f"`{folder}/{head}` holds changed code, {', '.join(f'`{f}`' for f in files)}, and no page, term or contract item of "
+            f"`{system}` is named `{head}`. Move the work under the page that states it, or bring the missing concept to the operator."
+        )
     return findings
 
 
@@ -191,9 +215,12 @@ def gap(root: Path, listed: list[str], tree: Tree, folders: dict[str, str]) -> l
             if Path(rel).name == "pyproject.toml" and (root / rel).is_file():
                 code.literals |= script_names((root / rel).read_text(encoding="utf-8"), modules)
         pages = [node for node in tree.nodes.values() if node.system == system]
+        stated = {item for node in tree.nodes.values() for item in node.operations}
         for node in pages:
             for item in node.operations:
                 findings += item_findings(node.path, item, node.signatures[item], node.arguments[item], code)
+            called = {item: node.arguments[item] for item in node.operations if node.signatures[item].startswith("(")}
+            findings += state_findings(node.path, node.states, called, stated, code)
         findings += surface_findings(system, "\n".join((tree.root / node.path).read_text(encoding="utf-8") for node in pages), code)
     return findings
 
@@ -275,7 +302,11 @@ def stop_decision(payload: dict[str, object]) -> str | None:
     if not findings:
         return None
     lines = "\n".join(f"{n}. {f}" for n, f in enumerate(findings, 1))
-    return f"The work leaves the system design tree at `{folder}`:\n{lines}"
+    return (
+        f"The work leaves the system design tree at `{folder}`:\n{lines}\n"
+        "Fix each one in the code. Name each one you leave in your reply, under the heading `Design drift`, "
+        "because this stop passes the second time and the operator reads only your reply."
+    )
 
 
 def main() -> int:

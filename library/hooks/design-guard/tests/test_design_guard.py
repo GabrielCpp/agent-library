@@ -360,6 +360,80 @@ def test_drift_the_session_did_not_touch_is_left_alone(world: dict[str, Path]) -
     assert stop(world) is None
 
 
+def test_changed_code_under_a_name_no_page_states_is_sent_back(world: dict[str, Path]) -> None:
+    (world["code"] / "src" / "coder" / "shared").mkdir()
+    (world["code"] / "src" / "coder" / "shared" / "steps.py").write_text("def walk():\n    pass\n", encoding="utf-8")
+    commit_all(world["code"])
+    assert stop(world) is None
+    (world["code"] / "src" / "coder" / "shared" / "steps.py").write_text("def walk():\n    return 1\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None
+    assert "`src/coder/shared` holds changed code, `shared/steps.py`, and no page, term or contract item of `coder` is named `shared`" in reason
+    assert "under the heading `Design drift`" in reason
+
+
+FLOW = """# Coder
+
+The coder walks one story through steps.
+
+## Feature
+
+{feature}
+
+## Contract
+
+### `Coder(story)`
+
+Walks a story.
+
+For the operator.
+
+- `story`: the story id.
+
+### `setup()`
+
+Runs before the first state.
+
+For the author.
+
+## Never knows
+
+The run.
+
+## Lexicon
+
+- **Step**: one brief.
+- **Check**: the findings of one step.
+"""
+
+NUMBERED = "1. The start [state](coder.md) picks a step.\n2. The check state judges it. The next state is start."
+TABLE = "| [State](coder.md) | Does |\n| --- | --- |\n| start | picks a step |\n| check | judges it |"
+
+
+@pytest.mark.parametrize(
+    ("feature", "source", "refused"),
+    [
+        (NUMBERED, "class Coder:\n    story: str\n    def setup(self): ...\n    def start(self): ...\n    def check(self): ...\n    def _done(self): ...\n", None),
+        (TABLE, "class Step:\n    def setup(self): ...\n    def start(self): ...\n\nclass Coder(Step):\n    story: str\n    def check(self): ...\n", None),
+        (NUMBERED, "class Coder:\n    story: str\n    def start(self): ...\n", "`coder.md` names the state `check`, and `src/coder/checks.py:1` has no public method `check`."),
+        (TABLE, "class Coder:\n    story: str\n    def start(self): ...\n", "`coder.md` names the state `check`, and `src/coder/checks.py:1` has no public method `check`."),
+        (
+            NUMBERED,
+            "class Coder:\n    story: str\n    def start(self): ...\n    def check(self): ...\n    def operator(self): ...\n",
+            "`src/coder/checks.py:1` has the public method `operator`, and `coder.md` lists no state `operator`.",
+        ),
+        ("The coder walks a story.", "class Coder:\n    story: str\n    def setup(self): ...\n    def operator(self): ...\n", None),
+    ],
+)
+def test_a_page_that_lists_its_states_is_held_to_the_class(world: dict[str, Path], feature: str, source: str, refused: str | None) -> None:
+    design(world).write_text(FLOW.format(feature=feature), encoding="utf-8")
+    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    (world["code"] / "src" / "coder" / "checks.py").write_text(source, encoding="utf-8")
+    reason = stop(world)
+    assert (refused is None and reason is None) or (refused is not None and reason is not None and refused in reason), reason
+
+
 def commit(world: dict[str, Path]) -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     env["PATH"] = f"{world['bin']}{os.pathsep}{env['PATH']}"
@@ -432,3 +506,16 @@ def test_new_code_under_no_mapped_folder_is_refused_once_the_repo_lists_its_free
     (world["code"] / "scripts").mkdir()
     git(world["code"], "mv", "src/advisor/steps.py", "scripts/steps.py")
     assert commit(world) == (0, "")
+
+
+def test_a_commit_passes_over_code_whose_name_no_page_states_until_it_adds_a_file(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(rules=CHECK).replace("**Finding**", "**Step Finding**"), encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    (world["code"] / "src" / "coder" / "findings").mkdir()
+    (world["code"] / "src" / "coder" / "findings" / "steps.py").write_text("def walk():\n    pass\n", encoding="utf-8")
+    commit_all(world["code"])
+    (world["code"] / "src" / "coder" / "findings" / "steps.py").write_text("def walk():\n    return 1\n", encoding="utf-8")
+    assert commit(world)[0] == 0
+    (world["code"] / "src" / "coder" / "findings" / "checks.py").write_text("def walk():\n    return 1\n", encoding="utf-8")
+    code, said = commit(world)
+    assert code == 1 and "`src/coder/findings` holds changed code, `findings/checks.py`" in said

@@ -28,7 +28,8 @@ its folder, `<system>/manuals/<slug>.md`, and they are no pages of the tree. The
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
 it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Contract` holds one `###` section per item,
 headed by the item in a code span with its arguments, such as ### `claim(count, kind=None)`. The line under the heading says what the
-item is for, and each argument the heading names has a line, `- `count`: what it is`. A line `For the operator.` under it says who uses the item. `Lexicon` defines names,
+item is for, and each argument the heading names has a line, `- `count`: what it is`. A line `For the operator.` under it says who uses the item. `Feature` lists the states of a workflow one of two ways: a table whose
+first column is headed `State`, or list lines that open `The start state`. A page that lists a state lists every state. `Lexicon` defines names,
 one per line, and a name is defined once in the tree. `Outside` defines, the same way, what lies
 beyond the system and its pages cite, such as another tool or one workflow used as an example. A
 system that builds on another system of the tree names it there with a link to its page, such as
@@ -88,6 +89,8 @@ ITEM_LINK = re.compile(r"\]\(([^)#\s]+\.md)#([^)\s]+)\)")
 ANCHOR = re.compile(r"<a id=\"[^\"]*\"></a>")
 FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 TABLE_RULE = re.compile(r"^\|[\s:|-]+\|$")
+STATE_LINE = re.compile(r"^\s*(?:\d+\.|[-*])\s+The ([a-z][a-z0-9_]*) state\b")
+LINK_TEXT = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b|[0-9_])|[A-Z]?[a-z]+|[A-Z]+")
 
 
@@ -110,6 +113,7 @@ class Node:
     fields: list[str] = field(default_factory=list)
     interfaces: list[tuple[int, list[str]]] = field(default_factory=list)
     groups: dict[str, list[str]] = field(default_factory=dict)
+    states: list[str] = field(default_factory=list)
 
     @property
     def system(self) -> str:
@@ -143,6 +147,11 @@ class Tree:
             w for n in self.system_nodes(name) for named in (*self.nodes[n].named(), *self.nodes[n].operations)
             for w in split_words(named)
         }
+
+    def ties(self, name: str, head: str) -> bool:
+        words = split_words(head)
+        owned = [split_words(named) for n in self.system_nodes(name) for named in (*self.nodes[n].owned(), *self.nodes[n].operations)]
+        return any(one and (words[: len(one)] == one or "".join(words) == "".join(one)) for one in owned)
 
     def fields(self, name: str) -> set[str]:
         return {f for n in self.system_nodes(name) for f in self.nodes[n].fields}
@@ -205,6 +214,25 @@ def _fields(lines: list[str]) -> list[str]:
         elif fence and fence != "mermaid":
             fields.update(dict.fromkeys(FIELD.findall(line)))
     return list(fields)
+
+
+def _states(body: list[tuple[int, str]]) -> list[str]:
+    states: dict[str, None] = {}
+    column: bool | None = None
+    for _, line in body:
+        plain = LINK_TEXT.sub(r"\1", line).strip()
+        if not plain.startswith("|"):
+            column = None
+            named = STATE_LINE.match(plain)
+            if named:
+                states[named.group(1)] = None
+            continue
+        first = plain.strip("|").split("|")[0].strip()
+        if column is None:
+            column = first.lower() == "state"
+        elif column and FIELD.fullmatch(first):
+            states[first] = None
+    return list(states)
 
 
 def _arguments(signature: str) -> list[str]:
@@ -333,6 +361,7 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
             elif group:
                 node.groups[group] += [page for page in (_page(root, path, link) for link in LINK.findall(line)) if page]
     findings += _contract(rel, sections.get("contract", []), node)
+    node.states = _states(sections.get("feature", []))
     node.never_knows = " ".join(line.strip() for _, line in sections.get("never knows", []))
     for section in DEFINING:
         for number, line in sections.get(section, []):
