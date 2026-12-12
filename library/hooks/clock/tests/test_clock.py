@@ -488,3 +488,23 @@ def test_a_goal_without_a_worth_shows_its_work_in_the_session_nudge(tmp_path: Pa
     assert done.returncode == 2
     assert done.stderr.startswith("Clock: 50 min since the request (")
     assert f"The goal in {goal} has taken 49 min of work across 1 session and GOAL.md has no `Worth:` line. " in done.stderr
+
+
+def shell(tmp_path: Path, at: float, transcript: Path, seconds: int | None) -> subprocess.CompletedProcess[str]:
+    given = {"command": "true"} if seconds is None else {"command": "true", "timeout": seconds * 1000}
+    call = {"session_id": "s1", "tool_name": "Bash", "transcript_path": str(transcript), "tool_input": given}
+    return run(tmp_path, at, transcript, stdin=json.dumps(call))
+
+
+def test_a_shell_call_held_past_its_timeout_counts_for_its_timeout_and_no_more(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "# Goal\n")
+    assert shell(tmp_path, START + MIN, path, seconds=120).returncode == 0
+    done = shell(tmp_path, START + 8 * 60 * MIN, path, seconds=120)
+    assert f"The goal in {goal} has taken 3 min of work across 1 session" in done.stderr
+
+
+def test_a_call_with_no_timeout_counts_for_the_whole_wait(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "# Goal\n")
+    assert shell(tmp_path, START + MIN, path, seconds=None).returncode == 0
+    done = shell(tmp_path, START + 50 * MIN, path, seconds=None)
+    assert f"The goal in {goal} has taken 49 min of work across 1 session" in done.stderr

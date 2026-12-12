@@ -73,6 +73,7 @@ HALF = 0.5
 FULL = 1.0
 STOP = 2.0
 SHOWN = 160
+SLACK = 60.0
 WORTH = re.compile(r"^\W*Worth:\W*(\d+(?:\.\d+)?)\s*(h|min)\b", re.MULTILINE)
 CHECKPOINT = (
     "Goal clock: {spent} of work on the goal in {path} since {first}, across {sessions}. "
@@ -155,7 +156,7 @@ def worth_of(text: str) -> float | None:
     return float(match.group(1)) * (3600 if match.group(2) == "h" else 60)
 
 
-def account(goal: Path, session: str, start: float, current: float) -> dict[str, object]:
+def account(goal: Path, session: str, start: float, current: float, limit: float | None = None) -> dict[str, object]:
     text = goal.read_text(encoding="utf-8")
     folder = state_dir() / "goals"
     folder.mkdir(parents=True, exist_ok=True)
@@ -168,8 +169,9 @@ def account(goal: Path, session: str, start: float, current: float) -> dict[str,
         at = number(last.get("at"))
         spent = number(kept.get("spent")) or 0.0
         if at is not None and number(last.get("request")) == start and current > at:
-            spent += current - at
-        ticks[session] = {"at": current, "request": start}
+            held = number(last.get("limit"))
+            spent += current - at if held is None else min(current - at, held + SLACK)
+        ticks[session] = {"at": current, "request": start, "limit": limit}
         worth = worth_of(text)
         raises = int(number(kept.get("raises")) or 0)
         passed = number(kept.get("passed")) or 0.0
@@ -198,6 +200,14 @@ def account(goal: Path, session: str, start: float, current: float) -> dict[str,
         "figure": f"Figure: first `{figures[0][:SHOWN]}`, latest `{figures[-1][:SHOWN]}`. " if figures else NO_FIGURE,
         "forecast": f"Last forecast: `{forecasts[-1][:SHOWN]}`. " if forecasts else "",
     }
+
+
+def limit_of(call: dict[str, object]) -> float | None:
+    given = as_object(call.get("tool_input")) or {}
+    held = number(given.get("timeout"))
+    if call.get("tool_name") != "Bash" or held is None or given.get("run_in_background"):
+        return None
+    return held / 1000
 
 
 def inside(call: dict[str, object], folder: Path) -> bool:
@@ -433,7 +443,7 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
         start = number(state.get("request_ts"))
         if start is None:
             start = current
-    work = account(goal, session, start, current) if goal else None
+    work = account(goal, session, start, current, limit_of(call)) if goal else None
     if goal and work and (stopped := goal_message(goal, call, work)):
         return stopped
     last = number(state.get("last_nudge"))
