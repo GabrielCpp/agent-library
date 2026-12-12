@@ -2,9 +2,11 @@
 """Make every foreground shell call carry a timeout, filling it from past calls when it can.
 
 The guard reads one PreToolUse call on stdin. A call that runs in the background gets at most
-two hours. A background call with no ``timeout`` of its own is wrapped in ``timeout 2h``, and one
-whose ``timeout`` commands add up to more than two hours is refused. Antigravity cannot rewrite a
-command, so it refuses an unbounded background call. A background call that polls is refused
+two hours, and the agent states how long. A background call with no ``timeout`` of its own is
+refused, so the agent estimates one, and so is a call whose ``timeout`` commands add up to more
+than two hours. On Claude and OpenCode the timeout parameter counts as the estimate, and the guard
+wraps the command in it. A timeout learned in the foreground never stands in for the estimate,
+because it stops at ten minutes. A background call that polls is refused
 unless each poll sits inside a ``timeout``. A polling call runs ``until``, ``while`` or ``pgrep`` as a command, or in a
 ``bash -c`` script, and it can wait forever. Each poll must sit inside a ``timeout <duration>``
 command, or the guard refuses the call.
@@ -635,6 +637,11 @@ BACKGROUND_REFUSAL = (
     "Blocked: a background command may run for 2 hours at most. Start it with `timeout 2h`"
     " or a shorter `timeout <duration>`, and keep the sum of its timeouts within 2 hours. Then retry."
 )
+ESTIMATE_REFUSAL = (
+    "Blocked: estimate how long this background command will take and start it with"
+    " `timeout <duration>` set to ~2x that estimate, 2 hours at most. If ~2x the estimate fits in"
+    " 10 minutes and nothing else needs doing meanwhile, run it in the foreground instead. Then retry."
+)
 LEARNED_REFUSAL = (
     "Blocked: this command usually needs `timeout {seconds}` (learned from past runs)."
     " Start it with `timeout {seconds}` (or another estimate, max 600), or run it as a daemon"
@@ -656,12 +663,15 @@ def limit_background(tool_input: dict[str, object], command: str, harness: str) 
     own = own_timeout(command, UNCAPPED_MS)
     if own is not None:
         return refuse(BACKGROUND_REFUSAL) if own[0] > BACKGROUND_MAX_MS else None
-    if harness in REFUSE_ONLY_HARNESSES:
+    estimate = valid_timeout(tool_input.get("timeout"), UNCAPPED_MS) if harness in NATIVE_HARNESSES else None
+    if estimate is None:
+        return refuse(ESTIMATE_REFUSAL)
+    if estimate > BACKGROUND_MAX_MS:
         return refuse(BACKGROUND_REFUSAL)
     program = timeout_program()
     if program is None:
         return None
-    return rewrite(dict(tool_input, command=wrapped(command, BACKGROUND_MAX_MS, program)))
+    return rewrite(dict(tool_input, command=wrapped(command, estimate, program)))
 
 
 def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Output | None:

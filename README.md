@@ -83,7 +83,8 @@ shell calls in Claude, Copilot, OpenCode and Antigravity history. A command the 
 know falls back on `baseline.json`, the timeouts the hook ships for common programs, so a new
 machine starts with them. `require_timeout.py --baseline` rebuilds that file from local history.
 A command with no bound is refused until each of its pipelines starts with `timeout <seconds>` or
-runs only builtins such as `cd`.
+runs only builtins such as `cd`. On every harness, a background command states its own timeout, two
+hours at most, because no learned timeout stands in for that estimate.
 The `clock` guard reads the request time from Copilot's session log. Copilot documents `~/.copilot/settings.json` as JSONC.
 A comment written there stops the install, so keep that file plain JSON.
 

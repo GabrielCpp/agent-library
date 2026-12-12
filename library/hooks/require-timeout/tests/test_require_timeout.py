@@ -90,12 +90,6 @@ def wrapped(command: str, seconds: int) -> dict[str, object]:
     }
 
 
-def wrapped_in_background(command: str) -> dict[str, object]:
-    output = wrapped(command, 7200)
-    output["hookSpecificOutput"]["updatedInput"]["run_in_background"] = True
-    return output
-
-
 def refusal(done: Done) -> str:
     output = output_of(done)
     assert isinstance(output, dict)
@@ -194,9 +188,33 @@ def test_a_call_with_a_timeout_passes_untouched(cache: Path) -> None:
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
-def test_a_background_call_is_wrapped_in_two_hours_and_teaches_nothing(cache: Path) -> None:
-    assert output_of(run(cache, "pytest -q", background=True)) == wrapped_in_background("pytest -q")
+def estimate_refusal(done: Done) -> bool:
+    output = output_of(done)
+    assert isinstance(output, dict)
+    decision = output["hookSpecificOutput"]
+    reason = decision["permissionDecisionReason"]
+    return decision["permissionDecision"] == "deny" and "estimate how long this background command" in reason
+
+
+@pytest.mark.parametrize("harness", [None, "opencode", "copilot", "antigravity"])
+def test_a_background_call_with_no_estimate_is_refused_on_every_harness(cache: Path, harness: str | None) -> None:
+    assert estimate_refusal(run(cache, "pytest -q", background=True, harness=harness))
+
+
+def test_a_timeout_learned_in_the_foreground_does_not_stand_in_for_a_background_estimate(cache: Path) -> None:
+    teach(cache, "pytest -q", 45_000)
+    assert estimate_refusal(run(cache, "pytest -q", background=True))
+
+
+def test_a_background_timeout_parameter_bounds_the_command_and_teaches_nothing(cache: Path) -> None:
+    expected = wrapped("pytest -q", 1800)
+    expected["hookSpecificOutput"]["updatedInput"] |= {"run_in_background": True, "timeout": 1_800_000}
+    assert output_of(run(cache, "pytest -q", timeout=1_800_000, background=True)) == expected
     assert refusal(run(cache, "pytest -q")) == "parameter"
+
+
+def test_a_background_timeout_parameter_past_two_hours_is_refused(cache: Path) -> None:
+    assert limit_refusal(run(cache, "pytest -q", timeout=7_200_001, background=True))
 
 
 def limit_refusal(done: Done) -> bool:
@@ -271,7 +289,7 @@ def test_a_timeout_that_does_not_bound_the_poll_is_refused(cache: Path, command:
     "git log --grep=until",
 ])
 def test_a_background_call_that_only_names_a_poll_word_is_not_refused_as_a_poll(cache: Path, command: str) -> None:
-    assert output_of(run(cache, command, background=True)) == wrapped_in_background(command)
+    assert estimate_refusal(run(cache, command, background=True))
 
 
 def test_the_same_command_gets_its_last_timeout(cache: Path) -> None:
@@ -380,7 +398,7 @@ def test_antigravity_refuses_untimed_command_without_auto_allow_and_suggests_lea
 
 
 def test_antigravity_refuses_an_unbounded_daemon_and_a_polling_daemon(cache: Path) -> None:
-    assert limit_refusal(run(cache, "npm run dev", background=True, harness="antigravity"))
+    assert estimate_refusal(run(cache, "npm run dev", background=True, harness="antigravity"))
     assert run(cache, "timeout 1h npm run dev", background=True, harness="antigravity").stdout == ""
     assert poll_refusal(run(cache, "until pgrep x; do sleep 1; done", background=True, harness="antigravity"))
 
