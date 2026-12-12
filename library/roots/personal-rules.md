@@ -19,7 +19,6 @@ description: "The personal rules every coding agent follows on this machine."
 - `worker` (Sonnet) takes measurements and written plans. `lookup` (Haiku)
   takes narrow read-only questions. The main model keeps design, critique,
   open-ended debugging, plan writing and the design gaps a worker reports.
-  Untyped subagents run on the main model.
 
 ## Step cost
 - Every step resends the whole conversation, so steps are what a session costs.
