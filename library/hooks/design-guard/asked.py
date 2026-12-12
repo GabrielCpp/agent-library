@@ -27,7 +27,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from contract_code import Owner, owners
+from contract_code import SOURCE_SUFFIXES, Owner, owners
 from design_guard import is_test_file, mapping, tree_folder
 from design_tree import Tree, parse_tree
 
@@ -89,17 +89,17 @@ def _staged(top: str, pathspecs: list[str]) -> list[str]:
     done = _git(top, "diff", "--cached", "--name-only", "-z", "HEAD", "--", *pathspecs)
     if done.returncode != 0:
         done = _git(top, "diff", "--cached", "--name-only", "-z", "--", *pathspecs)
-    return [p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if p.endswith(".py")]
+    return [p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if Path(p).suffix in SOURCE_SUFFIXES]
 
 
-def _python_files(base: Path, vocabulary: set[str]) -> list[str]:
-    rels = sorted(p.relative_to(base).as_posix() for p in base.rglob("*.py"))
+def _source_files(base: Path, vocabulary: set[str]) -> list[str]:
+    rels = sorted(p.relative_to(base).as_posix() for p in base.rglob("*") if p.suffix in SOURCE_SUFFIXES and p.is_file())
     return [rel for rel in rels if not is_test_file(rel, vocabulary)]
 
 
 def _after(top: str, folders: list[str], into: Path) -> None:
     listed = _git(top, "ls-files", "-z", "--", *folders).stdout
-    paths = [p for p in listed.split(b"\0") if p.endswith(b".py")]
+    paths = [p for p in listed.split(b"\0") if Path(p.decode("utf-8", errors="replace")).suffix in SOURCE_SUFFIXES]
     if paths:
         _git(top, "checkout-index", "-z", "--stdin", f"--prefix={into}/", stdin=b"\0".join(paths) + b"\0")
 
@@ -142,8 +142,8 @@ def additions(top: str, tree: Tree, folders: dict[str, str], pathspecs: list[str
             before_dir.mkdir()
             _after(top, mapped, after_dir)
             _before(top, mapped, before_dir)
-            after = owners(after_dir, _python_files(after_dir, words))
-            before = owners(before_dir, _python_files(before_dir, words))
+            after = owners(after_dir, _source_files(after_dir, words))
+            before = owners(before_dir, _source_files(before_dir, words))
             for qualified, owner in sorted(after.items()):
                 if owner.where not in touched:
                     continue

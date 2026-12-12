@@ -22,7 +22,7 @@ is to become, and no header says which. Under a folder mapped to a node, outside
 When the session changed a file under a mapped folder or a page of the tree:
 
 4. A contract item of a page that the code does not match is refused, so a design written ahead of its code is the list of what remains. `contract_code.py`
-   says how an item is held to a function's parameters, a command's flags or a name.
+   says how an item is held to a function's parameters, a command's flags or a name, in Python, Go, Rust and TypeScript.
 5. A page that lists its states is held to the class its contract item names. A state the class has
    no public method for is refused. A public method the page lists as no state is refused, unless a
    contract item of the tree states it.
@@ -59,20 +59,20 @@ from collections.abc import Collection
 from pathlib import Path
 
 from contract_code import (
+    SOURCE_SUFFIXES,
+    command_names,
     item_findings,
     read_code,
-    script_names,
     state_findings,
     surface_findings,
 )
 from design_tree import Tree, parse_node, parse_tree, unknown_words
 from public_types import public_types
 
-SOURCE_SUFFIXES = frozenset({".py", ".ts", ".tsx", ".mts", ".go", ".rs"})
 TEST_FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test"})
 LINE_NUMBER = re.compile(r":\d+")
 STATED_ITEM = re.compile(r"`[^`]+` states (?:the command )?`[^`(]+")
-TEST_ENDINGS = ("_test.py", "_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx")
+TEST_ENDINGS = ("_test.py", "_test.go", "_test.rs", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.mts", ".spec.mts")
 
 
 def _git(cwd: str | Path, *args: str) -> str | None:
@@ -205,15 +205,12 @@ def gap(root: Path, listed: list[str], tree: Tree, folders: dict[str, str]) -> l
         words = tree.vocabulary(system)
         files = [
             rel for rel in listed
-            if rel.endswith(".py") and not is_test_file(rel, words) and any(rel.startswith(f + "/") for f in mapped) and (root / rel).is_file()
+            if Path(rel).suffix in SOURCE_SUFFIXES and not is_test_file(rel, words) and any(rel.startswith(f + "/") for f in mapped) and (root / rel).is_file()
         ]
         if not files:
             continue
         code = read_code(root, files)
-        modules = {".".join(Path(rel).with_suffix("").parts[cut:]) for rel in files for cut in range(len(Path(rel).parts))}
-        for rel in listed:
-            if Path(rel).name == "pyproject.toml" and (root / rel).is_file():
-                code.literals |= script_names((root / rel).read_text(encoding="utf-8"), modules)
+        code.literals |= command_names(root, listed, files)
         pages = [node for node in tree.nodes.values() if node.system == system]
         stated = {item for node in tree.nodes.values() for item in node.operations}
         for node in pages:

@@ -1,7 +1,9 @@
-"""Hold the contract items of a design to the Python they name.
+"""Hold the contract items of a design to the code they name.
 
-A contract item is headed by a name and its arguments. `read_code` reads every Python file under the
-folders mapped to a system, outside tests, and `item_findings` judges one item against it:
+A contract item is headed by a name and its arguments. `read_code` reads every source file under the
+folders mapped to a system, outside tests, and `item_findings` judges one item against it. This file
+reads Python. `contract_go.py`, `contract_rust.py` and `contract_typescript.py` read the other three,
+and `code_model.py` says what every reader fills:
 
 - `claim(count, kind=None)` names a function, a method or a class. Its arguments are the parameters
   of one definition of that name, no more and no fewer. A class is read by its `__init__`, or by its
@@ -22,27 +24,32 @@ lists or a contract item of the tree, such as a hook the engine calls.
 variable it reads by name, is part of what an operator must know. One that no page of the system writes
 is refused, so the code grows no switch the design does not state.
 
-Folders that hold no Python are not judged.
+Folders that hold no source in one of the four languages are not judged.
 """
 
 from __future__ import annotations
 
 import ast
 import tomllib
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+import contract_go
+import contract_rust
+import contract_typescript
+from code_model import Code, Owner
 
-@dataclass
-class Code:
-    callables: dict[str, list[tuple[str, frozenset[str]]]] = field(default_factory=dict)
-    names: set[str] = field(default_factory=set)
-    literals: set[str] = field(default_factory=set)
-    flags: dict[str, str] = field(default_factory=dict)
-    environment: dict[str, str] = field(default_factory=dict)
-    inherited: dict[str, frozenset[str]] = field(default_factory=dict)
-    methods: dict[str, frozenset[str]] = field(default_factory=dict)
+PYTHON = (".py",)
+READERS = {
+    (".go",): contract_go,
+    (".rs",): contract_rust,
+    (".ts", ".tsx", ".mts"): contract_typescript,
+}
+SOURCE_SUFFIXES = frozenset(PYTHON).union(*READERS)
+
+
+def _written_in(files: list[str], suffixes: tuple[str, ...]) -> list[str]:
+    return [rel for rel in files if rel.endswith(suffixes)]
 
 
 def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
@@ -167,8 +174,7 @@ def _inherited(code: Code, classes: dict[str, list[tuple[str, ast.ClassDef]]], t
             code.methods[where] = _methods(node, classes)
 
 
-def read_code(top: Path, files: list[str]) -> Code:
-    code = Code()
+def _read_python(top: Path, files: list[str], code: Code) -> None:
     classes: dict[str, list[tuple[str, ast.ClassDef]]] = {}
     tuples: dict[str, frozenset[str]] = {}
     entries: set[str] = set()
@@ -198,7 +204,26 @@ def read_code(top: Path, files: list[str]) -> Code:
     for where, node in (one for name in sorted(entries) for one in classes.get(name, [])):
         for parameter in sorted(_class_parameters(node, classes)):
             code.flags.setdefault("--" + parameter.replace("_", "-"), where)
+
+
+def read_code(top: Path, files: list[str]) -> Code:
+    code = Code()
+    _read_python(top, _written_in(files, PYTHON), code)
+    for suffixes, reader in READERS.items():
+        reader.read(top, _written_in(files, suffixes), code)
     return code
+
+
+def command_names(top: Path, listed: list[str], files: list[str]) -> set[str]:
+    python = _written_in(files, PYTHON)
+    modules = {".".join(Path(rel).with_suffix("").parts[cut:]) for rel in python for cut in range(len(Path(rel).parts))}
+    found: set[str] = set()
+    for rel in listed:
+        if Path(rel).name == "pyproject.toml" and (top / rel).is_file():
+            found |= script_names((top / rel).read_text(encoding="utf-8"), modules)
+    for suffixes, reader in READERS.items():
+        found |= reader.commands(top, listed, _written_in(files, suffixes))
+    return found
 
 
 def script_names(text: str, modules: set[str]) -> set[str]:
@@ -269,13 +294,6 @@ def item_findings(page: str, name: str, signature: str, arguments: list[str], co
     return findings
 
 
-@dataclass
-class Owner:
-    kind: Literal["class", "function", "method"]
-    where: str
-    parameters: dict[str, int]
-
-
 def _named_parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, int]:
     spec = function.args
     named = [*spec.posonlyargs, *spec.args, *spec.kwonlyargs, *filter(None, (spec.vararg, spec.kwarg))]
@@ -305,6 +323,13 @@ def _own(owned: dict[str, Owner], name: str, kind: Literal["class", "function", 
 
 
 def owners(top: Path, files: list[str]) -> dict[str, Owner]:
+    owned = _python_owners(top, _written_in(files, PYTHON))
+    for suffixes, reader in READERS.items():
+        owned.update(reader.owners(top, _written_in(files, suffixes)))
+    return owned
+
+
+def _python_owners(top: Path, files: list[str]) -> dict[str, Owner]:
     classes: dict[str, list[tuple[str, ast.ClassDef]]] = {}
     tuples: dict[str, frozenset[str]] = {}
     modules: list[tuple[str, ast.Module]] = []

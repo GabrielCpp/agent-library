@@ -72,6 +72,8 @@ from pathlib import Path
 REQUIRED = ("never knows",)
 SYSTEM_REQUIRED = ("parts", "interfaces", "how it works")
 FOLDER_PAGES = 7
+MODIFIERS = frozenset({"mut", "ref", "readonly", "public", "private", "protected"})
+RECEIVERS = frozenset({"", "/", "self", "this", "cls"})
 INDEX_ENTRY = re.compile(r"^- \[[^\]]+\]\(([^)#\s]+)\): (.+)$")
 DEFINING = ("lexicon", "outside")
 RENAMED = {"words": "it is `## Lexicon`", "holds": "it is `## Feature`", "fails": "it is `## Failure modes`", "kinds": "a kind is a `## Lexicon` line", "relations": "the system page's `Interfaces` table states each one", "rules": "a rule is part of a `Contract` item"}
@@ -235,19 +237,25 @@ def _states(body: list[tuple[int, str]]) -> list[str]:
     return list(states)
 
 
+def _argument_name(part: str) -> str:
+    words = [w.lstrip("*&.").rstrip("?") for w in re.split(r"[=:\s]", part.strip())]
+    return next((w for w in words if w and w not in MODIFIERS), "")
+
+
 def _arguments(signature: str) -> list[str]:
     signature = signature.strip()
     if signature.startswith("("):
         depth, parts, part = 0, [], ""
         for char in signature[1 : signature.rfind(")")]:
-            depth += (char in "([{") - (char in ")]}")
+            arrow = char == ">" and part[-1:] in ("=", "-")
+            depth += (char in "([{<") - (char in ")]}>" and not arrow)
             if char == "," and depth == 0:
                 parts.append(part)
                 part = ""
             else:
                 part += char
-        names = [re.split(r"[=:\s]", p.strip().lstrip("*"))[0] for p in [*parts, part]]
-        return list(dict.fromkeys(n for n in names if n and n not in ("/", "...")))
+        names = [_argument_name(p) for p in [*parts, part]]
+        return list(dict.fromkeys(n for n in names if n and n not in RECEIVERS))
     names, before = [], ""
     for token in re.sub(r"[\[\]|]", " ", signature).split():
         if token.startswith("--"):
