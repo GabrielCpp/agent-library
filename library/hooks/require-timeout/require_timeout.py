@@ -6,10 +6,15 @@ two hours, and the agent states how long. A background call with no ``timeout`` 
 refused, so the agent estimates one, and so is a call whose ``timeout`` commands add up to more
 than two hours. On Claude and OpenCode the timeout parameter counts as the estimate, and the guard
 wraps the command in it. A timeout learned in the foreground never stands in for the estimate,
-because it stops at ten minutes. A background call that runs ``until``, ``while !`` or ``pgrep``,
+because it stops at ten minutes. A background call that runs ``until``, ``while`` or ``pgrep``,
 as a command or in a ``bash -c`` script, is refused even inside a ``timeout``: the harness already
-reports when a background command ends. Any other ``while`` must sit inside a
-``timeout <duration>`` command, because it can wait forever.
+reports when a background command ends. A ``while read`` walks its input, so it passes inside a
+``timeout <duration>`` command.
+
+A foreground loop is held too, because Claude Code moves a command that reaches its timeout to the
+background instead of ending it. An ``until`` or a ``while`` needs a ``timeout <duration>`` command
+around it on Claude and OpenCode. One that waits on ``pgrep`` is refused on every harness, because
+the pattern can match the waiting shell. A ``while read`` passes.
 
 The guard reads a command as tokens and abstracts each argument: a path becomes ``<path>``,
 a number ``<n>`` and any other quoted or odd word ``<arg>``. ``cd /a/b && git status`` has the
@@ -281,54 +286,62 @@ def well_known_ms(words: list[str]) -> int | None:
     return GIT_SUBCOMMAND_MS.get(words[index]) if index < len(words) else None
 
 
-def segment_end(tokens: list[str], start: int) -> int:
-    return next((i for i in range(start, len(tokens)) if tokens[i] in SEPARATORS), len(tokens))
+def script_commands(script: str) -> list[list[str]]:
+    """The words of each simple command in *script*, where a line break ends a command too."""
+    text = HEREDOC_BODY.sub(" ", script).replace("\\\n", " ")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    try:
+        tokens = ["\n" if "\n" in token and not token.strip("();<>|&\n") else token for token in lexer]
+    except ValueError:
+        return []
+    return [words for words, _ in simple_commands(tokens)]
 
 
-def waits_on_condition(command: str) -> bool:
-    """Whether *command* runs ``until``, ``while !`` or ``pgrep``, inside a ``timeout`` or not."""
-    for words, _ in simple_commands(tokens_of(command) or []):
+@dataclass
+class Poll:
+    """One ``until``, ``while`` or ``pgrep`` a command runs, and whether a ``timeout`` ends it."""
+
+    word: str
+    bounded: bool
+    reads: bool = False
+
+
+def polls(script: str, bounded: bool = False) -> Iterator[Poll]:
+    """Each poll *script* runs, those in a ``timeout`` or a ``bash -c`` script included."""
+    for words in script_commands(script):
         while words and (ASSIGNMENT.match(words[0]) or words[0] in COMMAND_PREFIXES):
-            if words[0] == "until" or words[:2] == ["while", "!"]:
-                return True
+            if words[0] in {"until", "while"}:
+                tested = command_words(words[1:])
+                yield Poll(words[0], bounded, reads=words[0] == "while" and tested[:1] == ["read"])
             words = words[1:]
         if not words:
             continue
         if os.path.basename(words[0]) == "pgrep":
-            return True
-        bounded = timed(words, UNCAPPED_MS)
-        if bounded is not None and waits_on_condition(shlex.join(bounded[1])):
-            return True
-        for shell, flag, script in zip(words, words[1:], words[2:]):
-            if os.path.basename(shell) in SHELLS and flag == "-c" and waits_on_condition(script):
-                return True
-    return False
-
-
-def unbounded_poll(command: str) -> bool:
-    """Whether *command* runs ``until``, ``while`` or ``pgrep`` outside a ``timeout``.
-
-    A shell script passed with ``-c`` counts as part of *command*.
-    """
-    tokens = tokens_of(command)
-    if tokens is None:
-        return False
-    at_command = True
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        if at_command and timed(tokens[index:segment_end(tokens, index)]):
-            index = segment_end(tokens, index)
+            yield Poll("pgrep", bounded)
+        inner = timed(words, UNCAPPED_MS)
+        if inner is not None:
+            yield from polls(shlex.join(inner[1]), bounded=True)
             continue
-        after_shell = index >= 2 and os.path.basename(tokens[index - 2]) in SHELLS
-        if after_shell and tokens[index - 1] == "-c" and unbounded_poll(token):
-            return True
-        if at_command and os.path.basename(token) in POLL_PROGRAMS:
-            return True
-        if not (at_command and ASSIGNMENT.match(token)):
-            at_command = token in SEPARATORS or (at_command and token in COMMAND_PREFIXES)
-        index += 1
-    return False
+        for shell, flag, body in zip(words, words[1:], words[2:]):
+            if os.path.basename(shell) in SHELLS and flag == "-c":
+                yield from polls(body, bounded)
+
+
+def poll_refusal(command: str, background: bool, harness: str) -> str | None:
+    """Why *command* may not poll the way it does, or None when nothing in it can wait forever."""
+    found = list(polls(command))
+    loops = [poll for poll in found if poll.word != "pgrep" and not poll.reads]
+    if background:
+        if any(not poll.reads for poll in found):
+            return WAIT_REFUSAL
+        return READ_REFUSAL if any(not poll.bounded for poll in found) else None
+    if loops and "pgrep" in command:
+        return PGREP_REFUSAL
+    if harness in NATIVE_HARNESSES and any(not poll.bounded for poll in loops):
+        return LOOP_REFUSAL
+    return None
 
 
 Bound = int | str | None
@@ -644,13 +657,24 @@ NATIVE_REFUSAL = (
     "Blocked: estimate how long this command will take and set the Bash 'timeout' parameter (ms)"
     " to ~2x that estimate (max 600000), or use run_in_background for long jobs. Then retry."
 )
-POLL_REFUSAL = (
-    "Blocked: this background command polls (while) and could wait forever."
-    " Wrap each poll as `timeout <duration> bash -c '...'`, set to the longest wait you accept."
+READ_REFUSAL = (
+    "Blocked: this background command polls (while read) and could wait forever."
+    " Wrap the loop as `timeout <duration> bash -c '...'`, set to the longest wait you accept."
     " Then retry."
 )
+PGREP_REFUSAL = (
+    "Blocked: this loop waits on pgrep, whose pattern can match the waiting shell itself, so it never"
+    " ends. To wait for a command, run that command itself in the background: its exit is reported to"
+    " you. For a process you did not start, use `timeout <duration> tail --pid=<pid> -f /dev/null`."
+)
+LOOP_REFUSAL = (
+    "Blocked: this loop could wait forever. The Bash 'timeout' parameter does not stop it: at the"
+    " timeout the harness moves the command to the background, where it runs with no limit. To wait for"
+    " a command, run that command itself in the background: its exit is reported to you. For any other"
+    " condition, run the loop as `timeout <duration> bash -c '...'`."
+)
 WAIT_REFUSAL = (
-    "Blocked: this background command polls for a condition (until, while ! or pgrep)."
+    "Blocked: this background command polls for a condition (until, while or pgrep)."
     " To wait for a command, run that command itself in the background: its exit is reported to you."
     " A command already in the background needs no second wait. For a process you did not start, use"
     " `timeout <duration> tail --pid=<pid> -f /dev/null`. For a server to come up, poll in the"
@@ -709,11 +733,11 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
     command = tool_input.get("command")
     if not isinstance(command, str) or not command.strip():
         return None
-    if tool_input.get("run_in_background") is True:
-        if waits_on_condition(command):
-            return refuse(WAIT_REFUSAL)
-        if unbounded_poll(command):
-            return refuse(POLL_REFUSAL)
+    background = tool_input.get("run_in_background") is True
+    reason = poll_refusal(command, background, harness)
+    if reason is not None:
+        return refuse(reason)
+    if background:
         return limit_background(tool_input, command, harness)
     native = harness in NATIVE_HARNESSES
     learned = lesson(tool_input, native)
