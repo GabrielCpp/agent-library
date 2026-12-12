@@ -43,10 +43,10 @@ import (
 )
 
 type ProfileController struct {
-    service profile.Service  // Interface, not concrete type
+    service ProfileService  // the interface this controller declares, as `go-di` states
 }
 
-func NewProfileController(service profile.Service) *ProfileController {
+func NewProfileController(service ProfileService) *ProfileController {
     return &ProfileController{service: service}
 }
 

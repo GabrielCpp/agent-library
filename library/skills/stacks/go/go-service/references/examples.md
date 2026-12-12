@@ -52,10 +52,6 @@ func (s *Service) GetByUserID(ctx context.Context, userID string) (*domain.Profi
 
     profile, err := s.repo.FindByUserID(ctx, userID)
     if err != nil {
-        s.logger.Error("failed to get profile",
-            zap.String("userID", userID),
-            zap.Error(err),
-        )
         return nil, ErrNotFound
     }
 
@@ -99,10 +95,6 @@ func (s *Service) Update(ctx context.Context, userID string, input UpdateInput) 
 
     // Persist
     if err := s.repo.Set(ctx, *profile); err != nil {
-        s.logger.Error("failed to update profile",
-            zap.String("profileID", profile.ID),
-            zap.Error(err),
-        )
         return nil, err
     }
 

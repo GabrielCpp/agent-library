@@ -102,13 +102,15 @@ func (c *Container) close() {
 // api/cmd/{{ template.go_cli_name | default("appctl") }}/root.go
 package main
 
-var (
+// Root flags in one private struct, never package-level vars
+type rootFlags struct {
     cfgFile string
     dryRun  bool
     verbose bool
-)
+}
 
 func newRootCmd(metadata binaryMetadata) *cobra.Command {
+    flags := &rootFlags{}
     root := &cobra.Command{
         Use:           "{{ template.go_cli_name | default("appctl") }}",
         Short:         "Platform operator CLI",
@@ -116,12 +118,12 @@ func newRootCmd(metadata binaryMetadata) *cobra.Command {
         SilenceErrors: true,  // main.go is the single error printer
     }
 
-    root.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default ~/.{{ template.go_cli_name | default("appctl") }}/config.yaml)")
-    root.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "print what would happen without making changes")
-    root.PersistentFlags().BoolVar(&verbose, "verbose", false, "enable verbose output")
+    root.PersistentFlags().StringVar(&flags.cfgFile, "config", "", "config file (default ~/.{{ template.go_cli_name | default("appctl") }}/config.yaml)")
+    root.PersistentFlags().BoolVar(&flags.dryRun, "dry-run", false, "print what would happen without making changes")
+    root.PersistentFlags().BoolVar(&flags.verbose, "verbose", false, "enable verbose output")
 
     root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
-        cfg, err := loadConfig(cfgFile)
+        cfg, err := loadConfig(flags.cfgFile)
         if err != nil {
             return err
         }
@@ -129,6 +131,7 @@ func newRootCmd(metadata binaryMetadata) *cobra.Command {
         if err != nil {
             return err
         }
+        c.DryRun = flags.dryRun
         cmd.SetContext(withContainer(cmd.Context(), c))
         return nil
     }
@@ -277,7 +280,7 @@ func runProfilesCreate(cmd *cobra.Command, f *profilesCreateFlags) error {
         return err
     }
 
-    if dryRun {
+    if c.DryRun {
         fmt.Fprintf(cmd.OutOrStdout(), "[dry-run] would create profile for %s\n", f.userID)
         return nil
     }
@@ -296,7 +299,7 @@ func runProfilesCreate(cmd *cobra.Command, f *profilesCreateFlags) error {
 - `RunE` is a one-liner delegating to `runXxx(cmd, flags)`.
 - Output → `cmd.OutOrStdout()`. Errors → `return fmt.Errorf("context: %w", err)`.
 - Never `os.Exit`, `log.Fatal`, or print + return the same error.
-- Check `dryRun` before any mutation.
+- Check `c.DryRun` before any mutation. The root command copies its flags onto the container.
 
 ---
 

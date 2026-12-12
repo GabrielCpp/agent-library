@@ -44,10 +44,6 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*domain.Profil
 
     // 4. Persist
     if err := s.repo.Set(ctx, profile); err != nil {
-        s.logger.Error("failed to create profile",
-            zap.String("userID", input.UserID),
-            zap.Error(err),
-        )
         return nil, err
     }
 
@@ -97,10 +93,6 @@ func (s *Service) Update(ctx context.Context, userID string, input UpdateInput) 
 
     // 5. Persist
     if err := s.repo.Set(ctx, *profile); err != nil {
-        s.logger.Error("failed to update profile",
-            zap.String("profileID", profile.ID),
-            zap.Error(err),
-        )
         return nil, err
     }
 
@@ -126,10 +118,6 @@ func (s *Service) Archive(ctx context.Context, userID string) error {
     profile.UpdatedAt = time.Now()
 
     if err := s.repo.Set(ctx, *profile); err != nil {
-        s.logger.Error("failed to archive profile",
-            zap.String("profileID", profile.ID),
-            zap.Error(err),
-        )
         return err
     }
 
@@ -161,10 +149,6 @@ func (s *Service) ListMatches(ctx context.Context, userID string, opts ListOptio
         Limit:  opts.Limit,
     })
     if err != nil {
-        s.logger.Error("failed to list matches",
-            zap.String("userID", userID),
-            zap.Error(err),
-        )
         return nil, err
     }
 

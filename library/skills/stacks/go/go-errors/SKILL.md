@@ -17,7 +17,9 @@ for the struct fields, sentinels, factories, and `ProblemType*` URI constants.
 - **Never** construct `&exceptions.HTTPError{...}` inline, call `http.Error` directly,
   hardcode a problem-type URI, or return raw infrastructure errors (e.g. a database driver error) from
   a controller. Use a sentinel or factory + `exceptions.WriteError`.
-- **Never** both log and re-return the same error — pick one.
+- **Never** log an error and return it. A service or a repository returns the error with its
+  cause and logs nothing. The controller is the boundary: it logs the cause once and answers
+  with an opaque `HTTPError`.
 - Services/repositories return plain or domain errors; only **controllers** map them to
   `HTTPError`.
 

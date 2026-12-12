@@ -63,7 +63,7 @@ HTTP Request → Controller → Service → Repository → Database
 ### 2. Dependency Injection Only
 
 - **All wiring**: Happens in `internal/app/container.go`
-- **No globals**: No singletons, no package-level variables
+- **No globals**: No singletons, no package-level variables. One exception: the `exceptions` package keeps the logger `SetLogger` hands it at wiring, as `go-errors` states
 - **Pattern**: `Infrastructure → Repository → Service → Controller → Server`
 
 ### 3. Layer Boundaries Are Sacred

@@ -17,7 +17,7 @@ internal/core/services/profile/service.go ← defines StorageClient interface
 internal/app/container.go                ← wires storageClient → service
 ```
 
-**Never** import `internal/io/storage` from `internal/core/`. The service defines its own interface.
+`internal/core/` imports two value structs from `internal/io/storage`, `SignedURLOptions` and `SignedURLResult`, and nothing else. **Never** import the `ObjectStorage` type or its constructor there. The service defines its own interface.
 
 ## StorageClient interface
 

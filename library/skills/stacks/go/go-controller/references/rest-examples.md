@@ -135,11 +135,16 @@ import (
     "github.com/yourorg/project/pkg/api"
 )
 
-type ProfileController struct {
-    service *profile.Service
+type ProfileService interface {
+    GetByUserID(ctx context.Context, userID string) (*domain.Profile, error)
+    Update(ctx context.Context, userID string, input profile.UpdateInput) (*domain.Profile, error)
 }
 
-func NewProfileController(service *profile.Service) *ProfileController {
+type ProfileController struct {
+    service ProfileService
+}
+
+func NewProfileController(service ProfileService) *ProfileController {
     return &ProfileController{service: service}
 }
 

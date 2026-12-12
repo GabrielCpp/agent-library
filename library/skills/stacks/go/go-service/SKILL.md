@@ -86,10 +86,6 @@ func (s *Service) GetByUserID(ctx context.Context, userID string) (*domain.Profi
     // 2. Repository query
     profile, err := s.repo.FindByUserID(ctx, userID)
     if err != nil {
-        s.logger.Error("failed to get profile",
-            zap.String("userID", userID),
-            zap.Error(err),
-        )
         return nil, ErrNotFound
     }
 
@@ -139,17 +135,14 @@ func (s *Service) GetByUserID(ctx context.Context, userID string) (*domain.Profi
 }
 ```
 
-### Log Errors Before Returning
+### Wrap an error, never log it
+
+A service returns the failure with its cause and writes no log line for it. The controller is the boundary. It logs the cause once, as `go-errors` states.
 
 ```go
 func (s *Service) Update(ctx context.Context, userID string, input UpdateInput) (*domain.Profile, error) {
     if err := s.repo.Set(ctx, *profile); err != nil {
-        s.logger.Error("failed to update profile",
-            zap.String("userID", userID),
-            zap.String("profileID", profile.ID),
-            zap.Error(err),
-        )
-        return nil, err  // Return error after logging
+        return nil, fmt.Errorf("update profile %s: %w", profile.ID, err)
     }
     return profile, nil
 }

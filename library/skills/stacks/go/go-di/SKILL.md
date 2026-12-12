@@ -60,7 +60,7 @@ return &Container{
 
 ## Constructor injection
 
-All dependencies are received via constructor. No `init()` side-effects, no package-level singletons, no `sync.Once` patterns outside of `NewContainer`.
+All dependencies are received via constructor. No `init()` side-effects, no package-level singletons, no `sync.Once` patterns outside of `NewContainer`. The one package-level value is the `exceptions` logger that `NewContainer` sets through `SetLogger`.
 
 ```go
 // Correct
