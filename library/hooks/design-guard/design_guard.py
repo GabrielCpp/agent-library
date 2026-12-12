@@ -21,8 +21,11 @@ is to become, and no header says which. Under a folder mapped to a node, outside
 
 When the session changed a file under a mapped folder or a page of the tree:
 
-4. A contract item of a page that the code does not match is refused, so a design written ahead of its code is the list of what remains. `contract_code.py`
-   says how an item is held to a function's parameters, a command's flags or a name, in Python, Go, Rust and TypeScript.
+4. A contract item of a page that the code does not match is refused. `contract_code.py` says how an
+   item is held to a function's parameters, a command's flags or a name, in Python, Go, Rust and
+   TypeScript. The refusal lists what the work broke apart from what HEAD already lacked. The first
+   list is to fix. The second is a design written ahead of its code: the session builds the items
+   its task names and leaves the others.
 5. A page that lists its states is held to the class its contract item names. A state the class has
    no public method for is refused. A public method the page lists as no state is refused, unless a
    contract item of the tree states it.
@@ -239,14 +242,19 @@ def widened_gap(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
     if not any(rel.startswith(f + "/") for rel in changed_files(top, staged=True) for f in folders):
         return []
     after = gap(Path(top), (_git(top, "ls-files", "-z") or "").split("\0"), tree, folders)
+    before = head_gap(top, tree, folders)
+    return [f for f in after if _item(f) not in before]
+
+
+def head_gap(top: str, tree: Tree, folders: dict[str, str]) -> set[str]:
     with tempfile.TemporaryDirectory() as before_dir:
         archive = subprocess.run(["git", "-C", top, "archive", "HEAD", "--", *folders], capture_output=True, check=False)
         if archive.returncode != 0:
-            return after
+            return set()
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
             tar.extractall(before_dir, filter="data")
-        before = {_item(f) for f in gap(Path(before_dir), (_git(top, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0"), tree, folders)}
-    return [f for f in after if _item(f) not in before]
+        listed = (_git(top, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0")
+        return {_item(f) for f in gap(Path(before_dir), listed, tree, folders)}
 
 
 def commit_findings(cwd: str) -> list[str]:
@@ -295,15 +303,26 @@ def stop_decision(payload: dict[str, object]) -> str | None:
         return None
     tree = parse_tree(folder)
     folders = mapping(top)
-    findings = (code_findings(top, tree, folders) + contract_findings(top, tree, folders) if folders else []) + tree_findings(tree)
-    if not findings:
-        return None
-    lines = "\n".join(f"{n}. {f}" for n, f in enumerate(findings, 1))
-    return (
-        f"The work leaves the system design tree at `{folder}`:\n{lines}\n"
-        "Fix each one in the code. Name each one you leave in your reply, under the heading `Design drift`, "
-        "because this stop passes the second time and the operator reads only your reply."
-    )
+    stated = contract_findings(top, tree, folders) if folders else []
+    before = head_gap(top, tree, folders) if stated else set()
+    waiting = list({_item(f): f for f in stated if _item(f) in before}.values())
+    broken = [f for f in stated if _item(f) not in before]
+    findings = (code_findings(top, tree, folders) if folders else []) + broken + tree_findings(tree)
+    parts: list[str] = []
+    if findings:
+        lines = "\n".join(f"{n}. {f}" for n, f in enumerate(findings, 1))
+        parts.append(
+            f"The work leaves the system design tree at `{folder}`:\n{lines}\n"
+            "Fix each one in the code. Name each one you leave in your reply, under the heading `Design drift`, "
+            "because this stop passes the second time and the operator reads only your reply."
+        )
+    if waiting:
+        lines = "\n".join(f"- {f}" for f in waiting)
+        parts.append(
+            f"The system design tree at `{folder}` states what the code did not hold before this work:\n{lines}\n"
+            "Build each one your task names, and say in your reply which ones you built. The others wait for the work that owns them."
+        )
+    return "\n\n".join(parts) or None
 
 
 def main() -> int:

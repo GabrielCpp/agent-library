@@ -519,3 +519,25 @@ def test_a_commit_passes_over_code_whose_name_no_page_states_until_it_adds_a_fil
     (world["code"] / "src" / "coder" / "findings" / "checks.py").write_text("def walk():\n    return 1\n", encoding="utf-8")
     code, said = commit(world)
     assert code == 1 and "`src/coder/findings` holds changed code, `findings/checks.py`" in said
+
+
+SPEC = "### `spec(work)`\n\nSpecifies.\n\nFor the operator.\n\n- `work`: the work.\n"
+
+
+def test_an_item_unbuilt_before_the_work_is_listed_apart_from_what_the_work_broke(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(rules=CHECK + "\n" + SPEC), encoding="utf-8")
+    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    checks = world["code"] / "src" / "coder" / "checks.py"
+    checks.write_text("def check(story):\n    return [story]\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None
+    assert "Fix each one" not in reason
+    waiting = reason.split("did not hold before this work:")[1]
+    assert "states `spec(" in waiting and "Build each one your task names" in waiting
+    checks.write_text("def check():\n    return []\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None
+    broken, waiting = reason.split("did not hold before this work:")
+    assert "states `check`" in broken and "states `spec(" not in broken and "Fix each one" in broken
+    assert "states `spec(" in waiting and "states `check`" not in waiting
