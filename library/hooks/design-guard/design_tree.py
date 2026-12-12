@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Parse a product's system design tree and say what it names.
+"""Parse a repository's system design tree and say what it names.
 
-The tree is the folder `<product>/system-design/` in the artifacts folder. It holds one page per
+The tree is the folder `systems/` beside the repository's service books. It holds one page per
 system, such as `workhorse.md`, and a folder of the same name with one page per concept of that
 system, such as `workhorse/run.md`. Concept pages sit side by side. A concept is an idea a person
 meets, never a code package, so a concept page holds no folder of its own. Pages tie concepts
@@ -399,6 +399,8 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
                     findings.append(f"{rel}:{number}: `{link}` is no page of the tree")
                     continue
                 node.links.append(target.relative_to(root.resolve()).as_posix().removesuffix(".md"))
+            if section == "shape":
+                continue
             node.cited += [(number, c) for c in _cited(line)]
             if section in DEFINING or section == "invariants":
                 continue

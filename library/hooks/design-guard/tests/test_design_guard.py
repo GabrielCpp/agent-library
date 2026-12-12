@@ -69,9 +69,10 @@ def world(tmp_path: Path) -> dict[str, Path]:
     artifacts = tmp_path / "artifacts"
     product = artifacts / "products" / "acme"
     (product / "manuals").mkdir(parents=True)
-    (product / "system-design" / "coder" / "manuals").mkdir(parents=True)
-    (product / "system-design" / "coder" / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
-    (product / "system-design" / "coder.md").write_text(
+    systems = artifacts / "services" / "acme" / "systems"
+    (systems / "coder" / "manuals").mkdir(parents=True)
+    (systems / "coder" / "manuals" / "steps.md").write_text(MANUAL, encoding="utf-8")
+    (systems / "coder.md").write_text(
         DESIGN.format(rules=CHECK), encoding="utf-8"
     )
     git(artifacts, "init", "-q")
@@ -79,9 +80,9 @@ def world(tmp_path: Path) -> dict[str, Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "ostler"
-    fake.write_text(f"#!/bin/sh\necho {product / 'manuals' / 'probe.md'}\n", encoding="utf-8")
+    fake.write_text(f'#!/bin/sh\nif [ "$4" = systems ]; then echo {systems}; else echo {product / "manuals" / "probe.md"}; fi\n', encoding="utf-8")
     fake.chmod(0o755)
-    return {"code": code, "product": product, "bin": bin_dir}
+    return {"code": code, "product": product, "systems": systems, "bin": bin_dir}
 
 
 def stop(world: dict[str, Path], active: bool = False) -> str | None:
@@ -101,7 +102,7 @@ def stop(world: dict[str, Path], active: bool = False) -> str | None:
 
 
 def design(world: dict[str, Path]) -> Path:
-    return world["product"] / "system-design" / "coder.md"
+    return world["systems"] / "coder.md"
 
 
 def test_a_clean_worktree_stops(world: dict[str, Path]) -> None:
@@ -114,6 +115,13 @@ def test_a_file_and_types_in_the_designs_words_stop(world: dict[str, Path]) -> N
     )
     (world["code"] / "src" / "coder" / "__init__.py").write_text("", encoding="utf-8")
     assert stop(world) is None
+
+
+def test_a_product_that_keeps_its_pages_beside_its_manuals_is_still_read(world: dict[str, Path]) -> None:
+    world["systems"].rename(world["product"] / "system-design")
+    (world["code"] / "src" / "coder" / "advisor.py").write_text("def advise():\n    pass\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and "`src/coder/advisor.py` is named with `advisor`" in reason
 
 
 def test_a_new_file_named_outside_the_design_is_sent_back(world: dict[str, Path]) -> None:
@@ -167,7 +175,7 @@ def test_a_folder_mapped_to_a_missing_node_is_sent_back(world: dict[str, Path]) 
 
 
 def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
-    (world["product"] / "system-design" / "index.md").write_text(
+    (world["systems"] / "index.md").write_text(
         "# Index\n\nStablemate runs stories.\n\n"
         "## Never knows\n\nThe code.\n\n## Lexicon\n\n- **Story**: one piece of work.\n",
         encoding="utf-8",
@@ -313,7 +321,7 @@ def test_a_new_term_in_a_current_node_is_named_to_the_operator(world: dict[str, 
 )
 def test_a_contract_item_is_held_to_the_code(world: dict[str, Path], source: str, item: str, refused: str | None) -> None:
     design(world).write_text(DESIGN.format(rules=item), encoding="utf-8")
-    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "checks.py").write_text(source, encoding="utf-8")
     reason = stop(world)
@@ -322,7 +330,7 @@ def test_a_contract_item_is_held_to_the_code(world: dict[str, Path], source: str
 
 def test_a_folder_the_design_names_is_code_whatever_tests_are_called(world: dict[str, Path]) -> None:
     design(world).write_text(DESIGN.format(rules="### `spec(work)`\n\nSpecifies.\n\nFor the operator.\n"), encoding="utf-8")
-    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "spec").mkdir()
     (world["code"] / "src" / "coder" / "spec" / "spec.py").write_text("class Spec:\n    work: str\n", encoding="utf-8")
@@ -335,7 +343,7 @@ def test_a_folder_the_design_names_is_code_whatever_tests_are_called(world: dict
 @pytest.mark.parametrize(("target", "refused"), [("coder.checks:main", None), ("other.checks:main", "`coder.md` states the command `check`, and the code never names it.")])
 def test_a_command_is_named_by_the_script_that_starts_the_code(world: dict[str, Path], target: str, refused: str | None) -> None:
     design(world).write_text(DESIGN.format(rules="### `check --step NAME`\n\nJudges.\n\nFor the operator.\n\n- `--step NAME`: the step.\n"), encoding="utf-8")
-    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "pyproject.toml").write_text(f'[project.scripts]\ncheck = "{target}"\n', encoding="utf-8")
     (world["code"] / "src" / "coder" / "checks.py").write_text("class Step:\n    step: str\n\nmain = entry_point(Step)\n", encoding="utf-8")
@@ -427,7 +435,7 @@ TABLE = "| [State](coder.md) | Does |\n| --- | --- |\n| start | picks a step |\n
 )
 def test_a_page_that_lists_its_states_is_held_to_the_class(world: dict[str, Path], feature: str, source: str, refused: str | None) -> None:
     design(world).write_text(FLOW.format(feature=feature), encoding="utf-8")
-    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "checks.py").write_text(source, encoding="utf-8")
     reason = stop(world)
@@ -526,7 +534,7 @@ SPEC = "### `spec(work)`\n\nSpecifies.\n\nFor the operator.\n\n- `work`: the wor
 
 def test_an_item_unbuilt_before_the_work_is_listed_apart_from_what_the_work_broke(world: dict[str, Path]) -> None:
     design(world).write_text(DESIGN.format(rules=CHECK + "\n" + SPEC), encoding="utf-8")
-    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     commit_all(world["product"].parents[1])
     checks = world["code"] / "src" / "coder" / "checks.py"
     checks.write_text("def check(story):\n    return [story]\n", encoding="utf-8")
@@ -541,3 +549,21 @@ def test_an_item_unbuilt_before_the_work_is_listed_apart_from_what_the_work_brok
     broken, waiting = reason.split("did not hold before this work:")
     assert "states `check`" in broken and "states `spec(" not in broken and "Fix each one" in broken
     assert "states `spec(" in waiting and "states `check`" not in waiting
+
+
+def test_a_type_that_moves_to_a_new_file_of_its_system_is_not_gained(world: dict[str, Path]) -> None:
+    design(world).write_text(DESIGN.format(rules="### `spec(work)`\n\nSpecifies.\n\nFor the operator.\n"), encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    old = world["code"] / "src" / "coder" / "spec.py"
+    old.write_text("class Budget:\n    pass\n", encoding="utf-8")
+    commit_all(world["product"].parents[1])
+    commit_all(world["code"])
+    old.unlink()
+    (world["code"] / "src" / "coder" / "spec").mkdir()
+    new = world["code"] / "src" / "coder" / "spec" / "spec.py"
+    new.write_text("class Spec:\n    work: str\n\nclass Budget:\n    pass\n", encoding="utf-8")
+    first = stop(world)
+    assert first is None, first
+    new.write_text("class Spec:\n    work: str\n\nclass Budget:\n    pass\n\nclass Ledger:\n    pass\n", encoding="utf-8")
+    reason = stop(world)
+    assert reason is not None and "gains the type `Ledger`" in reason and "Budget" not in reason

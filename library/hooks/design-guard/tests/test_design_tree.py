@@ -442,3 +442,11 @@ def test_a_concept_borrowed_with_no_link_is_refused(tree: Path) -> None:
 def test_a_system_that_names_no_other_system_outside_owes_it_no_link(tree: Path) -> None:
     (tree / "groom.md").write_text(page("Groom", "Shows a run.", "\n## Flow\n\nIt shows each play as it ends.\n"), encoding="utf-8")
     assert run("check", str(tree)).stdout.startswith("ok")
+
+
+def test_a_shape_claim_cites_a_skill_and_names_a_family_no_page_defines(tree: Path) -> None:
+    system = tree / "ostler.md"
+    claim = '\n## Shape\n\n- **Structure**: one module per page, per `code-organization` "One page, one module".\n  - Language: Python\n'
+    system.write_text(system.read_text(encoding="utf-8") + claim, encoding="utf-8")
+
+    assert run("check", str(tree)).returncode == 0

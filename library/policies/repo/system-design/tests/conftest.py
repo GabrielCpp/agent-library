@@ -30,14 +30,15 @@ def code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git: Callable[..., Non
     git(code, "add", "-A")
     git(code, "commit", "-qm", "base")
     product = tmp_path / "artifacts" / "products" / "acme"
-    (product / "system-design").mkdir(parents=True)
-    (product / "system-design" / "coder.md").write_text(DESIGN, encoding="utf-8")
+    systems = tmp_path / "artifacts" / "services" / "acme" / "systems"
+    systems.mkdir(parents=True)
+    (systems / "coder.md").write_text(DESIGN, encoding="utf-8")
     git(tmp_path / "artifacts", "init", "-q")
     git(tmp_path / "artifacts", "add", "-A")
     git(tmp_path / "artifacts", "commit", "-qm", "base")
     fake = tmp_path / "bin" / "ostler"
     fake.parent.mkdir()
-    fake.write_text(f"#!/bin/sh\necho {product / 'manuals' / 'probe.md'}\n", encoding="utf-8")
+    fake.write_text(f'#!/bin/sh\nif [ "$4" = systems ]; then echo {systems}; else echo {product / "manuals" / "probe.md"}; fi\n', encoding="utf-8")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))

@@ -26,7 +26,7 @@ ITEM = "### `{heading}`\n\nJudges.\n\nFor the operator.\n\n- `work`: the work.\n
 
 def _state(world: dict[str, Path], heading: str) -> None:
     guard.design(world).write_text(guard.DESIGN.format(rules=ITEM.format(heading=heading)), encoding="utf-8")
-    (world["product"] / "system-design" / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
+    (world["systems"] / "coder" / "manuals" / "steps.md").write_text("# Steps\n", encoding="utf-8")
     guard.commit_all(world["product"].parents[1])
 
 

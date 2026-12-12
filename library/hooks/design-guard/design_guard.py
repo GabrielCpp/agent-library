@@ -44,7 +44,7 @@ code can reach a design written ahead of it one commit at a time. Nothing passes
 The hook refuses a stop once. A stop it already sent back passes, so a session never loops. The
 refusal tells the session to name each finding it leaves in its reply, under the heading
 `Design drift`, so the operator reads what the second stop let through. The tree
-comes from `ostler -C <cwd> path manual`: it is `system-design/` beside the product's `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
+comes from `ostler -C <cwd> path systems`: it is `systems/` beside the repository's service books. A product that has not moved its pages there is read from `system-design/` beside its `manuals/`. Each system keeps its own manuals in `<system>/manuals/`.
 With no ostler, no tree or no `[design-guard]` table, the stop passes.
 """
 
@@ -83,10 +83,10 @@ def _git(cwd: str | Path, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def tree_folder(cwd: str) -> Path | None:
+def asked_path(cwd: str, *what: str) -> Path | None:
     try:
         done = subprocess.run(
-            ["ostler", "-C", cwd, "path", "manual", "design-guard"],
+            ["ostler", "-C", cwd, "path", *what],
             capture_output=True,
             text=True,
             check=False,
@@ -96,7 +96,17 @@ def tree_folder(cwd: str) -> Path | None:
         return None
     if done.returncode != 0 or not done.stdout.strip():
         return None
-    folder = Path(done.stdout.strip()).parent.parent / "system-design"
+    return Path(done.stdout.strip())
+
+
+def tree_folder(cwd: str) -> Path | None:
+    systems = asked_path(cwd, "systems")
+    if systems is not None and systems.is_dir():
+        return systems
+    manual = asked_path(cwd, "manual", "design-guard")
+    if manual is None:
+        return None
+    folder = manual.parent.parent / "system-design"
     return folder if folder.is_dir() else None
 
 
@@ -142,10 +152,21 @@ def changed_files(top: str, staged: bool) -> list[str]:
     return sorted(set(names.split("\0")) - {""})
 
 
+def held_types(top: str, folder: str) -> set[str]:
+    listed = _git(top, "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", folder) or ""
+    held: set[str] = set()
+    for rel in listed.split("\0"):
+        suffix = Path(rel).suffix
+        if suffix in SOURCE_SUFFIXES:
+            held |= public_types(suffix, _git(top, "show", f"HEAD:{rel}") or "")
+    return held
+
+
 def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = False) -> list[str]:
     findings: list[str] = []
     loose: dict[tuple[str, str, str], list[str]] = {}
     free = unmapped(top)
+    moved: dict[str, set[str]] = {}
     for rel in changed_files(top, staged):
         disk = Path(top) / rel
         suffix = Path(rel).suffix
@@ -183,6 +204,10 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str], staged: bool = 
         if not reported and not (staged and before is not None) and not head.startswith("__") and not tree.ties(node.name, head):
             loose.setdefault((folder, head, node.system), []).append(inner)
         gained = public_types(suffix, disk.read_text(encoding="utf-8")) - public_types(suffix, before or "")
+        if gained and before is None:
+            if folder not in moved:
+                moved[folder] = held_types(top, folder)
+            gained -= moved[folder]
         for name in sorted(gained):
             missing = unknown_words(name, words)
             if set(missing) - reported:
