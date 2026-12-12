@@ -85,6 +85,8 @@ machine starts with them. `require_timeout.py --baseline` rebuilds that file fro
 A command with no bound is refused until each of its pipelines starts with `timeout <seconds>` or
 runs only builtins such as `cd`. On every harness, a background command states its own timeout, two
 hours at most, because no learned timeout stands in for that estimate.
+A background command that runs `until`, `while !` or `pgrep` is refused, because the harness already
+reports when a background command ends.
 The `clock` guard reads the request time from Copilot's session log. Copilot documents `~/.copilot/settings.json` as JSONC.
 A comment written there stops the install, so keep that file plain JSON.
 

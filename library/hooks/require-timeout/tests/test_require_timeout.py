@@ -227,7 +227,7 @@ def limit_refusal(done: Done) -> bool:
 @pytest.mark.parametrize("command", [
     "timeout 3h pytest -q",
     "timeout 90m pytest -q; timeout 31m make check",
-    "timeout 3h bash -c 'until pgrep -f server; do sleep 5; done'",
+    "timeout 3h bash -c 'while kill -0 4242; do sleep 5; done'",
 ])
 def test_a_background_call_that_may_run_past_two_hours_is_refused(cache: Path, command: str) -> None:
     assert limit_refusal(run(cache, command, background=True))
@@ -243,7 +243,7 @@ def poll_refusal(done: Done) -> bool:
     output = output_of(done)
     assert isinstance(output, dict)
     decision = output["hookSpecificOutput"]
-    return decision["permissionDecision"] == "deny" and "timeout <duration>" in decision["permissionDecisionReason"]
+    return decision["permissionDecision"] == "deny" and "background command polls" in decision["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize("command", [
@@ -263,14 +263,32 @@ def test_a_background_poll_is_refused_on_every_harness(cache: Path, harness: str
 
 
 @pytest.mark.parametrize("command", [
-    "timeout 2h bash -c 'until pgrep -f server; do sleep 5; done'",
+    "timeout 2h bash -c 'while kill -0 4242; do sleep 5; done'",
+    "timeout 1h tail --pid=4242 -f /dev/null",
     "timeout -k 10 90m sh -c 'while true; do make check; sleep 60; done'",
-    "timeout 10m pgrep -f vite",
-    "timeout 3s bash -c 'until pgrep x; do sleep 1; done'; echo \"exit=$?\"",
+    "timeout 3s bash -c 'while true; do sleep 1; done'; echo \"exit=$?\"",
     "cd /repo && FOO=1 timeout 1h bash -c 'while true; do sleep 1; done' && timeout 5m make report",
 ])
 def test_a_background_poll_inside_a_timeout_passes(cache: Path, command: str) -> None:
     done = run(cache, command, background=True)
+    assert (done.returncode, done.stdout) == (0, ""), done.stderr
+
+
+@pytest.mark.parametrize("harness", [None, "copilot", "antigravity"])
+@pytest.mark.parametrize("command", [
+    "timeout 10m bash -c 'until curl -sf localhost:8080; do sleep 2; done'",
+    "timeout 10m bash -c 'while ! curl -sf localhost:8080; do sleep 2; done'",
+    "timeout 10m bash -c 'while pgrep -f pytest; do sleep 2; done'",
+    "timeout 10m pgrep -f vite",
+    "cd /repo && FOO=1 timeout 5m bash -c 'sleep 1; until test -e done; do sleep 1; done' && make report",
+])
+def test_a_background_wait_on_a_condition_is_refused_even_inside_a_timeout(
+        cache: Path, command: str, harness: str | None) -> None:
+    assert poll_refusal(run(cache, command, background=True, harness=harness))
+
+
+def test_a_foreground_wait_on_a_condition_passes_with_a_timeout(cache: Path) -> None:
+    done = run(cache, "until curl -sf localhost:8080; do sleep 2; done", timeout=60_000)
     assert (done.returncode, done.stdout) == (0, ""), done.stderr
 
 
