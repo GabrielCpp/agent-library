@@ -1,6 +1,7 @@
 ---
 name: go-architecture
 description: "Go backend layering (hexagonal): cmd, internal/app, internal/core, internal/io, pkg/api, port purity, domain types. Load when deciding which package code belongs in, reviewing a cross-layer import, or checking core for infra leaks."
+commit_lint: rules/lint.yml
 applyTo: 'api/**/*.go'
 tags: [go, backend, standards]
 ---

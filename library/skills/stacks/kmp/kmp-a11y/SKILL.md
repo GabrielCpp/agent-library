@@ -1,6 +1,7 @@
 ---
 name: kmp-a11y
 description: "Compose Multiplatform accessibility: TalkBack, VoiceOver, content descriptions, roles, semantics, touch targets, font scaling. Load when building or reviewing an interactive composable, icon button, form field, screen title or test finder."
+commit_lint: rules/lint.yml
 applyTo: '**/ui/**/*.kt,**/designsystem/**/*.kt'
 tags: [kmp, mobile, standards]
 ---

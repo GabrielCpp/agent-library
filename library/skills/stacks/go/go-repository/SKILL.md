@@ -1,6 +1,7 @@
 ---
 name: go-repository
 description: "Go persistence: generic db.Repository, entities.go storage tags, named constructors, Criteria, Get, Set, Update, Filter, Transaction, schema evolution, test builders. Load when writing or changing a repository, entity, query or field."
+commit_lint: rules/lint.yml
 applyTo: 'api/internal/io/db/**/*.go'
 tags: [go, backend, standards]
 ---

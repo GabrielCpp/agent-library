@@ -1,0 +1,37 @@
+id: flutter-architecture-plain-view-state
+language: dart
+message: this view model state is a plain class. Declare it as a Freezed `abstract class` with `@freezed`
+note: 'per `flutter-architecture` "Screens And View Models"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart']
+rule:
+  kind: class_declaration
+  all:
+    - has:
+        field: name
+        kind: identifier
+        regex: '^[A-Z]\w*ViewState$'
+    - not:
+        has:
+          kind: annotation
+          regex: '^@[Ff]reezed'
+    - not:
+        has:
+          kind: superclass
+          regex: '^extends\s+(Consumer)?State\s*<'
+metadata:
+  bad:
+    - |
+      class ProfileViewState {
+        const ProfileViewState({required this.name});
+        final String name;
+      }
+  good:
+    - |
+      @freezed
+      abstract class ProfileViewState with _$ProfileViewState {
+        const factory ProfileViewState({required String name}) = _ProfileViewState;
+      }
+    - |
+      class ProfileViewState extends State<ProfileView> {
+        Widget build(BuildContext context) => body;
+      }

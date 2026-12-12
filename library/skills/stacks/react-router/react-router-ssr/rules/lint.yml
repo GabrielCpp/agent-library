@@ -1,0 +1,86 @@
+id: react-router-ssr-render-to-string-in-server-entry-tsx
+language: tsx
+message: the server entry calls renderToString. Stream with renderToPipeableStream or renderToReadableStream, or the client never hydrates
+note: per `react-router-ssr` "Rules"
+files: ['**/entry.server.tsx']
+rule:
+  pattern: renderToString($$$ARGS)
+metadata:
+  path: app/entry.server.tsx
+  bad:
+    - |
+      const html = renderToString(<ServerRouter context={ctx} url={request.url} />);
+  good:
+    - |
+      const { pipe } = renderToPipeableStream(<ServerRouter context={ctx} url={request.url} />, {
+        onAllReady() {
+          pipe(body);
+        },
+      });
+    - |
+      const { styles } = extractCriticalToChunks(html);
+---
+id: react-router-ssr-emotion-compat-in-client-tsx
+language: tsx
+message: this client entry sets Emotion compat to true. Use a plain browser cache, because compat can leave MUI classes with no CSS
+note: 'per `react-router-ssr` "Emotion cache in SPA mode, plain browser cache, never compat"'
+files: ['**/entry.client.tsx']
+rule:
+  any:
+    - pattern: $CACHE.compat = true
+    - kind: pair
+      has:
+        field: key
+        regex: ^compat$
+      all:
+        - has:
+            field: value
+            kind: 'true'
+metadata:
+  path: app/entry.client.tsx
+  bad:
+    - |
+      const cache = createEmotionCache();
+      cache.compat = true;
+    - |
+      const cache = createCache({ key: "mui", compat: true });
+  good:
+    - |
+      const cache = createEmotionCache();
+    - |
+      const cache = createCache({ key: "mui", insertionPoint });
+---
+id: react-router-ssr-emotion-compat-in-cache-factory-typescript
+language: typescript
+message: this cache factory sets Emotion compat to true. Use a plain browser cache, because compat can leave MUI classes with no CSS
+note: 'per `react-router-ssr` "Emotion cache in SPA mode, plain browser cache, never compat"'
+files: ['**/createEmotionCache.ts']
+rule:
+  any:
+    - pattern: $CACHE.compat = true
+    - kind: pair
+      has:
+        field: key
+        regex: ^compat$
+      all:
+        - has:
+            field: value
+            kind: 'true'
+metadata:
+  path: app/emotion/createEmotionCache.ts
+  bad:
+    - |
+      export function createEmotionCache() {
+        const cache = createCache({ key: "mui" });
+        cache.compat = true;
+        return cache;
+      }
+    - |
+      export const createEmotionCache = () => createCache({ key: "mui", compat: true });
+  good:
+    - |
+      export function createEmotionCache() {
+        return createCache({ key: "mui", insertionPoint });
+      }
+    - |
+      export const compat = false;

@@ -1,6 +1,7 @@
 ---
 name: flutter-forms
 description: "Flutter forms and validation: Freezed form state, validationErrors, isSubmitting, TextFormField, dirty tracking. Load when building or reviewing an edit or create form, field validation, or a submit button's loading and error behaviour."
+commit_lint: rules/lint.yml
 applyTo: 'app/lib/features/**/screens/**/*.dart,app/lib/features/**/widgets/**/*.dart,app/lib/features/**/providers/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

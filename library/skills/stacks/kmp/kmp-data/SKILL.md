@@ -1,6 +1,7 @@
 ---
 name: kmp-data
 description: "Kotlin Multiplatform data layer: Ktor, kotlinx.serialization DTOs, Room, DataStore, repositories, migrations. Load when adding or changing an API call, DTO, entity, DAO, migration, repository or cache, or when a screen must work offline."
+commit_lint: rules/lint.yml
 applyTo: '**/data/**/*.kt,**/schemas/**'
 tags: [kmp, mobile, standards]
 ---

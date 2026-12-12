@@ -1,6 +1,7 @@
 ---
 name: python-htmx-accessibility
 description: "Accessibility for HTMX, server-rendered HTML and vanilla-JS apps: semantic templates, ARIA, focus after hx-swap, aria-live, command palettes. Load when writing Jinja or HTML templates in HTMX, or fixing lost focus."
+commit_lint: rules/lint.yml
 applyTo: "**/templates/**/*.html,**/assets/**/*.js"
 tags: [python, web, standards]
 ---

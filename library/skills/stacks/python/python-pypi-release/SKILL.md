@@ -1,6 +1,7 @@
 ---
 name: python-pypi-release
 description: "Releasing Python packages with release-please and PyPI Trusted Publishing (OIDC). Load when setting up releasing, changing .release-please-config.json, publishing a monorepo, or diagnosing a release that produced an empty or incomplete PR."
+commit_lint: rules/lint.yml
 applyTo: ".release-please-config.json,.release-please-manifest.json,.github/workflows/release.yml,**/pyproject.toml"
 tags: [release, ci]
 ---

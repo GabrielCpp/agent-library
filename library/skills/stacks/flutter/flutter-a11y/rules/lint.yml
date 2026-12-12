@@ -1,0 +1,131 @@
+id: flutter-a11y-shrunk-tap-target
+language: dart
+message: this control shrinks its tap target below 48dp. Remove `MaterialTapTargetSize.shrinkWrap`
+note: 'per `flutter-a11y` "Perceivable state"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  kind: member_expression
+  regex: '^MaterialTapTargetSize\.shrinkWrap$'
+metadata:
+  bad:
+    - |
+      final style = ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+  good:
+    - |
+      final style = ButtonStyle(tapTargetSize: MaterialTapTargetSize.padded);
+    - |
+      final style = ButtonStyle(padding: EdgeInsets.zero);
+---
+id: flutter-a11y-icon-button-unnamed
+language: dart
+message: this icon button has no name for assistive tech. Add `tooltip`, wrap it in `Semantics(label:)`, or set the icon's `semanticLabel`
+note: 'per `flutter-a11y` "Name"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^IconButton$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^IconButton$'
+  all:
+    - not:
+        has:
+          kind: arguments
+          has:
+            kind: named_argument
+            has:
+              kind: label
+              regex: '^tooltip:'
+    - not:
+        has:
+          stopBy: end
+          kind: label
+          regex: '^semanticLabel:'
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: call_expression
+              has:
+                field: function
+                kind: identifier
+                regex: '^(Semantics|Tooltip)$'
+            - kind: const_object_expression
+              has:
+                field: type
+                regex: '^(Semantics|Tooltip)$'
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return IconButton(icon: Icon(Icons.delete), onPressed: onDelete);
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return IconButton(icon: Icon(Icons.delete), tooltip: 'Delete', onPressed: onDelete);
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Semantics(label: 'Delete', child: IconButton(icon: Icon(Icons.delete), onPressed: onDelete));
+      }
+---
+id: flutter-a11y-hint-as-label
+language: dart
+message: this field names itself only with `hintText`, which vanishes on input. Add `labelText`
+note: 'per `flutter-a11y` "Name"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^InputDecoration$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^InputDecoration$'
+  all:
+    - has:
+        kind: arguments
+        has:
+          kind: named_argument
+          has:
+            kind: label
+            regex: '^hintText:'
+    - not:
+        has:
+          kind: arguments
+          has:
+            kind: named_argument
+            has:
+              kind: label
+              regex: '^(labelText|label):'
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: call_expression
+              has:
+                field: function
+                kind: identifier
+                regex: '^Semantics$'
+            - kind: const_object_expression
+              has:
+                field: type
+                regex: '^Semantics$'
+metadata:
+  bad:
+    - |
+      final decoration = InputDecoration(hintText: 'Name');
+  good:
+    - |
+      final decoration = InputDecoration(labelText: 'Name', hintText: 'Jane');
+    - |
+      final decoration = InputDecoration(label: Text('Name'), hintText: 'Jane');

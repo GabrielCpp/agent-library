@@ -1,6 +1,7 @@
 ---
 name: flutter-theme
 description: "Flutter theming: AppColors, AppTypography, AppSpacing, AppRadius, AppTheme, ColorScheme, Material 3. Load when replacing a hardcoded colour, size or radius with a token, adding a token, or checking dark mode."
+commit_lint: rules/lint.yml
 applyTo: 'app/lib/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

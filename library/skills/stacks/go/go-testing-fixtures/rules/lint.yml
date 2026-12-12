@@ -1,0 +1,85 @@
+id: go-testing-fixtures-live-value-in-builder
+language: go
+message: this builder reads the clock or makes a random ID. Use a fixed timestamp or ID so the fixture is deterministic
+note: per `go-testing-fixtures` "Builders — building data"
+files: ['**/*_test_helpers.go']
+rule:
+  kind: call_expression
+  regex: '^(time\.Now|uuid\.New|uuid\.NewString)\('
+  inside:
+    kind: function_declaration
+    stopBy: end
+    has:
+      field: name
+      regex: '^(Must)?Build'
+metadata:
+  path: testenv/builders/user_test_helpers.go
+  bad:
+    - |
+      package builders
+
+      func BuildUser(in User) (User, error) {
+          def := User{CreatedAt: time.Now()}
+          return def, mergo.Merge(&def, in, mergo.WithOverride)
+      }
+  good:
+    - |
+      package builders
+
+      func BuildUser(in User) (User, error) {
+          def := User{CreatedAt: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)}
+          return def, mergo.Merge(&def, in, mergo.WithOverride)
+      }
+    - |
+      package builders
+
+      func NewServiceHarness(t *testing.T) *Service {
+          t.Helper()
+          t.Cleanup(func() {})
+          return NewService(clock{now: time.Now()})
+      }
+---
+id: go-testing-fixtures-harness-without-cleanup
+language: go
+message: this harness registers no t.Cleanup. Register one, even when teardown is empty, so cleanup has a home
+note: per `go-testing-fixtures` "Harnesses — wiring dependencies"
+files: ['**/*_test_helpers.go']
+rule:
+  kind: function_declaration
+  all:
+    - has:
+        field: name
+        regex: '^New\w*Harness$'
+    - not:
+        has:
+          kind: call_expression
+          stopBy: end
+          regex: '^t\.Cleanup\('
+
+metadata:
+  path: testenv/harness/service_test_helpers.go
+  bad:
+    - |
+      package harness
+
+      func NewServiceHarness(t *testing.T, preload []User) *Service {
+          t.Helper()
+          return NewService(newFakeStore(preload))
+      }
+  good:
+    - |
+      package harness
+
+      func NewServiceHarness(t *testing.T, preload []User) *Service {
+          t.Helper()
+          svc := NewService(newFakeStore(preload))
+          t.Cleanup(func() {})
+          return svc
+      }
+    - |
+      package harness
+
+      func NewUserFixture(t *testing.T) User {
+          t.Helper()
+          return User{ID: 1}
+      }

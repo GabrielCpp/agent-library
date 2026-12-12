@@ -1,0 +1,42 @@
+id: go-server-embedded-controller
+language: go
+message: this struct embeds a controller. Hold it in a named field and delegate each method explicitly
+note: per `go-server` "Delegation methods"
+ignores: ['**/*_test.go']
+rule:
+  kind: field_declaration
+  all:
+    - not: { has: { field: name, kind: field_identifier } }
+    - has:
+        field: type
+        kind: qualified_type
+        has: { field: package, regex: '^controllers$' }
+metadata:
+  bad:
+    - |
+      package app
+
+      type Server struct {
+          api.Unimplemented
+          *controllers.OrdersController
+      }
+    - |
+      package app
+
+      type Server struct {
+          controllers.OrdersController
+      }
+  good:
+    - |
+      package app
+
+      type Server struct {
+          api.Unimplemented
+          orders *controllers.OrdersController
+      }
+    - |
+      package app
+
+      type Server struct {
+          api.Unimplemented
+      }

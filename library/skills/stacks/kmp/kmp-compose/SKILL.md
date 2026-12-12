@@ -1,6 +1,7 @@
 ---
 name: kmp-compose
 description: "Compose Multiplatform screen rules: route and stateless screen, state hoisting, lazy list keys, Res resources, typed navigation. Load when writing a composable, screen, navigation destination or string resource, or on recomposition."
+commit_lint: rules/lint.yml
 applyTo: '**/ui/**/*.kt,**/App.kt,**/composeResources/**'
 tags: [kmp, mobile, standards]
 ---

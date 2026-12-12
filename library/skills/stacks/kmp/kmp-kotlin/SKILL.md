@@ -1,6 +1,7 @@
 ---
 name: kmp-kotlin
 description: "Kotlin rules for multiplatform code: null handling, sealed interfaces, data classes, coroutines, dispatchers, JVM-only APIs in commonMain. Load when writing or reviewing Kotlin in a multiplatform module, or a build fails on a java import."
+commit_lint: rules/lint.yml
 applyTo: '**/*.kt'
 tags: [kmp, mobile, standards]
 ---

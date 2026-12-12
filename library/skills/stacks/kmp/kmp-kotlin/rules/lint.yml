@@ -1,0 +1,264 @@
+id: kmp-kotlin-non-null-assertion
+language: kotlin
+message: this `!!` throws an unnamed NullPointerException. Use `?.`, `?:`, `requireNotNull(x) { "why" }` or `checkNotNull`
+note: per `kmp-kotlin` "Nulls and types"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  pattern: $A!!
+metadata:
+  bad:
+    - |
+      fun title(note: Note?): String = note!!.title
+  good:
+    - |
+      fun title(note: Note?): String = requireNotNull(note) { "note is loaded before the screen opens" }.title
+    - |
+      fun title(note: Note?): String? = note?.title
+    - |
+      fun flag(ready: Boolean): Boolean = !ready
+---
+id: kmp-kotlin-broad-catch
+language: kotlin
+message: this catch takes Exception or Throwable and swallows CancellationException. Catch the narrowest type, or rethrow cancellation first
+note: per `kmp-kotlin` "Errors"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: catch_block
+  has:
+    kind: user_type
+    regex: '^(java\.lang\.|kotlin\.)?(Exception|Throwable)$'
+  not:
+    any:
+      - regex: CancellationException
+      - follows:
+          kind: catch_block
+          regex: CancellationException
+          stopBy: end
+metadata:
+  bad:
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: Exception) {
+              report(e)
+          }
+      }
+  good:
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: CancellationException) {
+              throw e
+          } catch (e: Exception) {
+              report(e)
+          }
+      }
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: IOException) {
+              report(e)
+          }
+      }
+---
+id: kmp-kotlin-unowned-scope
+language: kotlin
+message: this launches in a scope with no owner. Use `viewModelScope`, or a scope the constructor receives
+note: per `kmp-kotlin` "Coroutines"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  any:
+    - kind: simple_identifier
+      regex: '^GlobalScope$'
+      not:
+        inside:
+          kind: import_header
+          stopBy: end
+    - kind: navigation_expression
+      has:
+        kind: call_expression
+        has:
+          kind: simple_identifier
+          regex: '^CoroutineScope$'
+      all:
+        - has:
+            kind: navigation_suffix
+            regex: '^\.(launch|async)$'
+metadata:
+  bad:
+    - |
+      fun refresh() {
+          GlobalScope.launch { sync() }
+      }
+    - |
+      fun refresh() {
+          CoroutineScope(Dispatchers.Default).launch { sync() }
+      }
+  good:
+    - |
+      class NotesViewModel : ViewModel() {
+          fun refresh() {
+              viewModelScope.launch { sync() }
+          }
+      }
+    - |
+      class Syncer(private val scope: CoroutineScope) {
+          private val job = CoroutineScope(Dispatchers.Default)
+          fun refresh() {
+              scope.launch { sync() }
+          }
+      }
+---
+id: kmp-kotlin-platform-import-in-common
+language: kotlin
+message: this import does not exist in common code. Put the call behind a port and use the multiplatform library in its place
+note: per `kmp-kotlin` "Common code boundaries"
+files: ['**/commonMain/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+(java|javax|android|platform|org\.json|com\.google\.gson|com\.squareup\.moshi)\.'
+metadata:
+  path: shared/src/commonMain/kotlin/app/Orders.kt
+  bad:
+    - |
+      import java.util.UUID
+      val id = UUID.randomUUID()
+    - |
+      import platform.Foundation.NSDate
+  good:
+    - |
+      import kotlin.uuid.Uuid
+      import kotlinx.coroutines.flow.Flow
+    - |
+      import com.example.app.platform.LinkOpener
+      import androidx.compose.runtime.Composable
+---
+id: kmp-kotlin-println-in-common
+language: kotlin
+message: println is not logging in common code. Write to the logger port
+note: per `kmp-kotlin` "Common code boundaries"
+files: ['**/commonMain/**/*.kt']
+rule:
+  kind: call_expression
+  has:
+    kind: simple_identifier
+    regex: '^println$'
+    nthChild: 1
+metadata:
+  path: shared/src/commonMain/kotlin/app/Orders.kt
+  bad:
+    - |
+      fun place() {
+          println("placed")
+      }
+  good:
+    - |
+      fun place(log: Logger) {
+          log.info("placed")
+      }
+    - |
+      fun place(printer: Printer) {
+          printer.println("placed")
+      }
+---
+id: kmp-kotlin-public-mutable-holder
+language: kotlin
+message: this mutable collection or flow is visible outside its class. Make it private and expose List, Set, Map or StateFlow
+note: per `kmp-kotlin` "Nulls and types"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: property_declaration
+  inside:
+    kind: class_body
+  any:
+    - has:
+        kind: call_expression
+        has:
+          kind: simple_identifier
+          regex: '^(MutableStateFlow|mutableListOf|mutableSetOf|mutableMapOf)$'
+          nthChild: 1
+    - has:
+        kind: variable_declaration
+        has:
+          kind: user_type
+          has:
+            kind: type_identifier
+            regex: '^(MutableStateFlow|MutableList|MutableSet|MutableMap)$'
+  not:
+    has:
+      kind: modifiers
+      regex: '\b(private|protected|override)\b'
+metadata:
+  bad:
+    - |
+      class NotesViewModel {
+          val state = MutableStateFlow(0)
+      }
+    - |
+      class Cart {
+          val lines: MutableList<Line> = ArrayList()
+      }
+  good:
+    - |
+      class NotesViewModel {
+          private val _state = MutableStateFlow(0)
+          val state: StateFlow<Int> = _state
+      }
+    - |
+      class Cart {
+          fun lines(): List<Line> {
+              val acc = mutableListOf<Line>()
+              return acc
+          }
+      }
+---
+id: kmp-kotlin-global-state
+language: kotlin
+message: this holds mutable state in a top-level property or an object. Keep state in a view model, a repository or the database
+note: per `kmp-kotlin` "Global state"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: property_declaration
+  any:
+    - inside:
+        kind: source_file
+    - inside:
+        kind: class_body
+        inside:
+          kind: object_declaration
+  all:
+    - any:
+        - has:
+            kind: binding_pattern_kind
+            regex: '^var$'
+        - has:
+            kind: call_expression
+            has:
+              kind: simple_identifier
+              regex: '^(MutableStateFlow|mutableListOf|mutableSetOf|mutableMapOf|HashMap|ArrayList|mutableStateOf)$'
+              nthChild: 1
+    - not:
+        has:
+          kind: modifiers
+          regex: '\b(const|lateinit)\b'
+metadata:
+  bad:
+    - |
+      object Session {
+          var token: String? = null
+      }
+    - |
+      val cache = mutableMapOf<String, Note>()
+  good:
+    - |
+      object Defaults {
+          const val PAGE_SIZE = 20
+          val title = "Notes"
+      }
+    - |
+      class Cart {
+          private var total = 0
+      }

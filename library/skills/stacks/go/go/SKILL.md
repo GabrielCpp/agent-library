@@ -1,6 +1,7 @@
 ---
 name: go
 description: "Entry point for Go API work: core rules, decision trees, lint and test gate, map of sibling go skills (architecture, controllers, services, repositories, DI, errors, OpenAPI, storage, CLI, testing). Load first when starting any Go API task."
+commit_lint: rules/lint.yml
 applyTo: 'api/**/*.go'
 tags: [go, backend, standards, entrypoint]
 ---

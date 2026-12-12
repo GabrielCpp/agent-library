@@ -1,6 +1,7 @@
 ---
 name: react-native-styling
 description: "React Native styling: `StyleSheet.create`, `useStyles(theme)`, Paper `useTheme()`, design tokens, safe areas, keyboard overlap. Load when writing or reviewing screen layout, theme usage or styles, or replacing inline styles and hex colors."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_native_path | default("app") }}/src/**/*.ts,{{ template.react_native_path | default("app") }}/src/**/*.tsx'
 tags: [react-native, mobile, standards]
 ---

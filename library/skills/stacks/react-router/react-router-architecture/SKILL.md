@@ -1,6 +1,7 @@
 ---
 name: react-router-architecture
 description: "React Router web app structure: route registry, components, hooks, `useServices()`, GraphQL operations, Apollo local state, MUI `sx` tokens, `useT()`. Load when adding or changing a route, component, hook, service or GraphQL operation."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.ts,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.tsx'
 tags: [react-router, web, standards]
 ---

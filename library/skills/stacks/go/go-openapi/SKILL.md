@@ -1,6 +1,7 @@
 ---
 name: go-openapi
 description: "Go OpenAPI contract and codegen: openapi.yaml, oapi-codegen v2, make generate, operationId and schema naming. Load when editing openapi.yaml, debugging make generate, or adding or renaming an operation, schema or parameter."
+commit_lint: rules/lint.yml
 applyTo: 'api/pkg/api/openapi.yaml,api/pkg/api/*.gen.go,api/Makefile'
 tags: [go, backend, codegen]
 ---

@@ -1,0 +1,73 @@
+id: kmp-design-system-raw-color
+language: kotlin
+message: this builds a raw color outside the design system. Read `MaterialTheme.colorScheme.<role>`, or add the color to the color scheme
+note: per `kmp-design-system` "Tokens"
+ignores: ['**/designsystem/**', '**/theme/**', '**/*Theme*.kt', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^Color$'
+        nthChild: 1
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            regex: '^0[xX]'
+metadata:
+  bad:
+    - |
+      val tint = Color(0xFF112233)
+  good:
+    - |
+      val tint = MaterialTheme.colorScheme.primary
+    - |
+      val faded = tint.copy(alpha = 0.5f)
+---
+id: kmp-design-system-raw-font-size
+language: kotlin
+message: this sets a raw sp size outside the design system. Read `MaterialTheme.typography.<role>`
+note: per `kmp-design-system` "Tokens"
+ignores: ['**/designsystem/**', '**/theme/**', '**/*Theme*.kt', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: navigation_expression
+  has:
+    kind: navigation_suffix
+    regex: '^\.sp$'
+  any:
+    - has:
+        kind: integer_literal
+        nthChild: 1
+    - has:
+        kind: real_literal
+        nthChild: 1
+metadata:
+  bad:
+    - |
+      val style = TextStyle(fontSize = 14.sp)
+  good:
+    - |
+      val style = MaterialTheme.typography.bodyMedium
+    - |
+      val size = base.sp
+---
+id: kmp-design-system-raw-corner
+language: kotlin
+message: this builds a rounded corner with a raw dp value outside the design system. Read `MaterialTheme.shapes.<size>`
+note: per `kmp-design-system` "Tokens"
+ignores: ['**/designsystem/**', '**/theme/**', '**/*Theme*.kt', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  regex: '^RoundedCornerShape\([^)]*[0-9]\.dp'
+metadata:
+  bad:
+    - |
+      val shape = RoundedCornerShape(8.dp)
+  good:
+    - |
+      val shape = MaterialTheme.shapes.medium
+    - |
+      val shape = RoundedCornerShape(radius)

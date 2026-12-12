@@ -1,0 +1,79 @@
+id: flutter-testing-mockito
+language: dart
+message: this file imports mockito. Mock with `mocktail`
+note: 'per `flutter-testing` "Mocking with mocktail"'
+rule:
+  kind: configurable_uri
+  regex: 'package:mockito/'
+metadata:
+  bad:
+    - |
+      import 'package:mockito/mockito.dart';
+  good:
+    - |
+      import 'package:mocktail/mocktail.dart';
+    - |
+      import 'package:flutter_test/flutter_test.dart';
+---
+id: flutter-testing-patrol
+language: dart
+message: this file imports Patrol. Drive end-to-end flows with Maestro under `maestro_flows/`
+note: 'per `flutter-testing` "Test directories"'
+rule:
+  kind: configurable_uri
+  regex: 'package:patrol'
+metadata:
+  bad:
+    - |
+      import 'package:patrol/patrol.dart';
+  good:
+    - |
+      import 'package:flutter_test/flutter_test.dart';
+    - |
+      import 'package:integration_test/integration_test.dart';
+---
+id: flutter-testing-real-time-wait
+language: dart
+message: this test waits on real time. Call `tester.pump()` or `tester.pump(duration)` to move the fake clock
+note: 'per `flutter-testing` "Widget tests"'
+files: ['**/test/**/*.dart', '**/integration_test/**/*.dart']
+rule:
+  kind: call_expression
+  all:
+    - any:
+        - has:
+            field: function
+            kind: member_expression
+            regex: '^Future(<[^>]*>)?\.delayed$'
+        - has:
+            field: function
+            kind: identifier
+            regex: '^sleep$'
+    - not:
+        has:
+          kind: arguments
+          has:
+            kind: member_expression
+            regex: '^Duration\.zero$'
+metadata:
+  path: test/orders_test.dart
+  bad:
+    - |
+      void main() {
+        testWidgets('waits', (tester) async {
+          await Future.delayed(const Duration(seconds: 1));
+        });
+      }
+  good:
+    - |
+      void main() {
+        testWidgets('waits', (tester) async {
+          await tester.pump(const Duration(seconds: 1));
+        });
+      }
+    - |
+      void main() {
+        testWidgets('flushes', (tester) async {
+          await Future.delayed(Duration.zero);
+        });
+      }

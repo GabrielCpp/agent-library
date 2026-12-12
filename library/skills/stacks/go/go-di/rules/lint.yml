@@ -1,0 +1,30 @@
+id: go-di-init-function
+language: go
+message: this file declares `init()`. Build the dependency in a constructor and wire it in `NewContainer`
+note: per `go-di` "Constructor injection"
+files: ['**/internal/**/*.go']
+ignores: ['**/*_test.go', '**/*.gen.go', '**/mocks/**', '**/internal/testenv/**']
+rule:
+  pattern: 'func init() { $$$ }'
+metadata:
+  path: api/internal/app/container.go
+  bad:
+    - |
+      package app
+
+      var globalService *Service
+
+      func init() {
+          globalService = NewService()
+      }
+  good:
+    - |
+      package app
+
+      func NewContainer() *Container {
+          return &Container{Service: NewService()}
+      }
+    - |
+      package app
+
+      func initLogger() {}

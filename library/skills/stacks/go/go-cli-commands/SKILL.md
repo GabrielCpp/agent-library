@@ -1,6 +1,7 @@
 ---
 name: go-cli-commands
 description: "Go Cobra command authoring: flags, container.go, root.go, main.go, envconfig config, RunE, dry-run, output and errors, command tests. Load when writing or changing a Cobra command, its flags, output or tests inside a CLI."
+commit_lint: rules/lint.yml
 applyTo: 'api/cmd/**/*.go'
 tags: [go, cli, standards]
 ---

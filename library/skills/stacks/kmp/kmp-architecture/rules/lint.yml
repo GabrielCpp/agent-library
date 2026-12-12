@@ -1,0 +1,108 @@
+id: kmp-architecture-domain-imports-framework
+language: kotlin
+message: the domain package imports only Kotlin and coroutines. Move the framework code to `data` or `ui`
+note: per `kmp-architecture` "Import directions"
+files: ['**/commonMain/**/domain/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+(io\.ktor|androidx\.room|androidx\.compose|org\.jetbrains\.compose|([a-z0-9_]+\.)+(data|ui)\.)'
+metadata:
+  path: shared/src/commonMain/kotlin/app/feature/notes/domain/Note.kt
+  bad:
+    - |
+      import io.ktor.client.HttpClient
+    - |
+      import app.feature.notes.data.NoteDao
+  good:
+    - |
+      import kotlinx.coroutines.flow.Flow
+      import app.feature.tags.domain.Tag
+    - |
+      import kotlinx.datetime.Instant
+---
+id: kmp-architecture-ui-imports-data
+language: kotlin
+message: the ui package never imports `data`, Ktor or Room. Take the repository interface from `domain`
+note: per `kmp-architecture` "Import directions"
+files: ['**/commonMain/**/ui/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+(io\.ktor|androidx\.room|([a-z0-9_]+\.)+data\.)'
+metadata:
+  path: shared/src/commonMain/kotlin/app/feature/notes/ui/NotesViewModel.kt
+  bad:
+    - |
+      import app.feature.notes.data.RoomNotesRepository
+    - |
+      import androidx.room.RoomDatabase
+  good:
+    - |
+      import app.feature.notes.domain.NotesRepository
+      import androidx.compose.ui.Modifier
+    - |
+      import androidx.datastore.preferences.core.Preferences
+---
+id: kmp-architecture-data-imports-ui
+language: kotlin
+message: the data package never imports Compose or `ui`. Return domain models and let the screen draw them
+note: per `kmp-architecture` "Import directions"
+files: ['**/commonMain/**/data/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+(androidx\.compose|org\.jetbrains\.compose|([a-z0-9_]+\.)+ui\.)'
+metadata:
+  path: shared/src/commonMain/kotlin/app/feature/notes/data/RoomNotesRepository.kt
+  bad:
+    - |
+      import androidx.compose.runtime.Composable
+    - |
+      import app.feature.notes.ui.NotesViewModel
+  good:
+    - |
+      import app.feature.notes.domain.Note
+      import io.ktor.client.HttpClient
+    - |
+      import androidx.room.Dao
+---
+id: kmp-architecture-designsystem-imports-feature
+language: kotlin
+message: the design system never imports a feature. Pass the value in as a parameter
+note: per `kmp-architecture` "Import directions"
+files: ['**/commonMain/**/designsystem/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+([a-z0-9_]+\.)*feature\.'
+metadata:
+  path: shared/src/commonMain/kotlin/app/designsystem/AppButton.kt
+  bad:
+    - |
+      import app.feature.notes.domain.Note
+  good:
+    - |
+      import androidx.compose.material3.Button
+    - |
+      import app.designsystem.AppSpacing
+---
+id: kmp-architecture-koin-component
+language: kotlin
+message: this class resolves its dependencies from Koin and hides them. Take them as constructor parameters
+note: per `kmp-architecture` "Composition root"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: delegation_specifier
+  has:
+    kind: user_type
+    regex: '^KoinComponent$'
+metadata:
+  bad:
+    - |
+      class NotesSync : KoinComponent {
+          private val repository: NotesRepository by inject()
+      }
+  good:
+    - |
+      class NotesSync(private val repository: NotesRepository)
+    - |
+      class NotesSync : Syncer {
+          fun run() = Unit
+      }

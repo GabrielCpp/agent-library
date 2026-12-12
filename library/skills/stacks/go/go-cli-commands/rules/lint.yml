@@ -1,0 +1,278 @@
+id: go-cli-commands-exit-outside-main
+language: go
+message: this code exits the process outside main. Return the error and let main print it once and exit
+note: per `go-cli-commands` "commands/<group>.go — anatomy"
+files: ['**/cmd/**/*.go']
+ignores: ['**/*_test.go']
+rule:
+  kind: call_expression
+  regex: '^(os\.Exit|log\.Fatal|log\.Fatalf|log\.Fatalln)\('
+  not:
+    inside:
+      kind: function_declaration
+      stopBy: end
+      has:
+        field: name
+        regex: '^main$'
+metadata:
+  path: cmd/appctl/commands/profiles.go
+  bad:
+    - |
+      package main
+
+      func runProfilesCreate(cmd *cobra.Command, f *flags) error {
+          if f.userID == "" {
+              os.Exit(1)
+          }
+          return nil
+      }
+    - |
+      package main
+
+      func runProfilesList(cmd *cobra.Command) error {
+          log.Fatalf("list: %v", errBoom)
+          return nil
+      }
+  good:
+    - |
+      package main
+
+      func runProfilesCreate(cmd *cobra.Command, f *flags) error {
+          if f.userID == "" {
+              return fmt.Errorf("create profile: user id is required")
+          }
+          return nil
+      }
+    - |
+      package main
+
+      func main() {
+          if err := newRootCmd().ExecuteContext(context.Background()); err != nil {
+              fmt.Fprintf(os.Stderr, "error: %v\n", err)
+              os.Exit(1)
+          }
+      }
+---
+id: go-cli-commands-execute-without-context
+language: go
+message: this root command runs with Execute. Use ExecuteContext so commands receive the context
+note: per `go-cli-commands` "main.go"
+files: ['**/cmd/**/*.go']
+ignores: ['**/*_test.go']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: selector_expression
+        all:
+          - has:
+              field: field
+              regex: '^Execute$'
+          - has:
+              field: operand
+              regex: '^(root|rootCmd|newRootCmd\(.*\))$'
+    - has:
+        field: arguments
+        regex: '^\(\)$'
+metadata:
+  path: cmd/appctl/main.go
+  bad:
+    - |
+      package main
+
+      func main() {
+          if err := newRootCmd().Execute(); err != nil {
+              os.Exit(1)
+          }
+      }
+  good:
+    - |
+      package main
+
+      func main() {
+          if err := newRootCmd().ExecuteContext(context.Background()); err != nil {
+              os.Exit(1)
+          }
+      }
+    - |
+      package main
+
+      func run(job runner) error {
+          return job.Execute()
+      }
+---
+id: go-cli-commands-underscore-in-flag-name
+language: go
+message: this flag name has an underscore. Name flags in kebab-case, for example --user-id
+note: per `go-cli-commands` "Command naming conventions"
+files: ['**/cmd/**/*.go']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: selector_expression
+        has:
+          field: operand
+          regex: 'Flags\(\)$'
+    - any:
+        - all:
+            - has:
+                field: function
+                has:
+                  field: field
+                  regex: '^(String|Bool|Int|Int64|Uint|Float64|Duration|StringSlice|StringArray|Count)P?$'
+            - has:
+                field: arguments
+                has:
+                  kind: interpreted_string_literal
+                  nthChild: 1
+                  regex: '^"[a-z0-9-]*_[a-z0-9_-]*"$'
+        - all:
+            - has:
+                field: function
+                has:
+                  field: field
+                  regex: '^(String|Bool|Int|Int64|Uint|Float64|Duration|StringSlice|StringArray|Count)VarP?$'
+            - has:
+                field: arguments
+                has:
+                  kind: interpreted_string_literal
+                  nthChild: 2
+                  regex: '^"[a-z0-9-]*_[a-z0-9_-]*"$'
+metadata:
+  path: cmd/appctl/commands/profiles.go
+  bad:
+    - |
+      package main
+
+      func newCmd(f *flags) {
+          cmd.Flags().StringVar(&f.userID, "user_id", "", "user")
+      }
+    - |
+      package main
+
+      func newCmd() {
+          cmd.PersistentFlags().Bool("dry_run", false, "dry run")
+      }
+  good:
+    - |
+      package main
+
+      func newCmd(f *flags) {
+          cmd.Flags().StringVar(&f.userID, "user-id", "", "user")
+      }
+    - |
+      package main
+
+      func newCmd(f *flags) {
+          cmd.Flags().StringVar(&f.userID, "user-id", "default_value", "Identity_provider user ID")
+          cmd.Flags().String("mode", "a_b", "x_y")
+      }
+---
+id: go-cli-commands-print-and-return-error
+language: go
+message: this code prints an error and returns the same error, so it prints twice. Return it with context and let main print it once
+note: per `go-cli-commands` "Error handling"
+files: ['**/cmd/**/*.go']
+rule:
+  pattern:
+    context: 'func f() error { return $E }'
+    selector: return_statement
+  follows:
+    any:
+      - pattern:
+          context: 'func f() { fmt.Fprintf(os.Stderr, $F, $E) }'
+          selector: expression_statement
+      - pattern:
+          context: 'func f() { fmt.Fprintln(os.Stderr, $E) }'
+          selector: expression_statement
+      - pattern:
+          context: 'func f() { fmt.Fprintf(cmd.ErrOrStderr(), $F, $E) }'
+          selector: expression_statement
+metadata:
+  path: cmd/appctl/commands/profiles.go
+  bad:
+    - |
+      package main
+
+      func run() error {
+          err := step()
+          if err != nil {
+              fmt.Fprintf(os.Stderr, "error: %v\n", err)
+              return err
+          }
+          return nil
+      }
+  good:
+    - |
+      package main
+
+      func run() error {
+          err := step()
+          if err != nil {
+              return fmt.Errorf("step: %w", err)
+          }
+          return nil
+      }
+    - |
+      package main
+
+      func run(cmd *cobra.Command) error {
+          err := step()
+          if err != nil {
+              fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+              return nil
+          }
+          return nil
+      }
+---
+id: go-cli-commands-ldflags-version-variable
+language: go
+message: this package variable holds version metadata for -ldflags. Read it from runtime/debug.ReadBuildInfo instead
+note: per `go-cli-commands` "main.go"
+files: ['**/cmd/**/*.go']
+ignores: ['**/*_test.go']
+rule:
+  kind: var_spec
+  has:
+    field: name
+    regex: '^(version|commit|Version|Commit)$'
+  not:
+    inside:
+      any:
+        - kind: function_declaration
+        - kind: method_declaration
+        - kind: func_literal
+      stopBy: end
+metadata:
+  path: cmd/appctl/main.go
+  bad:
+    - |
+      package main
+
+      var version = "dev"
+    - |
+      package main
+
+      var (
+          commit string
+      )
+  good:
+    - |
+      package main
+
+      type binaryMetadata struct {
+          Version string
+          Commit  string
+      }
+
+      func readBinaryMetadata() binaryMetadata {
+          version := "dev"
+          return binaryMetadata{Version: version}
+      }
+    - |
+      package main
+
+      var cfgFile string

@@ -1,6 +1,7 @@
 ---
 name: python-cli
 description: "Python CLI conventions: Python 3.12+, uv, ruff and ty at zero findings, entry points, exit codes, logging, subprocess, pathlib, JSON I/O. Load when writing or reviewing a Python script or command-line tool, or fixing ruff and ty findings."
+commit_lint: rules/lint.yml
 applyTo: "**/*.py"
 tags: [python, cli, standards, entrypoint]
 ---

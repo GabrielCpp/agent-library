@@ -1,6 +1,7 @@
 ---
 name: rust-di
 description: "Rust dependency injection: Send + Sync ports, async_trait, Arc<dyn Port>, composition root, config, test-support fakes. Load when adding a port, service or adapter, wiring a host, a trait object fails to compile, or a test needs fakes."
+commit_lint: rules/lint.yml
 applyTo: '**/compose.rs,**/ports.rs,**/service.rs,**/config.rs,**/testing.rs'
 tags: [rust, backend, standards]
 ---

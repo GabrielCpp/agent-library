@@ -1,0 +1,153 @@
+id: flutter-theme-hardcoded-color-literal
+language: dart
+message: this widget code builds a colour from a hex literal. Read it from `AppColors` or `Theme.of(context).colorScheme`
+note: per `flutter-theme` "Design tokens"
+ignores: ['**/theme/**', '**/*theme.dart', '**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart', '**/app_colors.dart']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^Color$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^Color$'
+    - kind: new_expression
+      has:
+        field: type
+        regex: '^Color$'
+  all:
+    - has:
+        kind: arguments
+        has:
+          kind: hex_integer_literal
+    - not:
+        inside:
+          kind: static_final_declaration
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return Container(color: Color(0xFF123456));
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return Container(color: Theme.of(context).colorScheme.surface);
+      }
+    - |
+      abstract final class Palette {
+        static const Color primary = Color(0xFF123456);
+      }
+---
+id: flutter-theme-hardcoded-font-size
+language: dart
+message: this text style sets a font size by hand. Use a style from `AppTypography` or the text theme
+note: per `flutter-theme` "Design tokens"
+ignores: ['**/theme/**', '**/*theme.dart', '**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart', '**/app_typography.dart']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^TextStyle$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^TextStyle$'
+  has:
+    kind: arguments
+    has:
+      kind: named_argument
+      has:
+        kind: label
+        regex: '^fontSize:'
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return Text(label, style: TextStyle(fontSize: 16));
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return Text(label, style: AppTypography.bodyLarge);
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Text(label, style: TextStyle(color: tint));
+      }
+---
+id: flutter-theme-hardcoded-spacing
+language: dart
+message: this inset is a number written in the widget. Use a value from `AppSpacing`
+note: per `flutter-theme` "Design tokens"
+ignores: ['**/theme/**', '**/*theme.dart', '**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart', '**/app_spacing.dart']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        regex: '^EdgeInsets\.(all|symmetric|only|fromLTRB)$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^EdgeInsets\.(all|symmetric|only|fromLTRB)$'
+  has:
+    kind: arguments
+    has:
+      any:
+        - kind: decimal_integer_literal
+        - kind: decimal_floating_point_literal
+        - kind: named_argument
+          has:
+            any:
+              - kind: decimal_integer_literal
+              - kind: decimal_floating_point_literal
+      regex: '[1-9]'
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return Padding(padding: EdgeInsets.all(16), child: body);
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Padding(padding: const EdgeInsets.symmetric(horizontal: 8.0), child: body);
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return Padding(padding: EdgeInsets.all(AppSpacing.md), child: body);
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Padding(padding: EdgeInsets.zero, child: body);
+      }
+---
+id: flutter-theme-material-2
+language: dart
+message: "this theme turns Material 3 off. Remove the useMaterial3 false argument"
+note: per `flutter-theme` "Material 3"
+ignores: ['**/test/**', '**/integration_test/**']
+rule:
+  kind: named_argument
+  all:
+    - has:
+        kind: label
+        regex: '^useMaterial3:'
+    - has:
+        kind: 'false'
+metadata:
+  bad:
+    - |
+      final theme = ThemeData(useMaterial3: false);
+  good:
+    - |
+      final theme = ThemeData(useMaterial3: true);
+    - |
+      final theme = ThemeData(colorScheme: scheme);

@@ -1,6 +1,7 @@
 ---
 name: react-router-a11y
 description: "Accessibility in a React Router + MUI app: semantic HTML, ARIA, accessible names, keyboard, focus, contrast. Load when building or reviewing interactive web UI such as dialogs, forms, menus and buttons, or fixing screen-reader problems."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.ts,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.tsx'
 tags: [react-router, web, standards]
 ---

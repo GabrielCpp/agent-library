@@ -1,0 +1,35 @@
+id: typescript-backend-import-specifier-extension-typescript
+language: typescript
+message: this relative import in an mts file has no mjs specifier. Import the module with its mjs extension
+note: per `typescript-backend` "TypeScript And Modules"
+files: ['**/*.mts']
+rule:
+  any:
+    - kind: import_statement
+    - kind: export_statement
+  has:
+    field: source
+    kind: string
+    has:
+      kind: string_fragment
+      all:
+        - regex: ^\.
+        - not:
+            regex: \.(mjs|cjs|js|json)$
+metadata:
+  path: src/app/orders.mts
+  bad:
+    - |
+      import { buildOrder } from "./builder";
+    - |
+      import { buildOrder } from "./builder.mts";
+    - |
+      export { buildOrder } from "../core/builder";
+  good:
+    - |
+      import { buildOrder } from "./builder.mjs";
+    - |
+      import { randomUUID } from "node:crypto";
+      import Fastify from "fastify";
+    - |
+      export const total = 1;

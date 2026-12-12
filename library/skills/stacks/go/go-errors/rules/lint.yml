@@ -1,0 +1,63 @@
+id: go-errors-inline-http-error
+language: go
+message: this code builds `exceptions.HTTPError` inline. Use a sentinel or a factory such as `exceptions.NotFound("order")`
+note: per `go-errors` "Rules"
+ignores: ['**/*_test.go']
+rule:
+  any:
+    - pattern: '&exceptions.HTTPError{$$$}'
+    - pattern: 'exceptions.HTTPError{$$$}'
+metadata:
+  bad:
+    - |
+      package controllers
+
+      func fail() error {
+          return &exceptions.HTTPError{Status: 404}
+      }
+  good:
+    - |
+      package controllers
+
+      func fail() error {
+          return exceptions.NotFound("order")
+      }
+    - |
+      package controllers
+
+      func fail() error {
+          return exceptions.ErrInternal.WithDetail("try later")
+      }
+---
+id: go-errors-controller-calls-http-error
+language: go
+message: this controller calls `http.Error`. Return an `exceptions` sentinel or factory and let the exported method call `exceptions.WriteError`
+note: per `go-errors` "Rules"
+files: ['**/internal/app/controllers/**/*.go']
+ignores: ['**/*_test.go', '**/mocks/**']
+rule:
+  pattern:
+    context: 'func f() { http.Error($$$) }'
+    selector: call_expression
+metadata:
+  path: api/internal/app/controllers/orders.go
+  bad:
+    - |
+      package controllers
+
+      func (c *OrdersController) GetOrder(w http.ResponseWriter, r *http.Request) {
+          http.Error(w, "not found", http.StatusNotFound)
+      }
+  good:
+    - |
+      package controllers
+
+      func (c *OrdersController) GetOrder(w http.ResponseWriter, r *http.Request) {
+          exceptions.WriteError(w, exceptions.NotFound("order"))
+      }
+    - |
+      package controllers
+
+      func (c *OrdersController) GetOrder(w http.ResponseWriter, r *http.Request) {
+          http.NotFound(w, r)
+      }

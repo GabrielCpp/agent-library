@@ -1,0 +1,178 @@
+id: kmp-compose-literal-text
+language: kotlin
+message: this Text shows a string literal. Put the string in composeResources and read it with `stringResource(Res.string.key)`
+note: per `kmp-compose` "Resources"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^Text$'
+        nthChild: 1
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            any:
+              - nthChild: 1
+                has:
+                  kind: string_literal
+              - all:
+                  - has:
+                      kind: simple_identifier
+                      regex: '^text$'
+                  - has:
+                      kind: string_literal
+            has:
+              kind: string_literal
+              has:
+                kind: string_content
+                regex: '[A-Za-z]{2}'
+  not:
+    inside:
+      kind: function_declaration
+      stopBy: end
+      has:
+        kind: modifiers
+        regex: '@Preview'
+metadata:
+  bad:
+    - |
+      @Composable
+      fun Title() {
+          Text("Notes")
+      }
+    - |
+      @Composable
+      fun Title() {
+          Text(text = "Notes", style = style)
+      }
+  good:
+    - |
+      @Composable
+      fun Title() {
+          Text(stringResource(Res.string.notes))
+      }
+    - |
+      @Composable
+      fun Title(count: Int) {
+          Text("$count")
+      }
+    - |
+      @Preview
+      @Composable
+      fun TitlePreview() {
+          Text("Notes")
+      }
+---
+id: kmp-compose-lazy-items-key
+language: kotlin
+message: this lazy list item call has no key. Add `key = Note::id` or `key = { it.id }`
+note: per `kmp-compose` "Composable rules"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^(items|itemsIndexed)$'
+        nthChild: 1
+    - has:
+        kind: call_suffix
+        has:
+          kind: annotated_lambda
+    - not:
+        has:
+          kind: call_suffix
+          has:
+            kind: value_arguments
+            has:
+              kind: value_argument
+              has:
+                kind: simple_identifier
+                regex: '^key$'
+metadata:
+  bad:
+    - |
+      fun body(notes: List<Note>) {
+          LazyColumn {
+              items(notes) { note -> Row(note) }
+          }
+      }
+  good:
+    - |
+      fun body(notes: List<Note>) {
+          LazyColumn {
+              items(notes, key = Note::id) { note -> Row(note) }
+          }
+      }
+    - |
+      fun body(notes: List<Note>) {
+          LazyColumn {
+              items(notes, key = { it.id }) { note -> Row(note) }
+          }
+      }
+---
+id: kmp-compose-collect-as-state
+language: kotlin
+message: 'collectAsState ignores the lifecycle. Use collectAsStateWithLifecycle()'
+note: per `kmp-compose` "Route and screen"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: simple_identifier
+  regex: '^collectAsState$'
+  not:
+    inside:
+      kind: import_header
+      stopBy: end
+metadata:
+  bad:
+    - |
+      @Composable
+      fun NotesRoute(viewModel: NotesViewModel) {
+          val state by viewModel.state.collectAsState()
+      }
+  good:
+    - |
+      @Composable
+      fun NotesRoute(viewModel: NotesViewModel) {
+          val state by viewModel.state.collectAsStateWithLifecycle()
+      }
+    - |
+      import androidx.compose.runtime.collectAsState
+      val x = 1
+---
+id: kmp-compose-nav-controller-outside-app
+language: kotlin
+message: only App.kt touches the navigation controller. Take lambdas in this composable and let App.kt navigate
+note: per `kmp-compose` "Navigation"
+ignores: ['**/App.kt', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  any:
+    - kind: user_type
+      regex: '^(NavController|NavHostController)$'
+    - kind: simple_identifier
+      regex: '^rememberNavController$'
+      not:
+        inside:
+          kind: import_header
+          stopBy: end
+metadata:
+  bad:
+    - |
+      @Composable
+      fun NotesRoute(navController: NavController) {
+          navController.popBackStack()
+      }
+  good:
+    - |
+      @Composable
+      fun NotesRoute(onBack: () -> Unit) {
+          Button(onClick = onBack) { }
+      }
+    - |
+      import androidx.navigation.NavController
+      val x = 1

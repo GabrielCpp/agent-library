@@ -1,0 +1,28 @@
+id: flutter-data-nullable-collection
+language: dart
+message: this Freezed field is a nullable collection. Make it non-nullable with a `@Default` empty value
+note: 'per `flutter-data` "Rule 4: Non-Nullable Types with Default Values"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart']
+rule:
+  kind: formal_parameter
+  has:
+    kind: type
+    regex: '^(List|Set|Map)\s*<.*>\s*\?$'
+  inside:
+    stopBy: end
+    kind: redirecting_factory_constructor_signature
+metadata:
+  bad:
+    - |
+      abstract class Basket with _$Basket {
+        const factory Basket({List<String>? items}) = _Basket;
+      }
+  good:
+    - |
+      abstract class Basket with _$Basket {
+        const factory Basket({@Default([]) List<String> items}) = _Basket;
+      }
+    - |
+      abstract class Basket with _$Basket {
+        const factory Basket({Profile? profile, String? note}) = _Basket;
+      }

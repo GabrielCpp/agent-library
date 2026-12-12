@@ -1,0 +1,110 @@
+id: kmp-gradle-removed-target
+language: kotlin
+message: this target spelling is gone or removed. Declare `iosArm64()` and `iosSimulatorArm64()`, and the Android target with `android { }` inside `kotlin { }`
+note: per `kmp-gradle` "Targets in `shared`"
+files: ['**/*.gradle.kts']
+rule:
+  kind: call_expression
+  has:
+    kind: simple_identifier
+    regex: '^(iosX64|ios|androidTarget|androidLibrary)$'
+    nthChild: 1
+metadata:
+  path: shared/build.gradle.kts
+  bad:
+    - |
+      kotlin {
+          iosX64()
+          iosArm64()
+      }
+    - |
+      kotlin {
+          androidTarget {
+              compilerOptions { }
+          }
+      }
+  good:
+    - |
+      kotlin {
+          iosArm64()
+          iosSimulatorArm64()
+          jvm()
+          android {
+              namespace = "com.example.app.shared"
+          }
+      }
+    - |
+      kotlin {
+          listOf(iosArm64(), iosSimulatorArm64()).forEach { target -> target.binaries.framework { baseName = "Shared" } }
+      }
+---
+id: kmp-gradle-version-in-build-file
+language: kotlin
+message: this dependency string carries a version. Add the version to `gradle/libs.versions.toml` and name `libs.<alias>`
+note: per `kmp-gradle` "Dependencies"
+files: ['**/build.gradle.kts']
+rule:
+  kind: string_content
+  regex: '^[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-+]+$'
+  inside:
+    kind: value_argument
+    stopBy: end
+metadata:
+  path: shared/build.gradle.kts
+  bad:
+    - |
+      dependencies {
+          implementation("io.ktor:ktor-client-core:3.0.0")
+      }
+  good:
+    - |
+      dependencies {
+          implementation(libs.ktor.client.core)
+      }
+    - |
+      dependencies {
+          implementation(projects.shared)
+      }
+---
+id: kmp-gradle-deprecated-compose-accessor
+language: kotlin
+message: this `compose.<name>` accessor is deprecated. Take the artifact from the version catalog by its coordinate
+note: per `kmp-gradle` "Dependencies"
+files: ['**/*.gradle.kts']
+rule:
+  kind: navigation_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^compose$'
+        nthChild: 1
+    - has:
+        kind: navigation_suffix
+        regex: '^\.(runtime|foundation|material3?|ui|uiTooling|preview|components|materialIconsExtended|animation)$'
+metadata:
+  path: shared/build.gradle.kts
+  bad:
+    - |
+      kotlin {
+          sourceSets {
+              commonMain.dependencies {
+                  implementation(compose.material3)
+              }
+          }
+      }
+  good:
+    - |
+      kotlin {
+          sourceSets {
+              commonMain.dependencies {
+                  implementation(libs.compose.material3)
+              }
+              jvmMain.dependencies {
+                  implementation(compose.desktop.currentOs)
+              }
+          }
+      }
+    - |
+      compose.resources {
+          packageOfResClass = "com.example.app.resources"
+      }

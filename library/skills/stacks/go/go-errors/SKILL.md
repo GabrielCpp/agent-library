@@ -1,6 +1,7 @@
 ---
 name: go-errors
 description: "Go backend errors: RFC 9457 HTTPError, exceptions package, controller error mapping, opaque responses with detailed logs. Load when mapping an error to an HTTP response, logging at an error boundary, or debugging a 401 or 500 with no cause."
+commit_lint: rules/lint.yml
 applyTo: 'api/internal/**/*.go'
 tags: [go, backend, standards]
 ---

@@ -1,0 +1,203 @@
+id: cpp-owning-new
+language: cpp
+message: "this `new` owns a heap object by hand. Use `std::make_unique`, a container or a member by value"
+note: per `cpp` "Ownership and lifetime"
+rule:
+  kind: new_expression
+  not:
+    has:
+      field: placement
+      kind: argument_list
+metadata:
+  bad:
+    - |
+      void run()
+      {
+          auto* widget = new Widget(3);
+          use(widget);
+      }
+  good:
+    - |
+      void run()
+      {
+          auto widget = std::make_unique<Widget>(3);
+          use(*widget);
+      }
+    - |
+      void run(char* buffer)
+      {
+          auto* widget = new (buffer) Widget(3);
+          use(widget);
+      }
+---
+id: cpp-owning-delete
+language: cpp
+message: "this `delete` frees by hand. Let an owner free the object: `std::unique_ptr`, a container or a member by value"
+note: per `cpp` "Ownership and lifetime"
+rule:
+  kind: delete_expression
+metadata:
+  bad:
+    - |
+      void run(Widget* widget)
+      {
+          delete widget;
+      }
+  good:
+    - |
+      void run(std::unique_ptr<Widget> widget)
+      {
+          widget.reset();
+      }
+    - |
+      struct Widget
+      {
+          Widget(const Widget&) = delete;
+      };
+---
+id: cpp-using-namespace-in-header
+language: cpp
+message: "a header must not hold `using namespace`, since every includer inherits it. Qualify the names or move the directive into the `.cpp`"
+note: per `cpp` "Headers"
+files: ['**/*.hpp', '**/*.hh']
+rule:
+  kind: using_declaration
+  regex: '^using\s+namespace\b'
+metadata:
+  path: include/acme/widget.hpp
+  bad:
+    - |
+      #pragma once
+      using namespace std;
+  good:
+    - |
+      #pragma once
+      using std::string;
+    - |
+      #pragma once
+      namespace acme
+      {
+      namespace detail = acme::internal;
+      }
+---
+id: cpp-header-without-pragma-once
+language: cpp
+message: "this header does not start with `#pragma once`. Add it as the first line"
+note: per `cpp` "Headers"
+files: ['**/*.hpp', '**/*.hh']
+rule:
+  kind: translation_unit
+  not:
+    has:
+      kind: preproc_call
+      regex: '^#pragma\s+once\b'
+metadata:
+  path: include/acme/widget.hpp
+  bad:
+    - |
+      #ifndef ACME_WIDGET_HPP
+      #define ACME_WIDGET_HPP
+      struct Widget
+      {
+      };
+      #endif
+  good:
+    - |
+      #pragma once
+
+      struct Widget
+      {
+      };
+    - |
+      #pragma once
+      #include <string>
+---
+id: cpp-cout-outside-main
+language: cpp
+message: "library code must not write to `std::cout`. Log through a logging port or the host's logger, or print from a tool's `main`"
+note: per `cpp` "Headers"
+ignores: ['**/tests/**', '**/test_*.cpp', '**/*_test.cpp']
+rule:
+  kind: qualified_identifier
+  regex: '^std::cout$'
+  not:
+    inside:
+      kind: function_definition
+      stopBy: end
+      has:
+        field: declarator
+        has:
+          field: declarator
+          regex: '^main$'
+metadata:
+  path: core/report.cpp
+  bad:
+    - |
+      void report(int day)
+      {
+          std::cout << day;
+      }
+  good:
+    - |
+      int main()
+      {
+          std::cout << "ready";
+          return 0;
+      }
+    - |
+      void report(Log& log, int day)
+      {
+          log.info(day);
+      }
+---
+id: cpp-nolint-without-check-name
+language: cpp
+message: "this NOLINT silences every clang-tidy check. Name the one check, as in `NOLINT(check-name)`"
+note: per `cpp` "Toolchain rules"
+rule:
+  kind: comment
+  regex: 'NOLINT(NEXTLINE|BEGIN)?\s*($|[^(\w\s])|NOLINT(NEXTLINE|BEGIN)?\s+\S'
+  not:
+    regex: 'NOLINT(NEXTLINE|BEGIN)?\('
+metadata:
+  bad:
+    - |
+      int value = 0; // NOLINT
+  good:
+    - |
+      int value = 0; // NOLINT(readability-identifier-naming)
+    - |
+      // NOLINTBEGIN(bugprone-macro-parentheses)
+      #define TWICE(x) x + x
+      // NOLINTEND(bugprone-macro-parentheses)
+---
+id: cpp-enum-without-class
+language: cpp
+message: "write an `enum class`, so the enumerators stay scoped and a `switch` can lose its `default`"
+note: per `cpp` "Values and types"
+rule:
+  kind: enum_specifier
+  has:
+    field: body
+    kind: enumerator_list
+  not:
+    regex: '^enum\s+(class|struct)\b'
+metadata:
+  bad:
+    - |
+      enum Color
+      {
+          Red,
+          Green,
+      };
+  good:
+    - |
+      enum class Color
+      {
+          Red,
+          Green,
+      };
+    - |
+      enum class ObjectId : std::int32_t
+      {
+      };

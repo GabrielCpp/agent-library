@@ -1,0 +1,29 @@
+id: cpp-testing-unseeded-random-in-test
+language: cpp
+message: "a test must seed every random engine with a fixed number. Replace `std::random_device` with a literal seed"
+note: per `cpp-testing` "Determinism"
+files: ['**/tests/**/*.cpp', '**/tests/**/*.cc', '**/test_*.cpp', '**/*_test.cpp']
+rule:
+  kind: qualified_identifier
+  regex: '^std::random_device$'
+metadata:
+  path: core/tests/test_sight.cpp
+  bad:
+    - |
+      TEST(Sight, Shuffles)
+      {
+          std::random_device device;
+          std::mt19937 rng(device());
+      }
+  good:
+    - |
+      TEST(Sight, Shuffles)
+      {
+          std::mt19937 rng(42);
+      }
+    - |
+      TEST(Sight, Counts)
+      {
+          std::mt19937 rng;
+          rng.seed(7);
+      }

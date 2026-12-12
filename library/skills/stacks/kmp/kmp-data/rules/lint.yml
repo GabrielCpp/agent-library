@@ -1,0 +1,52 @@
+id: kmp-data-engine-in-common
+language: kotlin
+message: common code names no Ktor engine. Write `HttpClient { }` and let each platform put its engine on the classpath
+note: per `kmp-data` "Network"
+files: ['**/commonMain/**/*.kt']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^HttpClient$'
+        nthChild: 1
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            regex: '^(CIO|OkHttp|Darwin|Java|Apache5?|Curl|WinHttp|Js)$'
+metadata:
+  path: shared/src/commonMain/kotlin/app/feature/notes/data/Http.kt
+  bad:
+    - |
+      fun client() = HttpClient(OkHttp) { expectSuccess = true }
+  good:
+    - |
+      fun client() = HttpClient { expectSuccess = true }
+    - |
+      fun client(engine: HttpClientEngine) = HttpClient(engine) { expectSuccess = true }
+---
+id: kmp-data-url-literal-in-common
+language: kotlin
+message: common code holds no URL literal. Read the base URL from `AppConfig`, which the host builds
+note: per `kmp-data` "Secrets and configuration"
+files: ['**/commonMain/**/*.kt']
+rule:
+  kind: string_content
+  regex: '^https?://'
+metadata:
+  path: shared/src/commonMain/kotlin/app/feature/notes/data/NotesApi.kt
+  bad:
+    - |
+      class NotesApi(private val client: HttpClient) {
+          val base = "https://api.example.com/v1"
+      }
+  good:
+    - |
+      class NotesApi(private val client: HttpClient, private val baseUrl: String) {
+          fun path(id: String) = "$baseUrl/notes/$id"
+      }
+    - |
+      val label = "https is a protocol"

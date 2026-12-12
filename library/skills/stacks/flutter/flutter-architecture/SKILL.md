@@ -1,6 +1,7 @@
 ---
 name: flutter-architecture
 description: "Flutter app architecture: lib/ structure (core, features), Freezed ViewState, Screen<VM, State>, AsyncScreen. Load when creating a feature or screen, writing a screen view model, or deciding if code belongs in core or a feature."
+commit_lint: rules/lint.yml
 applyTo: 'app/lib/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

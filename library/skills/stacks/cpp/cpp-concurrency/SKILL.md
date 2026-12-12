@@ -1,6 +1,7 @@
 ---
 name: cpp-concurrency
 description: "C++ threads: one thread by default, std::jthread with stop tokens, one mutex per group of shared fields, condition waits with a predicate, work handed off from a host's callback thread, parallel loops, ThreadSanitizer. Load when adding a thread, lock, atomic or queue, a host calls back on its own thread, a run hangs or deadlocks, or a sanitizer reports a race."
+commit_lint: rules/lint.yml
 tags: [cpp, backend, standards]
 ---
 

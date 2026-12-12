@@ -1,6 +1,7 @@
 ---
 name: rust
 description: "Entry point for Rust work: Cargo workspace with core crate and API, CLI and desktop hosts, ownership and error rules, lints, cargo closing commands. Load when starting any Rust task, before the sibling matching the files you touch."
+commit_lint: rules/lint.yml
 applyTo: '**/*.rs,**/Cargo.toml'
 tags: [rust, backend, standards, runbook, entrypoint]
 ---

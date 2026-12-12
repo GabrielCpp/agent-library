@@ -1,6 +1,7 @@
 ---
 name: flutter-data
 description: "Flutter data layer: Dio client from openapi.yaml, Freezed models, part files, json_serializable, default values. Load when writing or fixing a Freezed class, a part directive or build_runner error, or nullable vs defaulted fields."
+commit_lint: rules/lint.yml
 applyTo: 'app/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

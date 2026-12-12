@@ -1,6 +1,7 @@
 ---
 name: flutter-a11y
 description: "Flutter accessibility: semantics tree, semantic labels, focus traversal, text scaling, tap targets, a11y widget tests. Load when writing or reviewing a Flutter widget's semantics, labels, focus order or tap targets."
+commit_lint: rules/lint.yml
 applyTo: 'app/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

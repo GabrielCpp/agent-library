@@ -1,6 +1,7 @@
 ---
 name: context-ownership
 description: "Stack-neutral UI rules for references outliving their context: stale async responses, state read after await, split locks, portals, teardown, list keys, selection state. Load when writing or reviewing an async handler, ref or keyed list."
+commit_lint: rules/lint.yml
 applyTo: "**/*.svelte, **/*.tsx, **/*.jsx, **/*.vue, **/*.ts, **/*.dart"
 tags: [standards, frontend]
 ---

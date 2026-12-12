@@ -1,0 +1,67 @@
+id: go-repository-direct-new-repository
+language: go
+message: this code calls `db.NewRepository` itself. Call the named constructor of the entity, such as `db.NewProfileRepository`
+note: per `go-repository` "Named constructors"
+ignores: ['**/*_test.go']
+rule:
+  pattern:
+    context: 'func f() { db.NewRepository($$$) }'
+    selector: call_expression
+metadata:
+  bad:
+    - |
+      package app
+
+      func build(conn db.Conn) {
+          repo := db.NewRepository(conn, "orders", toDomain, toEntity)
+          _ = repo
+      }
+  good:
+    - |
+      package app
+
+      func build(conn db.Conn) {
+          repo := db.NewOrderRepository(conn)
+          _ = repo
+      }
+    - |
+      package db
+
+      func NewOrderRepository(conn Conn) *OrderRepository {
+          return &OrderRepository{NewRepository(conn, "orders", orderToDomain, orderToEntity)}
+      }
+---
+id: go-repository-storage-tag-on-domain-type
+language: go
+message: this domain field carries a storage tag. Put the tag on the entity in internal/io/db/entities.go
+note: per `go-repository` "Entity structs"
+files: ['**/internal/core/domain/**/*.go']
+ignores: ['**/*_test.go']
+rule:
+  kind: field_declaration
+  has:
+    field: tag
+    kind: raw_string_literal
+    regex: '(db|bson|firestore|gorm):"'
+metadata:
+  path: api/internal/core/domain/models.go
+  bad:
+    - |
+      package domain
+
+      type Order struct {
+          UserID string `db:"user_id"`
+      }
+  good:
+    - |
+      package domain
+
+      type Order struct {
+          UserID string
+      }
+    - |
+      package domain
+
+      type Order struct {
+          UserID string `json:"userId"`
+      }

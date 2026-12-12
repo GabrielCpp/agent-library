@@ -1,6 +1,7 @@
 ---
 name: go-server
 description: "Go server composition: Server struct embedding api.Unimplemented, NewServer, ServerInterface check, feature checklist. Load when adding a controller or endpoint to server.go, fixing a ServerInterface compile error, or planning a feature."
+commit_lint: rules/lint.yml
 applyTo: 'api/internal/app/server.go,api/internal/app/container.go'
 tags: [go, backend, standards]
 ---

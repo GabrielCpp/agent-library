@@ -1,6 +1,7 @@
 ---
 name: typescript-backend
 description: "Entry point for TypeScript backends serving HTTP and GraphQL: app -> core -> io layers, DI container, repositories, schema and codegen, typed errors, ESM `.mts`. Load when starting any TypeScript backend task such as an endpoint or service."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.ts_backend_path | default("api") }}/src/**/*.ts,{{ template.ts_backend_path | default("api") }}/src/**/*.mts,{{ template.ts_backend_path | default("api") }}/src/**/*.tsx,{{ template.ts_backend_path | default("api") }}/package.json,{{ template.ts_backend_path | default("api") }}/vitest.config.*'
 tags: [typescript, backend, standards, entrypoint]
 ---

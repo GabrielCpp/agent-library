@@ -1,6 +1,7 @@
 ---
 name: go-di
 description: "Go dependency injection by explicit container: NewContainer in container.go, wiring order, constructor injection, consumer-side interfaces. Load when wiring a dependency into container.go, adding a constructor, or placing an interface."
+commit_lint: rules/lint.yml
 applyTo: 'api/internal/app/container.go,api/internal/app/**/*.go'
 tags: [go, backend, standards]
 ---

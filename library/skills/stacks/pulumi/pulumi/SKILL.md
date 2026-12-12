@@ -1,6 +1,7 @@
 ---
 name: pulumi
 description: "Pulumi TypeScript on GCP: Cloud Build, Cloud Run, secrets vs env vars, IAM, Secret Manager, ComponentResource, aliases. Load when writing Pulumi TypeScript, adding a Cloud Run service or secret, renaming a resource, or running pulumi up."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.pulumi_path | default("pulumi") }}/**/*.ts'
 tags: [pulumi, infra, standards, entrypoint]
 ---

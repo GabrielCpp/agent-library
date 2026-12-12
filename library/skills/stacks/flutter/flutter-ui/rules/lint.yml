@@ -1,0 +1,87 @@
+id: flutter-ui-raw-material-color
+language: dart
+message: this widget names a raw `Colors` value. Use `context.colors` or `Theme.of(context).colorScheme`
+note: 'per `flutter-ui` "Rule 1: Design Tokens & Theming"'
+ignores: ['**/theme/**', '**/*theme.dart', '**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart', '**/app_colors.dart']
+rule:
+  kind: member_expression
+  all:
+    - has:
+        field: object
+        kind: identifier
+        regex: '^Colors$'
+    - has:
+        field: property
+        kind: identifier
+        not:
+          regex: '^transparent$'
+    - not:
+        inside:
+          kind: member_expression
+          field: object
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return Text('Error', style: TextStyle(color: Colors.red));
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Container(color: Colors.grey[200]);
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return Container(color: context.colors.error);
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Material(color: Colors.transparent, child: body);
+      }
+---
+id: flutter-ui-hardcoded-text
+language: dart
+message: this widget shows a string written in code. Move the text to the ARB files and read it from `context.l10n`
+note: 'per `flutter-ui` "Rule 4: Internationalization (i18n)"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**', '**/*.g.dart', '**/*.freezed.dart']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^Text$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^Text$'
+  has:
+    kind: arguments
+    has:
+      kind: string_literal
+      nthChild: 1
+      has:
+        stopBy: end
+        any:
+          - kind: template_chars_single_single
+          - kind: template_chars_double_single
+        regex: '[A-Za-z]{2}'
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return Text('Welcome back');
+      }
+    - |
+      Widget build(BuildContext context) {
+        return const Text("Save", style: style);
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return Text(context.l10n.welcomeMessage(name));
+      }
+    - |
+      Widget build(BuildContext context) {
+        return Text('$count');
+      }

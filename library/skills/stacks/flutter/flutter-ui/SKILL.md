@@ -1,6 +1,7 @@
 ---
 name: flutter-ui
 description: "Flutter UI widget rules: context.colors, AppSpacing, AppRadius, context.textTheme, Material 3, dark mode, i18n. Load when writing or reviewing a widget or screen layout, user-facing text, or responsive behaviour."
+commit_lint: rules/lint.yml
 applyTo: 'app/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

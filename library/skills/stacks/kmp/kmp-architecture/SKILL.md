@@ -1,6 +1,7 @@
 ---
 name: kmp-architecture
 description: "Kotlin Multiplatform app architecture: feature packages (domain, data, ui), repository ports, Koin composition root, thin hosts. Load when adding a feature, repository, module or injection binding, or deciding where a Kotlin file belongs."
+commit_lint: rules/lint.yml
 applyTo: '**/*.kt'
 tags: [kmp, mobile, standards]
 ---

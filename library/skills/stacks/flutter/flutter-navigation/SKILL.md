@@ -1,6 +1,7 @@
 ---
 name: flutter-navigation
 description: "Flutter navigation with go_router: AppRouter, GoRoute, StatefulShellRoute, context.go vs context.push, redirect. Load when adding or changing a route, editing app_router.dart, or debugging a redirect or missing bottom bar."
+commit_lint: rules/lint.yml
 applyTo: 'app/lib/core/config/app_router.dart,app/lib/features/**/screens/**/*.dart'
 tags: [flutter, mobile, standards]
 ---

@@ -1,0 +1,273 @@
+id: go-testing-testify-assert-import
+language: go
+message: this test imports testify/assert. Use testify/require so a failed check stops the test
+note: per `go-testing` "Assertion library"
+files: ['**/*_test.go']
+rule:
+  kind: import_spec
+  has:
+    field: path
+    regex: '^"github\.com/stretchr/testify/assert"$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      import (
+          "testing"
+
+          "github.com/stretchr/testify/assert"
+      )
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          assert.Equal(t, 3, 1+2)
+      }
+  good:
+    - |
+      package orders_test
+
+      import (
+          "testing"
+
+          "github.com/stretchr/testify/require"
+      )
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+    - |
+      package orders_test
+
+      import (
+          "testing"
+
+          "github.com/stretchr/testify/mock"
+          "github.com/stretchr/testify/require"
+      )
+
+      func Test_Total_ShouldAcceptAnything(t *testing.T) {
+          require.NotNil(t, mock.Anything)
+      }
+---
+id: go-testing-testing-t-failure-call
+language: go
+message: this test fails through the testing.T methods. Use a require call, or require.Failf for an explicit failure
+note: per `go-testing` "Assertion library"
+files: ['**/*_test.go']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: selector_expression
+        all:
+          - has:
+              field: operand
+              regex: '^t$'
+          - has:
+              field: field
+              regex: '^(Fatal|Fatalf|FailNow|Error|Errorf)$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          if err := run(); err != nil {
+              t.Fatalf("run: %v", err)
+          }
+      }
+  good:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          require.NoError(t, run())
+      }
+    - |
+      package orders_test
+
+      func Test_Total_ShouldLogProgress(t *testing.T) {
+          t.Helper()
+          t.Logf("running %s", "orders")
+          t.Cleanup(func() {})
+          require.Failf(t, "unexpected path", "path=%s", "/orders")
+      }
+---
+id: go-testing-plain-test-name
+language: go
+message: this test name has no category. Name it Test_<Thing>_Should<Result> or TestIntegration_<Thing>_Should<Result>
+note: per `go-testing` "Test naming"
+files: ['**/*_test.go']
+rule:
+  kind: function_declaration
+  all:
+    - has:
+        field: name
+        regex: '^Test'
+    - not:
+        has:
+          field: name
+          regex: '^(Test_|TestIntegration_)'
+    - has:
+        field: parameters
+        has:
+          kind: parameter_declaration
+          has:
+            field: type
+            regex: 'testing\.T$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      func TestTotal(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+  good:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+    - |
+      package orders_test
+
+      func TestMain(m *testing.M) {
+          os.Exit(m.Run())
+      }
+
+      func TestIntegration_Orders_ShouldHandleListScenarios(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+---
+id: go-testing-manual-assert-expectations
+language: go
+message: this test calls AssertExpectations by hand. Build the mock with its constructor and pass t so cleanup asserts
+note: per `go-testing` "Using"
+files: ['**/*_test.go']
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: selector_expression
+    has:
+      field: field
+      regex: '^AssertExpectations$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldCallRepo(t *testing.T) {
+          repo := &mocks.OrderRepository{}
+          repo.AssertExpectations(t)
+      }
+  good:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldCallRepo(t *testing.T) {
+          repo := mocks.NewMockOrderRepository(t)
+          repo.EXPECT().Get(mock.Anything, "o-1").Return(order, nil).Once()
+      }
+    - |
+      package orders_test
+
+      func Test_Total_ShouldCallRepo(t *testing.T) {
+          repo := mocks.NewMockOrderRepository(t)
+          repo.AssertCalled(t, "Get")
+      }
+---
+id: go-testing-background-context
+language: go
+message: this test builds its context with context.Background. Use t.Context, or context.Background inside t.Cleanup only
+note: per `go-testing` "Test contexts"
+files: ['**/*_test.go']
+rule:
+  pattern: context.Background()
+  not:
+    inside:
+      kind: call_expression
+      stopBy: end
+      has:
+        field: function
+        regex: '^t\.Cleanup$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          ctx := context.Background()
+          _, err := service.Total(ctx)
+          require.NoError(t, err)
+      }
+  good:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          _, err := service.Total(t.Context())
+          require.NoError(t, err)
+      }
+    - |
+      package orders_test
+
+      func Test_Total_ShouldDeleteSeed(t *testing.T) {
+          t.Cleanup(func() {
+              _, _ = repo.Execute(context.Background(), "DELETE FROM orders")
+          })
+      }
+---
+id: go-testing-package-level-clock-variable
+language: go
+message: this package variable holds a live time or ID generator. Inject a narrow Clock or IDGenerator dependency instead
+note: per `go-testing` "Mocking generated values"
+rule:
+  kind: var_spec
+  has:
+    field: value
+    kind: expression_list
+    has:
+      kind: selector_expression
+      regex: '^(time\.Now|uuid\.New|uuid\.NewString)$'
+  not:
+    inside:
+      any:
+        - kind: function_declaration
+        - kind: method_declaration
+        - kind: func_literal
+      stopBy: end
+metadata:
+  bad:
+    - |
+      package orders
+
+      var now = time.Now
+    - |
+      package orders
+
+      var (
+          newID = uuid.NewString
+      )
+  good:
+    - |
+      package orders
+
+      type Clock interface {
+          Now() time.Time
+      }
+    - |
+      package orders
+
+      func stamp() time.Time {
+          now := time.Now
+          return now()
+      }

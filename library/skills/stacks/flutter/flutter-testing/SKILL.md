@@ -1,6 +1,7 @@
 ---
 name: flutter-testing
 description: "Flutter tests: testWidgets, ProviderScope overrides, mocktail, notifier tests, Maestro flows, make test, make analyze, make fix-analyze. Load when writing or fixing a widget, notifier or Maestro test, or verifying Flutter code."
+commit_lint: rules/lint.yml
 applyTo: 'app/test/**/*.dart,app/maestro_flows/**/*.yaml'
 tags: [flutter, mobile, tests]
 ---

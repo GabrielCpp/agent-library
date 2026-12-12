@@ -1,0 +1,23 @@
+id: gcp-ci-image-on-container-registry
+language: yaml
+message: this pushes or deploys an image on gcr.io. Use Artifact Registry, with `<region>-docker.pkg.dev/<project>/<project>/<service>:<tag>`
+note: per `gcp-ci` "Image Registry — Artifact Registry only"
+files: ['**/cloudbuild.yaml']
+rule:
+  kind: plain_scalar
+  regex: ^gcr\.io/
+  not:
+    regex: ^gcr\.io/cloud-builders/
+metadata:
+  path: cloudbuild.yaml
+  bad:
+    - |
+      images:
+        - gcr.io/acme/orders:latest
+  good:
+    - |
+      images:
+        - us-docker.pkg.dev/acme/acme/orders:latest
+    - |
+      steps:
+        - name: gcr.io/cloud-builders/docker

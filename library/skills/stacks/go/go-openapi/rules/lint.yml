@@ -1,0 +1,72 @@
+id: go-openapi-operation-id-not-pascal-case
+language: yaml
+message: this operationId is not PascalCase. Name it with a PascalCase verb, for example GetProfile
+note: per `go-openapi` "Naming conventions in the spec"
+files: ['**/openapi.yaml']
+rule:
+  kind: block_mapping_pair
+  all:
+    - has:
+        field: key
+        regex: '^operationId$'
+    - has:
+        field: value
+        not:
+          regex: '^"?[A-Z][A-Za-z0-9]*"?$'
+metadata:
+  path: api/pkg/api/openapi.yaml
+  bad:
+    - |
+      paths:
+        /profiles/{profileId}:
+          get:
+            operationId: get_profile
+  good:
+    - |
+      paths:
+        /profiles/{profileId}:
+          get:
+            operationId: GetProfile
+    - |
+      components:
+        schemas:
+          Profile:
+            properties:
+              operationId_note:
+                type: string
+---
+id: go-openapi-snake-case-path-parameter
+language: yaml
+message: this path parameter is not camelCase. Name it photoId, not photo_id
+note: per `go-openapi` "Naming conventions in the spec"
+files: ['**/openapi.yaml']
+rule:
+  kind: block_mapping_pair
+  has:
+    field: key
+    regex: '^/.*\{[A-Za-z0-9]*_[A-Za-z0-9_]*\}'
+  inside:
+    kind: block_mapping_pair
+    stopBy: end
+    has:
+      field: key
+      regex: '^paths$'
+metadata:
+  path: api/pkg/api/openapi.yaml
+  bad:
+    - |
+      paths:
+        /photos/{photo_id}:
+          get:
+            operationId: GetPhoto
+  good:
+    - |
+      paths:
+        /photos/{photoId}:
+          get:
+            operationId: GetPhoto
+    - |
+      paths:
+        /photos/upload_urls:
+          get:
+            operationId: ListUploadUrls

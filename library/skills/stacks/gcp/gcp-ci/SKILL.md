@@ -1,6 +1,7 @@
 ---
 name: gcp-ci
 description: "GCP CI conventions: Artifact Registry image paths (never gcr.io), build service-account roles, docker auth. Load when writing cloudbuild.yaml or a Dockerfile push step, setting a Cloud Run or GKE image path, or fixing an image push denial."
+commit_lint: rules/lint.yml
 applyTo: '**/cloudbuild.yaml,**/Dockerfile'
 tags: [infra, standards]
 ---

@@ -1,6 +1,7 @@
 ---
 name: cpp
 description: "Entry point for C++ work: C++20 with CMake, a host-free core library beside adapters, ownership and lifetime rules, RAII, const, errors, headers, warnings as errors, sanitizers, clang-tidy and clang-format closing commands. Load when starting any C++ task, before the sibling matching the files you touch."
+commit_lint: rules/lint.yml
 applyTo: '**/*.cpp,**/*.cc,**/*.h,**/*.hpp,**/CMakeLists.txt'
 tags: [cpp, backend, standards, runbook, entrypoint]
 ---

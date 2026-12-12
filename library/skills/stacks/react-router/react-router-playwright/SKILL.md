@@ -1,6 +1,7 @@
 ---
 name: react-router-playwright
 description: "Playwright specs for the React Router web app: auto-waiting expect, getByRole, StrictMode double fetch, mocked `*-qa.spec.ts` vs live `*.journey.spec.ts`. Load when writing, reviewing or debugging a spec under `e2e/`, or a flaky spec"
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/e2e/**/*.ts'
 tags: [react-router, web, tests]
 ---

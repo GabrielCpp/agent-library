@@ -1,0 +1,86 @@
+id: go-domain-pointer-field
+language: go
+message: this domain field is a pointer to a scalar. Use the zero value and test emptiness with `!= ""`, `> 0` or `IsZero()`
+note: per `go` "6. Zero Values, Not Pointers"
+files: ['**/internal/core/domain/**/*.go']
+ignores: ['**/*_test.go', '**/*.gen.go']
+rule:
+  kind: field_declaration
+  has:
+    field: type
+    kind: pointer_type
+    any:
+      - has: { kind: type_identifier, regex: '^(string|int|int32|int64|uint|uint32|uint64|float32|float64|bool)$' }
+      - has: { kind: qualified_type, regex: '^time\.Time$' }
+metadata:
+  path: api/internal/core/domain/models.go
+  bad:
+    - |
+      package domain
+
+      type Profile struct {
+          DisplayName *string
+      }
+    - |
+      package domain
+
+      type Profile struct {
+          CreatedAt *time.Time
+      }
+  good:
+    - |
+      package domain
+
+      type Profile struct {
+          DisplayName string
+          CreatedAt   time.Time
+      }
+    - |
+      package domain
+
+      type Profile struct {
+          Owner  *Account
+          Photos []Photo
+      }
+---
+id: go-global-logger
+language: go
+message: this call reads or sets the global zap logger. Inject a `*zap.Logger` through the constructor
+note: per `go` "9. Context First, Logger Via DI"
+ignores: ['**/*_test.go']
+rule:
+  any:
+    - pattern: zap.L()
+    - pattern: zap.S()
+    - pattern: zap.ReplaceGlobals($$$)
+metadata:
+  bad:
+    - |
+      package orders
+
+      func run() {
+          zap.L().Info("start")
+      }
+    - |
+      package orders
+
+      func run() {
+          zap.S().Infow("start")
+      }
+  good:
+    - |
+      package orders
+
+      type Service struct {
+          logger *zap.Logger
+      }
+
+      func (s *Service) run() {
+          s.logger.Info("start")
+      }
+    - |
+      package orders
+
+      func run(logger *zap.Logger) {
+          logger.With(zap.String("id", "1")).Info("start")
+      }

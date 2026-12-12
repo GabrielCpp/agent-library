@@ -1,0 +1,71 @@
+id: flutter-navigation-navigator-push
+language: dart
+message: this call pushes a route with `Navigator`. Navigate with Go Router, `context.push` or `context.go`
+note: 'per `flutter-navigation` "Navigation calls"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    regex: '^Navigator(\.of\([^)]*\))?\s*\.(push|pushNamed)$'
+metadata:
+  bad:
+    - |
+      void open(BuildContext context) {
+        Navigator.of(context).pushNamed('/settings');
+      }
+    - |
+      void open(BuildContext context) {
+        Navigator.push(context, route);
+      }
+  good:
+    - |
+      void open(BuildContext context) {
+        context.push(AppRouter.settings);
+      }
+    - |
+      void close(BuildContext context) {
+        Navigator.of(context).pop();
+      }
+---
+id: flutter-navigation-path-literal
+language: dart
+message: this navigation call writes a route path as a string. Use the `AppRouter` constant
+note: 'per `flutter-navigation` "Route constants"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        has:
+          field: property
+          kind: identifier
+          regex: '^(go|push)$'
+    - has:
+        kind: arguments
+        has:
+          kind: string_literal
+          nthChild: 1
+          regex: '^["'']/'
+          not:
+            has:
+              stopBy: end
+              kind: template_substitution
+metadata:
+  bad:
+    - |
+      void open(BuildContext context) {
+        context.go('/profile');
+      }
+  good:
+    - |
+      void open(BuildContext context) {
+        context.go(AppRouter.profile);
+      }
+    - |
+      void open(BuildContext context, String id) {
+        context.push('/conversations/$id');
+      }

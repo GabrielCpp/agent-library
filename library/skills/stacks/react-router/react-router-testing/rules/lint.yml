@@ -1,0 +1,54 @@
+id: react-router-testing-absence-inside-wait-for-tsx
+language: tsx
+message: this waitFor asserts absence and passes on its first poll. Settle inside act, then assert with queryBy outside waitFor
+note: per `react-router-testing` "Settle with `act`, and assert absence after it"
+files: ['**/*.test.tsx']
+rule:
+  pattern: waitFor($$$ARGS)
+  has:
+    stopBy: end
+    kind: member_expression
+    regex: not\.toBeInTheDocument$
+metadata:
+  path: app/screens/project.test.tsx
+  bad:
+    - |
+      await waitFor(() => expect(screen.queryByText("Saving")).not.toBeInTheDocument());
+  good:
+    - |
+      await act(async () => answer.resolve(project));
+      expect(screen.queryByText("Saving")).not.toBeInTheDocument();
+    - |
+      await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+    - |
+      await waitForElementToBeRemoved(() => screen.queryByRole("dialog"));
+---
+id: react-router-testing-real-timeout-await-tsx
+language: tsx
+message: this test awaits a real setTimeout. Move the timer onto the fake clock, and wait with findBy or waitFor
+note: per `react-router-testing` "Settle with `act`, and assert absence after it"
+files: ['**/*.test.tsx']
+rule:
+  kind: new_expression
+  all:
+    - has:
+        field: constructor
+        regex: ^Promise$
+    - has:
+        kind: call_expression
+        stopBy: end
+        has:
+          field: function
+          regex: ^setTimeout$
+metadata:
+  path: app/screens/project.test.tsx
+  bad:
+    - |
+      await new Promise((resolve) => setTimeout(resolve, 50));
+  good:
+    - |
+      await act(async () => vi.advanceTimersByTime(300));
+    - |
+      const held = new Promise<Project>((resolve) => {
+        answer = resolve;
+      });

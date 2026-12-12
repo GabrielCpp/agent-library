@@ -1,6 +1,7 @@
 ---
 name: rust-api
 description: "Rust HTTP API with axum 0.8 on tokio: router, handlers, request and response types, ApiError, problem+json, graceful shutdown. Load when adding or changing a route, handler, error mapping or middleware, or an axum handler fails to compile."
+commit_lint: rules/lint.yml
 applyTo: '**/api/**/*.rs'
 tags: [rust, backend, standards]
 ---

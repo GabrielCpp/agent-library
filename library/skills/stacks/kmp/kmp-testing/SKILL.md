@@ -1,6 +1,7 @@
 ---
 name: kmp-testing
 description: "Kotlin Multiplatform tests: commonTest, fakes, Turbine, Ktor mock engine, Compose UI tests, Konsist architecture tests. Load when adding or changing a test, fake or view model, a coroutine test hangs or flakes, or choosing a proving test."
+commit_lint: rules/lint.yml
 applyTo: '**/*Test.kt,**/commonTest/**,**/jvmTest/**'
 tags: [kmp, mobile, tests]
 ---

@@ -1,6 +1,7 @@
 ---
 name: react-native-a11y
 description: "React Native accessibility: accessibilityRole/Label/State, Pressable, icon buttons, screen-reader focus, font scaling, hit targets, RNTL. Load when adding touchables, icon buttons or lists, reviewing screen readers, or fixing a11y lint."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_native_path | default("app") }}/src/**/*.ts,{{ template.react_native_path | default("app") }}/src/**/*.tsx'
 tags: [react-native, mobile, standards]
 ---

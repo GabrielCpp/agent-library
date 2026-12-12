@@ -1,0 +1,116 @@
+id: flutter-forms-widget-validator
+language: dart
+message: this field validates in the widget. Move the rule into the form notifier and show its error through `errorText`
+note: 'per `flutter-forms` "Validation rules"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  kind: named_argument
+  has:
+    kind: label
+    regex: '^validator:'
+metadata:
+  bad:
+    - |
+      Widget build(BuildContext context) {
+        return TextFormField(validator: (value) => value == null ? 'Required' : null);
+      }
+  good:
+    - |
+      Widget build(BuildContext context) {
+        return TextFormField(
+          decoration: InputDecoration(errorText: state.validationErrors['name']),
+        );
+      }
+    - |
+      Widget build(BuildContext context) {
+        return TextFormField(onChanged: state.actions.updateName);
+      }
+---
+id: flutter-forms-form-key
+language: dart
+message: this code keys a `Form` with `GlobalKey<FormState>`. Drive validation from the form notifier state instead
+note: 'per `flutter-forms` "Validation rules"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  any:
+    - kind: type
+    - kind: instantiation_expression
+  regex: '^GlobalKey\s*<\s*FormState\s*>\??$'
+metadata:
+  bad:
+    - |
+      class EditState {
+        final GlobalKey<FormState> formKey = GlobalKey<FormState>();
+      }
+  good:
+    - |
+      class EditState {
+        final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+      }
+    - |
+      class EditState {
+        final TextEditingController controller = TextEditingController();
+      }
+---
+id: flutter-forms-filled-text-field
+language: dart
+message: "this text field is filled. Remove the filled true argument and keep the outlined style"
+note: 'per `flutter-forms` "TextFormField conventions"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  kind: named_argument
+  all:
+    - has:
+        kind: label
+        regex: '^filled:'
+    - has:
+        kind: 'true'
+    - inside:
+        kind: arguments
+        stopBy: neighbor
+        inside:
+          any:
+            - kind: call_expression
+              has:
+                field: function
+                kind: identifier
+                regex: '^InputDecoration$'
+            - kind: const_object_expression
+              has:
+                field: type
+                regex: '^InputDecoration$'
+metadata:
+  bad:
+    - |
+      final decoration = InputDecoration(labelText: label, filled: true);
+  good:
+    - |
+      final decoration = InputDecoration(labelText: label, filled: false);
+    - |
+      final chip = IconButton.filled(icon: icon, onPressed: onTap, selected: true);
+---
+id: flutter-forms-underline-border
+language: dart
+message: this text field uses an underline border. Use `OutlineInputBorder`
+note: 'per `flutter-forms` "TextFormField conventions"'
+ignores: ['**/test/**', '**/integration_test/**', '**/generated/**']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^UnderlineInputBorder$'
+    - kind: const_object_expression
+      has:
+        field: type
+        regex: '^UnderlineInputBorder$'
+metadata:
+  bad:
+    - |
+      final decoration = InputDecoration(border: UnderlineInputBorder());
+  good:
+    - |
+      final decoration = InputDecoration(border: OutlineInputBorder());
+    - |
+      final decoration = InputDecoration(border: InputBorder.none);

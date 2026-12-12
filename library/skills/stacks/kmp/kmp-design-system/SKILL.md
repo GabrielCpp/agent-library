@@ -1,6 +1,7 @@
 ---
 name: kmp-design-system
 description: "Kotlin Multiplatform design system: AppTheme, MaterialTheme, color schemes, spacing and shape tokens, typography, shared components. Load when changing the theme, a token, a font or a shared component, or a screen has a hard-coded color."
+commit_lint: rules/lint.yml
 applyTo: '**/designsystem/**,**/*Theme*.kt'
 tags: [kmp, mobile, standards]
 ---

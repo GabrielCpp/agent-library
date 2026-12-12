@@ -1,0 +1,127 @@
+id: react-native-a11y-touchable-without-role-tsx
+language: tsx
+message: this pressable has an onPress and no accessibilityRole. Add the role, such as button, so a screen reader announces it
+note: per `react-native-a11y` "Role, every touchable declares what it is"
+ignores: ['**/*.test.tsx', '**/__tests__/**']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: ^(Pressable|TouchableOpacity|TouchableHighlight|TouchableNativeFeedback)$
+    - has:
+        kind: jsx_attribute
+        has:
+          kind: property_identifier
+          regex: ^onPress$
+    - not:
+        has:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^(accessibilityRole|role)$
+    - not:
+        has:
+          kind: jsx_expression
+    - inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          regex: react-native
+metadata:
+  bad:
+    - |
+      import { Pressable, Text } from "react-native";
+      export const Row = () => <Pressable onPress={open}><Text>Open</Text></Pressable>;
+    - |
+      import { TouchableOpacity } from "react-native";
+      export const Row = () => <TouchableOpacity onPress={open} />;
+  good:
+    - |
+      import { Pressable, Text } from "react-native";
+      export const Row = () => (
+        <Pressable accessibilityRole="button" onPress={open}><Text>Open</Text></Pressable>
+      );
+    - |
+      import { Pressable, Text } from "react-native";
+      export const Row = (props) => <Pressable {...props} onPress={open}><Text>Open</Text></Pressable>;
+    - |
+      import { Pressable, Text } from "react-native";
+      export const Row = () => <Pressable><Text>Open</Text></Pressable>;
+---
+id: react-native-a11y-icon-button-without-label-tsx
+language: tsx
+message: this IconButton has no accessibilityLabel. Add one, because an icon has no text for a screen reader
+note: per `react-native-a11y` "Name, labels are explicit, placeholders are not labels"
+ignores: ['**/*.test.tsx', '**/__tests__/**']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: ^IconButton$
+    - not:
+        has:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^(accessibilityLabel|aria-label|accessibilityLabelledBy|aria-labelledby)$
+    - not:
+        has:
+          kind: jsx_expression
+    - inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          regex: react-native
+metadata:
+  bad:
+    - |
+      import { IconButton } from "react-native-paper";
+      export const Bar = () => <IconButton icon="close" onPress={close} />;
+  good:
+    - |
+      import { IconButton } from "react-native-paper";
+      export const Bar = () => <IconButton icon="close" accessibilityLabel="Close" onPress={close} />;
+    - |
+      import { IconButton } from "@mui/material";
+      export const Bar = () => <IconButton onClick={close} />;
+---
+id: react-native-a11y-font-scaling-off-tsx
+language: tsx
+message: this element turns off allowFontScaling. Leave it on and size the layout to survive large text
+note: per `react-native-a11y` "Perceivable state, announced, scaled, and hittable"
+ignores: ['**/*.test.tsx', '**/__tests__/**']
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        kind: property_identifier
+        regex: ^allowFontScaling$
+    - has:
+        kind: jsx_expression
+        regex: ^\{\s*false\s*\}$
+    - inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          regex: react-native
+metadata:
+  bad:
+    - |
+      import { Text } from "react-native";
+      export const Title = () => <Text allowFontScaling={false}>Total</Text>;
+  good:
+    - |
+      import { Text } from "react-native";
+      export const Title = () => <Text>Total</Text>;
+    - |
+      import { Text } from "react-native";
+      export const Title = () => <Text allowFontScaling>Total</Text>;

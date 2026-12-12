@@ -1,0 +1,126 @@
+id: go-architecture-inner-layer-imports-app
+language: go
+message: a file under internal/core or internal/io imports an internal/app package. Declare an interface in the inner layer and let internal/app implement it
+note: per `go-architecture` "Layer boundaries"
+files: ['**/internal/core/**/*.go', '**/internal/io/**/*.go']
+ignores: ['**/*_test.go', '**/mocks/**']
+rule:
+  kind: import_spec
+  regex: '/internal/app(/|")'
+metadata:
+  path: api/internal/core/services/orders/service.go
+  bad:
+    - |
+      package orders
+
+      import "acme.example/shop/api/internal/app/auth"
+    - |
+      package orders
+
+      import (
+          "context"
+
+          "acme.example/shop/api/internal/app/exceptions"
+      )
+  good:
+    - |
+      package orders
+
+      import (
+          "context"
+
+          "acme.example/shop/api/internal/core/domain"
+      )
+    - |
+      package orders
+
+      import "acme.example/shop/api/internal/io/db"
+---
+id: go-architecture-env-read-in-layer
+language: go
+message: this layer reads an environment variable. Declare it in internal/app/settings.go and pass the value in
+note: per `go-architecture` "Settings"
+files: ['**/internal/core/**/*.go', '**/internal/app/controllers/**/*.go']
+ignores: ['**/*_test.go', '**/mocks/**']
+rule:
+  pattern:
+    context: 'func f() { os.Getenv($$$) }'
+    selector: call_expression
+metadata:
+  path: api/internal/core/services/orders/service.go
+  bad:
+    - |
+      package orders
+
+      func region() string {
+          return os.Getenv("REGION")
+      }
+  good:
+    - |
+      package orders
+
+      type Service struct {
+          region string
+      }
+
+      func (s *Service) Region() string {
+          return s.region
+      }
+    - |
+      package orders
+
+      func region(env map[string]string) string {
+          return env["REGION"]
+      }
+---
+id: go-architecture-inner-method-writes-error
+language: go
+message: this private method returns an error and also writes it. Return the error and let the exported method call `exceptions.WriteError`
+note: per `go-architecture` "Controllers"
+files: ['**/internal/app/controllers/**/*.go']
+ignores: ['**/*_test.go', '**/mocks/**']
+rule:
+  kind: method_declaration
+  all:
+    - has: { field: name, regex: '^[a-z]' }
+    - has: { field: result, kind: type_identifier, regex: '^error$' }
+    - has:
+        field: body
+        has:
+          stopBy: end
+          pattern:
+            context: 'func f() { exceptions.WriteError($$$) }'
+            selector: call_expression
+metadata:
+  path: api/internal/app/controllers/orders.go
+  bad:
+    - |
+      package controllers
+
+      func (c *OrdersController) getOrder(w http.ResponseWriter, r *http.Request) error {
+          err := c.load(r)
+          if err != nil {
+              exceptions.WriteError(w, err)
+              return err
+          }
+          return nil
+      }
+  good:
+    - |
+      package controllers
+
+      func (c *OrdersController) GetOrder(w http.ResponseWriter, r *http.Request) {
+          if err := c.getOrder(w, r); err != nil {
+              exceptions.WriteError(w, err)
+          }
+      }
+
+      func (c *OrdersController) getOrder(w http.ResponseWriter, r *http.Request) error {
+          return c.load(r)
+      }
+    - |
+      package controllers
+
+      func (c *OrdersController) fail(w http.ResponseWriter, err error) {
+          exceptions.WriteError(w, err)
+      }

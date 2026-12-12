@@ -1,0 +1,94 @@
+id: kmp-a11y-placeholder-without-label
+language: kotlin
+message: this text field has a placeholder and no label. The placeholder disappears when the user types, so add a `label`
+note: per `kmp-a11y` "Rules"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^(Outlined)?TextField$'
+        nthChild: 1
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            has:
+              kind: simple_identifier
+              regex: '^placeholder$'
+              nthChild: 1
+    - not:
+        has:
+          kind: call_suffix
+          has:
+            kind: value_arguments
+            has:
+              kind: value_argument
+              has:
+                kind: simple_identifier
+                regex: '^label$'
+                nthChild: 1
+metadata:
+  bad:
+    - |
+      @Composable
+      fun Field() {
+          TextField(value = text, onValueChange = onChange, placeholder = { Text(stringResource(Res.string.title)) })
+      }
+  good:
+    - |
+      @Composable
+      fun Field() {
+          TextField(value = text, onValueChange = onChange, label = { Text(stringResource(Res.string.title)) })
+      }
+    - |
+      @Composable
+      fun Field() {
+          OutlinedTextField(value = text, onValueChange = onChange, label = { Text(stringResource(Res.string.title)) }, placeholder = { Text(stringResource(Res.string.hint)) })
+      }
+---
+id: kmp-a11y-literal-content-description
+language: kotlin
+message: this content description is a string literal. Read it with `stringResource(Res.string.key)`, or pass `null` when the text next to it says the same
+note: per `kmp-a11y` "Rules"
+ignores: ['**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/iosTest/**', '**/src/test/**', '**/*Test.kt']
+rule:
+  kind: value_argument
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^contentDescription$'
+        nthChild: 1
+    - has:
+        kind: string_literal
+        has:
+          kind: string_content
+          regex: '[A-Za-z]{2}'
+  not:
+    inside:
+      kind: function_declaration
+      stopBy: end
+      has:
+        kind: modifiers
+        regex: '@Preview'
+metadata:
+  bad:
+    - |
+      @Composable
+      fun Remove() {
+          Icon(Icons.Default.Delete, contentDescription = "Delete note")
+      }
+  good:
+    - |
+      @Composable
+      fun Remove() {
+          Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.delete_note))
+      }
+    - |
+      @Composable
+      fun Remove() {
+          Icon(Icons.Default.Delete, contentDescription = null)
+      }

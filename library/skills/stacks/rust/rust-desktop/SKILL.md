@@ -1,6 +1,7 @@
 ---
 name: rust-desktop
 description: "Rust desktop apps with GPUI and Longbridge's gpui-component: views and Render, the snapshot and intent channels to the core, theme colours, actions and focus, accessible ids and roles, #[gpui::test] tests and screenshots. Load when adding or changing a window, view, widget, key binding, focus rule or UI test, or the window stops redrawing or freezes during a call."
+commit_lint: rules/lint.yml
 applyTo: '**/desktop/**/*.rs,**/app/**/*.rs'
 tags: [rust, mobile, standards, tests, entrypoint]
 ---

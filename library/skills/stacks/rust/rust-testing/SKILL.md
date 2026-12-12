@@ -1,6 +1,7 @@
 ---
 name: rust-testing
 description: "Rust tests: cfg(test) unit tests, integration tests, fakes, tokio async tests, axum router tests, assert_cmd CLI tests. Load when adding or changing a test, fake or harness, clippy rejects unwrap in a test file, or choosing a proving test."
+commit_lint: rules/lint.yml
 applyTo: '**/tests/**/*.rs,**/testing.rs'
 tags: [rust, backend, cli, tests]
 ---

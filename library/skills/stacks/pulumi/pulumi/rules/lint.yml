@@ -1,0 +1,124 @@
+id: pulumi-component-without-register-outputs
+language: typescript
+message: this component never calls `this.registerOutputs()`. Call it at the end of the constructor with the outputs the component exposes
+note: per `pulumi` "ComponentResource Pattern"
+rule:
+  kind: class_declaration
+  has:
+    kind: class_heritage
+    regex: extends\s+(pulumi\.)?ComponentResource$
+  not:
+    has:
+      stopBy: end
+      pattern: this.registerOutputs($$$)
+metadata:
+  bad:
+    - |
+      export class Widget extends pulumi.ComponentResource {
+        constructor(name: string, opts?: pulumi.ResourceOptions) {
+          super("acme:components:Widget", name, {}, opts);
+        }
+      }
+  good:
+    - |
+      export class Widget extends pulumi.ComponentResource {
+        constructor(name: string, opts?: pulumi.ResourceOptions) {
+          super("acme:components:Widget", name, {}, opts);
+          this.registerOutputs({});
+        }
+      }
+    - |
+      export class Widget {
+        constructor(readonly name: string) {}
+      }
+---
+id: pulumi-cleanup-policy-dry-run-true
+language: typescript
+message: this leaves the cleanup policies in dry-run mode, which silently skips every deletion. Set `cleanupPolicyDryRun` to false
+note: per `pulumi` "Artifact Registry — Cleanup Policies"
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        regex: ^cleanupPolicyDryRun$
+    - has:
+        field: value
+        kind: "true"
+metadata:
+  bad:
+    - |
+      const repo = new gcp.artifactregistry.Repository("acme", { cleanupPolicyDryRun: true });
+  good:
+    - |
+      const repo = new gcp.artifactregistry.Repository("acme", { cleanupPolicyDryRun: false });
+    - |
+      const opts = { dryRun: true };
+---
+id: pulumi-image-on-container-registry
+language: typescript
+message: this points an image at gcr.io. Push to Artifact Registry and use `<region>-docker.pkg.dev/<project>/<project>/<service>:<tag>`
+note: per `pulumi` "Image Registry"
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        regex: ^image$
+    - has:
+        field: value
+        regex: ^["'`]gcr\.io/
+metadata:
+  bad:
+    - |
+      const app = { image: "gcr.io/acme/orders" };
+  good:
+    - |
+      const app = { image: "us-docker.pkg.dev/acme/acme/orders" };
+    - |
+      const builder = { name: "gcr.io/cloud-builders/docker" };
+---
+id: pulumi-plaintext-secret-in-stack-config
+language: yaml
+message: this stores a secret value in plaintext in the stack file. Write it with `pulumi config set --secret` so it lands as a `secure:` ciphertext
+note: per `pulumi` "Secret Definitions"
+files: ['**/Pulumi.*.yaml']
+rule:
+  kind: block_mapping_pair
+  has:
+    field: key
+    regex: :secrets$
+  all:
+    - has:
+        stopBy: end
+        kind: block_mapping_pair
+        all:
+          - has:
+              field: key
+              regex: ^value$
+          - has:
+              field: value
+              kind: flow_node
+metadata:
+  path: Pulumi.prod.yaml
+  bad:
+    - |
+      config:
+        acme:secrets:
+          - name: API_KEY
+            value: hunter2
+  good:
+    - |
+      config:
+        acme:secrets:
+          - name: API_KEY
+            value:
+              secure: v1:abc123
+    - |
+      config:
+        acme:environment:
+          cloudRunApps:
+            - name: orders
+              envs:
+                - name: STAGE
+                  value: prod

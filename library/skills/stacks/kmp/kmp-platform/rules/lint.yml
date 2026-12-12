@@ -1,0 +1,20 @@
+id: kmp-platform-expect-class
+language: kotlin
+message: an `expect class` cannot be built in common code or replaced in a test. Declare an interface port in common code and bind one adapter per target
+note: per `kmp-platform` "When `expect` and `actual` fit"
+rule:
+  kind: class_declaration
+  regex: '^((public|internal|private)\s+)?expect\s+((public|internal|private)\s+)?class\s'
+metadata:
+  bad:
+    - |
+      expect class LinkOpener {
+          fun open(url: String)
+      }
+  good:
+    - |
+      fun interface LinkOpener {
+          fun open(url: String)
+      }
+    - |
+      expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase>

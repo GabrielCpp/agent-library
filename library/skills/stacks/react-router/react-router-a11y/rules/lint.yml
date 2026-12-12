@@ -1,0 +1,102 @@
+id: react-router-a11y-clickable-without-role-tsx
+language: tsx
+message: this div or span has an onClick and no role. Use a real button or link, or add a role and keyboard handling
+note: per `react-router-a11y` "Semantic HTML and ARIA roles first, not last"
+ignores: ['**/*.test.tsx', '**/*.spec.tsx']
+rule:
+  any:
+    - kind: jsx_opening_element
+    - kind: jsx_self_closing_element
+  has:
+    field: name
+    regex: ^(div|span)$
+  all:
+    - has:
+        kind: jsx_attribute
+        has:
+          kind: property_identifier
+          regex: ^onClick$
+    - not:
+        has:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^role$
+    - not:
+        has:
+          kind: jsx_expression
+metadata:
+  bad:
+    - |
+      export const Row = () => <div onClick={go}>Open</div>;
+    - |
+      export const Row = () => <span className="x" onClick={go} />;
+  good:
+    - |
+      export const Row = () => <button type="button" onClick={go}>Open</button>;
+    - |
+      export const Row = () => (
+        <div role="button" tabIndex={0} onClick={go} onKeyDown={onKey}>Open</div>
+      );
+    - |
+      export const Row = () => <div className="x">Open</div>;
+---
+id: react-router-a11y-icon-button-without-label-tsx
+language: tsx
+message: this IconButton has no aria-label. Add one, because an icon has no text for a screen reader
+note: per `react-router-a11y` "Every interactive element needs an accessible name"
+ignores: ['**/*.test.tsx', '**/*.spec.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: ^IconButton$
+    - not:
+        has:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^(aria-label|aria-labelledby)$
+    - not:
+        has:
+          kind: jsx_expression
+    - not:
+        inside:
+          kind: jsx_element
+          stopBy: end
+          has:
+            field: open_tag
+            has:
+              field: name
+              regex: ^Tooltip$
+    - inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          regex: '@mui/'
+metadata:
+  bad:
+    - |
+      import { IconButton } from "@mui/material";
+      export const Bar = () => <IconButton onClick={close}><CloseIcon /></IconButton>;
+    - |
+      import { IconButton } from "@mui/material";
+      export const Bar = () => <IconButton onClick={close} />;
+  good:
+    - |
+      import { IconButton } from "@mui/material";
+      export const Bar = () => <IconButton aria-label="Close" onClick={close}><CloseIcon /></IconButton>;
+    - |
+      import { IconButton, Tooltip } from "@mui/material";
+      export const Bar = () => (
+        <Tooltip title="Close">
+          <IconButton onClick={close}><CloseIcon /></IconButton>
+        </Tooltip>
+      );
+    - |
+      import { IconButton } from "@mui/material";
+      export const Bar = (props) => <IconButton {...props} />;

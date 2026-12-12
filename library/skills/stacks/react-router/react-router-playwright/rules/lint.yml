@@ -1,0 +1,39 @@
+id: react-router-playwright-wait-for-timeout-typescript
+language: typescript
+message: this spec sleeps with waitForTimeout. Assert the condition with an auto-retrying expect on a locator
+note: 'per `react-router-playwright` "Waits: auto-retrying expect(locator) only"'
+rule:
+  pattern: $PAGE.waitForTimeout($$$ARGS)
+metadata:
+  bad:
+    - |
+      await page.waitForTimeout(5000);
+      await expect(page.getByRole("status")).toBeVisible();
+  good:
+    - |
+      await expect(page.getByRole("status")).toBeVisible();
+    - |
+      await page.waitForURL("**/projects");
+      await page.waitForLoadState("domcontentloaded");
+---
+id: react-router-playwright-route-mock-in-journey-typescript
+language: typescript
+message: this live journey spec mocks an api call with page.route. Move the mock to a qa spec, or drive the real backend
+note: 'per `react-router-playwright` "Mocked suite vs. live suite"'
+files: ['**/*.journey.spec.ts']
+rule:
+  pattern: $PAGE.route($URL, $$$ARGS)
+constraints:
+  URL:
+    regex: api
+metadata:
+  path: e2e/projects.journey.spec.ts
+  bad:
+    - |
+      await page.route("**/api/pages/*", (route) => route.fulfill({ json: {} }));
+  good:
+    - |
+      await page.goto("/sign-in");
+      await expect(page.getByRole("heading", { name: /projects/ })).toBeVisible();
+    - |
+      await page.route("**/analytics/**", (route) => route.abort());

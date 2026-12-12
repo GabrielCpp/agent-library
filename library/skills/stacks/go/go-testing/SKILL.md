@@ -1,6 +1,7 @@
 ---
 name: go-testing
 description: "Go backend test rules: Test_ and TestIntegration_ naming, testify require, t.Context, injected clock, mockery mocks, AAA integration shape. Load when writing, reviewing or refactoring a _test.go file, a mock, or a failing Go test."
+commit_lint: rules/lint.yml
 applyTo: 'api/**/*_test.go'
 tags: [go, backend, tests]
 ---

@@ -1,0 +1,86 @@
+id: react-router-architecture-inline-color-in-sx-tsx
+language: tsx
+message: this sx holds a raw hex or rgb color. Use a theme token, or add the token to the central theme
+note: per `react-router-architecture` "Stay faithful to the design system, never inline a magic value"
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx']
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        kind: property_identifier
+        regex: ^sx$
+    - has:
+        kind: string_fragment
+        stopBy: end
+        regex: '#[0-9a-fA-F]{3,8}\b|rgba?\('
+    - not:
+        has:
+          kind: comment
+          stopBy: end
+metadata:
+  bad:
+    - |
+      export const Bar = () => <Box sx={{ bgcolor: "#f8f8f8" }} />;
+    - |
+      export const Bar = () => <Box sx={{ border: "1px solid #e7e7e7" }} />;
+    - |
+      export const Bar = () => <Box sx={{ color: "rgba(0, 0, 0, 0.5)" }} />;
+  good:
+    - |
+      export const Bar = () => <Box sx={{ bgcolor: "neutral.surface", borderColor: "divider" }} />;
+    - |
+      export const Bar = () => (
+        <Box sx={{
+          // brand gradient of the landing hero, not reusable
+          background: "#112233",
+        }} />
+      );
+    - |
+      export const Bar = () => <Box id="#f8f8f8" sx={{ p: 2 }} />;
+---
+id: react-router-architecture-pixel-spacing-in-sx-tsx
+language: tsx
+message: this sx spaces with a pixel string. Use the numeric spacing scale, such as p of 2
+note: per `react-router-architecture` "Spacing goes through the theme scale, not pixel strings"
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx']
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        regex: ^(m|mt|mb|ml|mr|mx|my|p|pt|pb|pl|pr|px|py|gap|rowGap|columnGap)$
+    - has:
+        field: value
+        kind: string
+        has:
+          kind: string_fragment
+          regex: ^-?[0-9.]+px$
+    - inside:
+        kind: jsx_attribute
+        stopBy: end
+        all:
+          - has:
+              kind: property_identifier
+              regex: ^sx$
+          - not:
+              has:
+                kind: comment
+                stopBy: end
+metadata:
+  bad:
+    - |
+      export const Bar = () => <Box sx={{ py: "10px" }} />;
+    - |
+      export const Bar = () => <Stack sx={{ gap: "12px", bgcolor: "background.paper" }} />;
+  good:
+    - |
+      export const Bar = () => <Box sx={{ py: 1.25, gap: 2 }} />;
+    - |
+      export const Bar = () => <Box sx={{ width: "240px", minHeight: "100dvh" }} />;
+    - |
+      export const Bar = () => (
+        <Box sx={{
+          // matches the 3px border of the embedded widget
+          pl: "3px",
+        }} />
+      );

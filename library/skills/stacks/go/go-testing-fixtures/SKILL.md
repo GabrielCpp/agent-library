@@ -1,6 +1,7 @@
 ---
 name: go-testing-fixtures
 description: "Go shared test fixtures: internal/testenv, topic_test_helpers.go, BuildX builders with mergo, MustBuild, NewXHarness with t.Cleanup. Load when creating or reusing test data builders or harnesses shared across packages, or placing a helper."
+commit_lint: rules/lint.yml
 applyTo: 'api/**/*_test_helpers.go,api/internal/testenv/**'
 tags: [go, backend, tests]
 ---

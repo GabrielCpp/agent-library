@@ -1,0 +1,78 @@
+id: kmp-state-flow-value-copy
+language: kotlin
+message: this reads the flow value and writes it back, so two coroutines lose a write. Use `update { it.copy(...) }`
+note: per `kmp-state` "Rules"
+rule:
+  pattern: $A.value = $A.value.copy($$$B)
+metadata:
+  bad:
+    - |
+      fun onAdd(title: String) {
+          _state.value = _state.value.copy(title = title)
+      }
+  good:
+    - |
+      fun onAdd(title: String) {
+          _state.update { it.copy(title = title) }
+      }
+    - |
+      fun onAdd(title: String) {
+          _state.value = other.value.copy(title = title)
+      }
+---
+id: kmp-state-launched-effect-load
+language: kotlin
+message: a screen never starts work with `LaunchedEffect(Unit) { viewModel.load() }`. Start it in the view model's `init` or from an intent
+note: per `kmp-state` "Rules"
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^LaunchedEffect$'
+        nthChild: 1
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            regex: '^Unit$'
+    - has:
+        kind: call_suffix
+        has:
+          kind: annotated_lambda
+          has:
+            kind: lambda_literal
+            has:
+              kind: statements
+              has:
+                kind: call_expression
+                has:
+                  kind: navigation_expression
+                  all:
+                    - has:
+                        kind: simple_identifier
+                        regex: '[vV]iewModel$'
+                        nthChild: 1
+                    - has:
+                        kind: navigation_suffix
+                        regex: '^\.(load|fetch|refresh|start|init)\w*$'
+metadata:
+  bad:
+    - |
+      @Composable
+      fun NotesRoute(viewModel: NotesViewModel) {
+          LaunchedEffect(Unit) { viewModel.load() }
+      }
+  good:
+    - |
+      @Composable
+      fun NotesRoute(viewModel: NotesViewModel) {
+          LaunchedEffect(Unit) { viewModel.events.collect { show(it) } }
+      }
+    - |
+      @Composable
+      fun NotesRoute(viewModel: NotesViewModel, id: String) {
+          LaunchedEffect(id) { analytics.load() }
+      }

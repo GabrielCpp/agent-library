@@ -1,6 +1,7 @@
 ---
 name: react-router-ssr
 description: "React Router SSR and Emotion hydration for MUI: `ssr: false` SPA mode, HydrateFallback, Emotion cache. Load when the app renders unstyled, hydration errors #418 or #423 appear, styles flash, or `entry.client.tsx`, `entry.server.tsx` change."
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/app/entry.*.tsx,{{ template.react_router_path | default("advisor-dashboard") }}/app/root.tsx,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.ts,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.tsx,{{ template.react_router_path | default("advisor-dashboard") }}/react-router.config.*,{{ template.react_router_path | default("advisor-dashboard") }}/server.*,{{ template.react_router_path | default("advisor-dashboard") }}/Dockerfile*,{{ template.react_router_path | default("advisor-dashboard") }}/package.json'
 tags: [react-router, web, standards]
 ---

@@ -1,0 +1,35 @@
+id: react-native-styling-inline-style-object-tsx
+language: tsx
+message: this style is an inline object literal. Move it into StyleSheet.create, or pass an array of named styles
+note: per `react-native-styling` "Styling Rules"
+ignores: ['**/*.test.tsx', '**/__tests__/**', '**/*.stories.tsx']
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        kind: property_identifier
+        regex: ^style$
+    - has:
+        kind: jsx_expression
+        has:
+          kind: object
+    - inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          regex: react-native
+metadata:
+  bad:
+    - |
+      import { View } from "react-native";
+      export const Box = () => <View style={{ flex: 1, padding: 8 }} />;
+  good:
+    - |
+      import { StyleSheet, View } from "react-native";
+      export const Box = () => <View style={styles.box} />;
+      const styles = StyleSheet.create({ box: { flex: 1 } });
+    - |
+      import { StyleSheet, View } from "react-native";
+      export const Box = ({ on }) => <View style={[styles.box, on && styles.on, { opacity: on ? 1 : 0.5 }]} />;
+      const styles = StyleSheet.create({ box: { flex: 1 }, on: { padding: 8 } });

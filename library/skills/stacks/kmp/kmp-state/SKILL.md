@@ -1,6 +1,7 @@
 ---
 name: kmp-state
 description: "Kotlin Multiplatform ViewModel and UiState: StateFlow, sealed loading state, intents, stateIn, SavedStateHandle, rememberSaveable. Load when writing a ViewModel, UiState or state-collecting screen, or a screen loses state on rotation."
+commit_lint: rules/lint.yml
 applyTo: '**/*ViewModel.kt,**/ui/**/*.kt'
 tags: [kmp, mobile, standards]
 ---

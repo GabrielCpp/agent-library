@@ -1,6 +1,7 @@
 ---
 name: kmp-gradle
 description: "Kotlin Multiplatform Gradle build: module split, Android Gradle Plugin 9, version catalog, source sets, KSP, detekt, ktlint. Load when creating a project, adding a dependency, plugin or target, upgrading Kotlin or Gradle, or a build fails."
+commit_lint: rules/lint.yml
 applyTo: '**/*.gradle.kts,gradle/libs.versions.toml,gradle.properties,gradle/wrapper/gradle-wrapper.properties'
 tags: [kmp, mobile, standards]
 ---

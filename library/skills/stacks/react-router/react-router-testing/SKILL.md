@@ -1,6 +1,7 @@
 ---
 name: react-router-testing
 description: "Component tests for the React Router + MUI app with Vitest, jsdom and Testing Library: service fakes, router, act, fake timers, Strict Mode. Load when writing or reviewing a `*.test.tsx`, when a component test hangs, or jsdom vs browser"
+commit_lint: rules/lint.yml
 applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.test.tsx'
 tags: [react-router, web, tests]
 ---

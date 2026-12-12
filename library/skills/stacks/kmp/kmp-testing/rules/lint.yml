@@ -1,0 +1,105 @@
+id: kmp-testing-jvm-import-in-common-test
+language: kotlin
+message: a commonTest file uses `kotlin.test` and no `java.*` or `org.junit.*`. Move the test to jvmTest when it needs the JVM
+note: per `kmp-testing` "Where a test goes"
+files: ['**/commonTest/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+(java|javax|org\.junit)\.'
+metadata:
+  path: shared/src/commonTest/kotlin/app/NotesTest.kt
+  bad:
+    - |
+      import org.junit.Test
+    - |
+      import java.io.File
+  good:
+    - |
+      import kotlin.test.Test
+      import kotlin.test.assertEquals
+    - |
+      import kotlinx.coroutines.test.runTest
+---
+id: kmp-testing-mocking-library
+language: kotlin
+message: this test uses a mocking library. Write a small fake class that implements the port with in-memory state
+note: per `kmp-testing` "Fakes"
+files: ['**/commonTest/**/*.kt']
+rule:
+  kind: import_header
+  regex: '^import\s+(io\.mockk|org\.mockito|io\.mockative|dev\.mokkery)\.'
+metadata:
+  path: shared/src/commonTest/kotlin/app/NotesTest.kt
+  bad:
+    - |
+      import io.mockk.mockk
+    - |
+      import org.mockito.kotlin.mock
+  good:
+    - |
+      import kotlin.test.Test
+    - |
+      import app.feature.notes.FakeNotesRepository
+---
+id: kmp-testing-wait-in-test
+language: kotlin
+message: a test never waits on a clock. Advance with `dispatcher.scheduler.advanceUntilIdle()` or release a gate
+note: per `kmp-testing` "View model test"
+rule:
+  kind: call_expression
+  regex: '^(delay|Thread\.sleep)\('
+  inside:
+    kind: function_declaration
+    stopBy: end
+    has:
+      kind: modifiers
+      regex: '@Test\b'
+metadata:
+  bad:
+    - |
+      class NotesTest {
+          @Test
+          fun refreshes() = runTest {
+              viewModel.onRefresh()
+              delay(100)
+          }
+      }
+    - |
+      class NotesTest {
+          @Test
+          fun refreshes() {
+              Thread.sleep(100)
+          }
+      }
+  good:
+    - |
+      class NotesTest {
+          @Test
+          fun refreshes() = runTest {
+              viewModel.onRefresh()
+              dispatcher.scheduler.advanceUntilIdle()
+          }
+      }
+    - |
+      class Slow {
+          suspend fun run() {
+              delay(100)
+          }
+      }
+---
+id: kmp-testing-old-compose-test-package
+language: kotlin
+message: import `runComposeUiTest` from `androidx.compose.ui.test.v2`. The older package is deprecated
+note: per `kmp-testing` "Screen test"
+rule:
+  kind: import_header
+  regex: '^import\s+androidx\.compose\.ui\.test\.runComposeUiTest\s*$'
+metadata:
+  bad:
+    - |
+      import androidx.compose.ui.test.runComposeUiTest
+  good:
+    - |
+      import androidx.compose.ui.test.v2.runComposeUiTest
+    - |
+      import androidx.compose.ui.test.onNodeWithText

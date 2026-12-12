@@ -1,6 +1,7 @@
 ---
 name: kmp-platform
 description: "Kotlin Multiplatform platform boundary: port interfaces, expect and actual, Koin platform modules, Android, iOS and desktop hosts, Xcode. Load when code needs a platform API, when touching a host app or Xcode project, or a target fails."
+commit_lint: rules/lint.yml
 applyTo: '**/androidMain/**,**/iosMain/**,**/jvmMain/**,androidApp/**,desktopApp/**,iosApp/**'
 tags: [kmp, mobile, standards]
 ---

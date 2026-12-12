@@ -1,6 +1,7 @@
 ---
 name: python-testing
 description: "Generic pytest patterns: hermetic fixtures, parametrize, mocking, markers, conftest.py, subprocess script tests, port doubles. Load when writing or reviewing pytest tests, a fixture or test double, or a script run as a subprocess."
+commit_lint: rules/lint.yml
 applyTo: "tests/**/*.py, **/*_test.py"
 tags: [python, backend, tests]
 ---

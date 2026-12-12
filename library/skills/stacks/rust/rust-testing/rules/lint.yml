@@ -1,0 +1,27 @@
+id: rust-testing-mocking-crate
+language: rust
+message: a mocking crate records calls and breaks on a refactor. Write a fake that keeps the port's real behaviour
+note: per `rust-testing` "Fakes"
+rule:
+  any:
+    - kind: use_declaration
+      regex: '^use\s+(mockall|mockall_double|mocktopus|faux|unimock)\b'
+    - kind: attribute_item
+      regex: '^#\[(mockall::)?automock\b'
+metadata:
+  bad:
+    - |
+      use mockall::automock;
+    - |
+      #[automock]
+      trait Clock {
+          fn now(&self) -> u64;
+      }
+  good:
+    - |
+      #[derive(Default)]
+      struct FakeClock {
+          now: std::sync::Mutex<u64>,
+      }
+    - |
+      use std::sync::Mutex;

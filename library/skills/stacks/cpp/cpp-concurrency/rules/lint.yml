@@ -1,0 +1,102 @@
+id: cpp-concurrency-detached-thread
+language: cpp
+message: "a detached thread outlives the object that owns its state. Own the thread in a `std::jthread` member and let its destructor stop and join"
+note: per `cpp-concurrency` "Owning a thread"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: field_expression
+    has:
+      field: field
+      regex: '^detach$'
+  not:
+    has:
+      field: arguments
+      has:
+        nthChild: 1
+  inside:
+    kind: translation_unit
+    stopBy: end
+    has:
+      kind: preproc_include
+      regex: '<thread>'
+metadata:
+  bad:
+    - |
+      #include <thread>
+
+      void start()
+      {
+          std::thread worker([] { run(); });
+          worker.detach();
+      }
+  good:
+    - |
+      #include <thread>
+
+      class Runner
+      {
+          std::jthread worker_;
+      };
+    - |
+      void render()
+      {
+          auto copy = tensor.detach();
+      }
+---
+id: cpp-concurrency-wait-without-predicate
+language: cpp
+message: "a condition wait without a predicate wakes for no reason and misses a signal sent before it started. Pass the predicate as the last argument"
+note: per `cpp-concurrency` "Waiting"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: field_expression
+    has:
+      field: field
+      regex: '^wait$'
+  all:
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+    - not:
+        has:
+          field: arguments
+          has:
+            nthChild: 2
+  inside:
+    kind: translation_unit
+    stopBy: end
+    has:
+      kind: preproc_include
+      regex: '<condition_variable>'
+metadata:
+  bad:
+    - |
+      #include <condition_variable>
+
+      void wait_ready()
+      {
+          std::unique_lock lock(mutex_);
+          ready_.wait(lock);
+      }
+  good:
+    - |
+      #include <condition_variable>
+
+      void wait_ready()
+      {
+          std::unique_lock lock(mutex_);
+          ready_.wait(lock, [this] { return pending_.has_value(); });
+      }
+    - |
+      #include <condition_variable>
+      #include <future>
+
+      void wait_result(std::future<int>& result)
+      {
+          result.wait();
+      }

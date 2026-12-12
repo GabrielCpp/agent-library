@@ -1,6 +1,7 @@
 ---
 name: cpp-testing
 description: "C++ tests with GoogleTest: core tests that run in seconds without the host, scripted fakes built from text fixtures, ASSERT versus EXPECT, whole-value comparison, seeds instead of clocks, sanitizer runs, ctest wiring. Load when adding or changing a test, fake or fixture, a test is slow or flaky, or choosing a proving test."
+commit_lint: rules/lint.yml
 applyTo: '**/tests/**/*.cpp,**/tests/**/*.h,**/test_*.cpp,**/*_test.cpp'
 tags: [cpp, backend, tests]
 ---
