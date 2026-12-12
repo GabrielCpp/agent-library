@@ -271,3 +271,39 @@ metadata:
           now := time.Now
           return now()
       }
+---
+id: go-testing-sleep
+language: go
+message: this test sleeps. Wait on a channel, a sync.WaitGroup or require.Eventually, and make a slow fake block on a channel the test releases
+note: per `go-testing` "A test never calls `time.Sleep`, for any reason"
+files: ['**/*_test.go']
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '^time\.Sleep$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      func TestOrders(t *testing.T) {
+          go start()
+          time.Sleep(50 * time.Millisecond)
+      }
+    - |
+      package orders_test
+
+      func slowHandler(w http.ResponseWriter, r *http.Request) {
+          time.Sleep(time.Second)
+      }
+  good:
+    - |
+      package orders_test
+
+      func TestOrders(t *testing.T) {
+          done := make(chan struct{})
+          go start(done)
+          <-done
+      }

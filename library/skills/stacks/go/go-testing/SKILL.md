@@ -151,7 +151,7 @@ Mock generated values through dependency injection. Time, UUIDs, random strings,
 
 Do not add package-level variables such as `var now = time.Now` or `var newID = uuid.NewString`, monkey-patch helpers, sleep until wall-clock time changes, or assert exact values produced by live generators such as `time.Now()` or `uuid.New()`.
 
-A test never calls `time.Sleep` to wait for work. Wait on a channel, a `sync.WaitGroup` or `require.Eventually` with a deadline of 30 seconds or more. A server is ready once its listener is bound, so call `net.Listen` first and hand the listener to `Serve`.
+A test never calls `time.Sleep`, for any reason. A fake never sleeps to act slow: it blocks on a channel the test releases, or the test advances a fake clock. Wait on a channel, a `sync.WaitGroup` or `require.Eventually` with a deadline of 30 seconds or more. A server is ready once its listener is bound, so call `net.Listen` first and hand the listener to `Serve`.
 
 When production behavior depends on the current time, define and inject a narrow clock dependency at the same layer as the behavior:
 

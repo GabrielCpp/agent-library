@@ -71,7 +71,7 @@ The layout of a scripted fake, its legend and the play helper are in [references
 ## Determinism
 
 - Seed every random engine with a fixed number in the test.
-- Advance time through the fake. Keep `sleep` and the wall clock out of tests.
+- Advance time through the fake. Never sleep in a test, for any reason. A fake never sleeps to act slow: it waits on a latch the test releases, or it reads the fake clock.
 - Test a decision on one thread. A threaded handoff gets its own test, run under ThreadSanitizer, as {{ skill_link("cpp-concurrency") }} states.
 - Keep tests independent of order. Each test builds its own fake and its own service.
 
