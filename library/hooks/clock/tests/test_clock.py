@@ -365,3 +365,126 @@ def test_a_typed_pursue_goal_command_and_a_goal_in_a_prompt_set_the_purpose(tmp_
                                         user(START, f"Work until {goal} goals is reached")])
     done = run(tmp_path, START + 50 * MIN, path)
     assert f"Its purpose is the goal in {goal}:" in done.stderr
+
+
+def goal_session(tmp_path: Path, name: str, body: str, at: float = START) -> tuple[Path, Path]:
+    goal = tmp_path / "notes" / "GOAL.md"
+    goal.parent.mkdir(exist_ok=True)
+    goal.write_text(body, encoding="utf-8")
+    path = write(tmp_path / f"{name}.jsonl", [user(at), skill_use("pursue-goal", at + 1), touch(str(goal), at + 2)])
+    return goal, path
+
+
+def edit(tmp_path: Path, at: float, transcript: Path, target: Path, session: str = "s1") -> subprocess.CompletedProcess[str]:
+    call = {"session_id": session, "tool_name": "Edit", "transcript_path": str(transcript), "tool_input": {"file_path": str(target)}}
+    return run(tmp_path, at, transcript, session=session, stdin=json.dumps(call))
+
+
+WORTH_2H = "# Goal\n\nWorth: 2 h\n"
+
+
+def test_goal_work_adds_up_across_sessions_and_blocks_at_half_the_worth(tmp_path: Path) -> None:
+    _goal, first = goal_session(tmp_path, "a", WORTH_2H)
+    assert run(tmp_path, START + MIN, first, session="s1").returncode == 0
+    assert run(tmp_path, START + 31 * MIN, first, session="s1").returncode == 0
+    day = 24 * 60 * MIN
+    goal, second = goal_session(tmp_path, "b", WORTH_2H, at=START + day)
+    assert run(tmp_path, START + day + MIN, second, session="s2").returncode == 0
+    done = run(tmp_path, START + day + 32 * MIN, second, session="s2")
+    assert done.returncode == 2
+    assert done.stderr.startswith(f"Goal clock: 1 h 1 min of work on the goal in {goal} since ")
+    assert "across 2 sessions. Its worth is 2 h 0 min and half of it is spent." in done.stderr
+    assert "the value the figure will read at 2 h 0 min of work" in done.stderr
+    assert "Work stops at 4 h 0 min." in done.stderr
+    assert done.stderr.rstrip().endswith("Then retry the call.")
+    assert run(tmp_path, START + day + 33 * MIN, second, session="s2").returncode == 0
+
+
+def test_time_between_two_requests_is_not_goal_work(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", WORTH_2H)
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    later = START + 600 * MIN
+    write(path, [user(START), skill_use("pursue-goal", START + 1), touch(str(goal), START + 2), user(later)])
+    assert run(tmp_path, later + MIN, path).returncode == 0
+    assert run(tmp_path, later + 40 * MIN, path).returncode == 0
+
+
+def test_a_checkpoint_shows_the_figure_and_the_last_forecast(tmp_path: Path) -> None:
+    body = (WORTH_2H + "\n## Figure\n\n- 2026-12-07: 0 of 40 wins\n- 2026-12-09: 0 of 60 wins\n- 2026-12-11: 0 of 89 wins\n"
+            "\n## Forecasts\n\n- 2026-12-09: 5 wins by 2 h, stop under 2\n- 2026-12-10: 3 wins by 2 h, stop at 0\n")
+    _goal, path = goal_session(tmp_path, "a", body)
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    assert run(tmp_path, START + 40 * MIN, path).returncode == 0
+    write(path, [*[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()], user(START + 41 * MIN, [{"type": "tool_result", "content": "ok"}])])
+    done = run(tmp_path, START + 62 * MIN, path)
+    assert done.returncode == 2
+    assert "Figure: first `2026-12-07: 0 of 40 wins`, latest `2026-12-11: 0 of 89 wins`. " in done.stderr
+    assert "Last forecast: `2026-12-10: 3 wins by 2 h, stop at 0`. " in done.stderr
+
+
+def test_a_goal_without_a_figure_is_asked_for_one(tmp_path: Path) -> None:
+    _goal, path = goal_session(tmp_path, "a", "Worth: 60 min\n")
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    done = run(tmp_path, START + 32 * MIN, path)
+    assert done.returncode == 2
+    assert "GOAL.md has no `## Figure` section" in done.stderr
+
+
+def test_the_full_worth_is_a_second_checkpoint(tmp_path: Path) -> None:
+    _goal, path = goal_session(tmp_path, "a", "Worth: 60 min\n")
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    assert run(tmp_path, START + 32 * MIN, path).returncode == 2
+    assert run(tmp_path, START + 33 * MIN, path).returncode == 0
+    write(path, [*[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()], user(START + 34 * MIN, [{"type": "tool_result", "content": "ok"}])])
+    done = run(tmp_path, START + 62 * MIN, path)
+    assert done.returncode == 2
+    assert "Its worth is 1 h 0 min and all of it is spent." in done.stderr
+    assert "the value the figure will read at 2 h 0 min of work" in done.stderr
+
+
+def spend(tmp_path: Path, path: Path, minutes: int) -> None:
+    state = tmp_path / "state" / "goals"
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    for record in state.glob("*.json"):
+        kept = json.loads(record.read_text(encoding="utf-8"))
+        kept["spent"] = minutes * MIN
+        kept["passed"] = 1.0
+        record.write_text(json.dumps(kept), encoding="utf-8")
+
+
+def test_past_twice_the_worth_every_call_is_refused_but_an_edit_of_the_goal_folder(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "Worth: 60 min\n")
+    spend(tmp_path, path, 121)
+    done = run(tmp_path, START + 2 * MIN, path)
+    assert done.returncode == 2
+    assert done.stderr.startswith(f"Goal clock: 2 h 2 min of work on the goal in {goal}, twice its worth of 1 h 0 min.")
+    assert "Write under `## Open question` in GOAL.md" in done.stderr
+    assert "Only the operator raises the `Worth:` line." in done.stderr
+    assert run(tmp_path, START + 3 * MIN, path).returncode == 2
+    assert edit(tmp_path, START + 4 * MIN, path, goal).returncode == 0
+    assert edit(tmp_path, START + 5 * MIN, path, tmp_path / "code.py").returncode == 2
+
+
+def test_a_raised_worth_lets_work_go_on_and_is_counted(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "Worth: 60 min\n")
+    spend(tmp_path, path, 121)
+    assert run(tmp_path, START + 2 * MIN, path).returncode == 2
+    goal.write_text("Worth: 3 h\n", encoding="utf-8")
+    assert run(tmp_path, START + 3 * MIN, path).returncode == 0
+    for record in (tmp_path / "state" / "goals").glob("*.json"):
+        kept = json.loads(record.read_text(encoding="utf-8"))
+        kept["spent"] = 181 * MIN
+        record.write_text(json.dumps(kept), encoding="utf-8")
+    done = run(tmp_path, START + 4 * MIN, path)
+    assert done.returncode == 2
+    assert "Its worth is 3 h 0 min and all of it is spent." in done.stderr
+    assert "The worth was raised 1 time. " in done.stderr
+
+
+def test_a_goal_without_a_worth_shows_its_work_in_the_session_nudge(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "# Goal\n")
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    done = run(tmp_path, START + 50 * MIN, path)
+    assert done.returncode == 2
+    assert done.stderr.startswith("Clock: 50 min since the request (")
+    assert f"The goal in {goal} has taken 49 min of work across 1 session and GOAL.md has no `Worth:` line. " in done.stderr

@@ -14,10 +14,21 @@ The next call passes. Any failure lets the call through.
 State lives in ``$CLOCK_HOOK_STATE_DIR``, else ``~/.local/state/clock-hook``. The interval
 is ``$CLOCK_HOOK_MINUTES``, default 45. In a Claude session that loaded pursue-goal, the
 message names the newest ``GOAL.md`` the session touched as the purpose self-reflect tests. ``$CLOCK_HOOK_NOW`` overrides the clock in epoch seconds.
+
+That session also runs the goal clock. The hook adds the time between two calls of one request
+to the goal's work, in ``goals/`` of the state folder, so the total outlives the session. A line
+``Worth: <n> h`` or ``Worth: <n> min`` in ``GOAL.md`` is the work the operator accepts for the
+goal. At half the worth and at the whole of it the hook blocks one call with the work so far,
+the first and the latest bullet of ``## Figure``, the last bullet of ``## Forecasts`` and the
+times the worth was raised, and asks for a new forecast. At twice the worth it refuses every
+call but an edit inside the goal folder, until the worth is raised. A goal with no worth shows
+its work in the interval message.
 """
 
 from __future__ import annotations
 
+import fcntl
+import hashlib
 import json
 import os
 import re
@@ -30,14 +41,14 @@ from pathlib import Path
 from typing import cast
 
 from hookkit.cli import harness as named_harness
-from hookkit.goal import GoalTrail
+from hookkit.goal import GoalTrail, bullets
 from hookkit.state import state_dir as kept_state_dir
 from hookkit.transcript import entries, is_human_prompt
 from hookkit.values import as_list, as_object, parse_json
 
 DEFAULT_MINUTES = 45
 MESSAGE = (
-    "Clock: {elapsed} since the request ({start}). Before this call, load self-reflect with the "
+    "Clock: {elapsed} since the request ({start}). {goal}Before this call, load self-reflect with the "
     "Skill tool. Its purpose is {purpose}. Its topic is the work in hand: run the four linked whys "
     "and name who would feel the change this work makes. "
     "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
@@ -57,6 +68,30 @@ WAITED = (
     "The longest: {longest}. Before you run one of them again, name the question it answers "
     "and run the narrowest command that answers it. A suite that makes you wait this long is "
     "a defect of its own: record it as a follow-up with its duration. "
+)
+HALF = 0.5
+FULL = 1.0
+STOP = 2.0
+SHOWN = 160
+WORTH = re.compile(r"^\W*Worth:\W*(\d+(?:\.\d+)?)\s*(h|min)\b", re.MULTILINE)
+CHECKPOINT = (
+    "Goal clock: {spent} of work on the goal in {path} since {first}, across {sessions}. "
+    "Its worth is {worth} and {mark} of it is spent. {figure}{forecast}{raises}"
+    "Before this call, add one line under `## Forecasts` in GOAL.md: today's date, the value the "
+    "figure will read at {next} of work, and the result that would end this approach. "
+    "Work stops at {stop}. Then retry the call."
+)
+STOPPED = (
+    "Goal clock: {spent} of work on the goal in {path}, twice its worth of {worth}. Work on it "
+    "stops here. {figure}{forecast}{raises}"
+    "Write under `## Open question` in GOAL.md what the work delivered, what remains and the "
+    "worth you recommend, then end the turn. Only the operator raises the `Worth:` line. "
+    "This call is refused, and so is every call but an edit inside {folder}."
+)
+GOAL_LINE = "The goal in {path} has taken {spent} of work across {sessions}{worth}. {figure}"
+NO_FIGURE = (
+    "GOAL.md has no `## Figure` section: add one, with a dated bullet per reading of the one "
+    "figure the goal is judged by. "
 )
 AGY_CREATED = re.compile(r"^Created At:\s*(\S+)", re.MULTILINE)
 AGY_COMPLETED = re.compile(r"^Completed At:\s*(\S+)", re.MULTILINE)
@@ -95,12 +130,108 @@ def waits(transcript: object, since: float) -> list[tuple[float, str]]:
                     found.append((at - begun, label))
     return found
 
-def goal_file(transcript: object) -> str | None:
+def read_claude(transcript: object) -> tuple[float | None, Path | None]:
     trail = GoalTrail()
+    found: float | None = None
     for _line, entry in entries(transcript):
         trail.see(entry)
-    path = trail.path
-    return str(path) if path else None
+        stamp = entry.get("timestamp")
+        if is_request(entry) and isinstance(stamp, str):
+            try:
+                found = parse_time(stamp)
+            except ValueError:
+                continue
+    return found, trail.path
+
+
+def counted(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def worth_of(text: str) -> float | None:
+    match = WORTH.search(text)
+    if not match:
+        return None
+    return float(match.group(1)) * (3600 if match.group(2) == "h" else 60)
+
+
+def account(goal: Path, session: str, start: float, current: float) -> dict[str, object]:
+    text = goal.read_text(encoding="utf-8")
+    folder = state_dir() / "goals"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{hashlib.sha256(str(goal).encode()).hexdigest()[:16]}.json"
+    with open(path.with_suffix(".lock"), "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        kept = load(path)
+        ticks = as_object(kept.get("ticks")) or {}
+        last = as_object(ticks.get(session)) or {}
+        at = number(last.get("at"))
+        spent = number(kept.get("spent")) or 0.0
+        if at is not None and number(last.get("request")) == start and current > at:
+            spent += current - at
+        ticks[session] = {"at": current, "request": start}
+        worth = worth_of(text)
+        raises = int(number(kept.get("raises")) or 0)
+        passed = number(kept.get("passed")) or 0.0
+        before = number(kept.get("worth"))
+        if worth != before:
+            if worth is not None and before is not None and worth > before:
+                raises += 1
+            share = spent / worth if worth else 0.0
+            passed = FULL if share >= FULL else HALF if share >= HALF else 0.0
+        due = None
+        if worth:
+            share = spent / worth
+            if share >= STOP:
+                due = "stop"
+            elif share >= FULL and passed < FULL:
+                due, passed = "all", FULL
+            elif share >= HALF and passed < HALF:
+                due, passed = "half", HALF
+        first = number(kept.get("first")) or current
+        path.write_text(json.dumps({"goal": str(goal), "first": first, "spent": spent, "ticks": ticks,
+                                    "worth": worth, "raises": raises, "passed": passed}), encoding="utf-8")
+    figures = bullets(text, "Figure")
+    forecasts = bullets(text, "Forecasts")
+    return {
+        "due": due, "spent": spent, "worth": worth, "first": first, "sessions": len(ticks), "raises": raises,
+        "figure": f"Figure: first `{figures[0][:SHOWN]}`, latest `{figures[-1][:SHOWN]}`. " if figures else NO_FIGURE,
+        "forecast": f"Last forecast: `{forecasts[-1][:SHOWN]}`. " if forecasts else "",
+    }
+
+
+def inside(call: dict[str, object], folder: Path) -> bool:
+    target = (as_object(call.get("tool_input")) or {}).get("file_path")
+    return isinstance(target, str) and Path(target).resolve().is_relative_to(folder.resolve())
+
+
+def goal_message(goal: Path, call: dict[str, object], work: dict[str, object]) -> str | None:
+    due, worth = work["due"], cast("float", work["worth"])
+    if due is None or (due == "stop" and inside(call, goal.parent)):
+        return None
+    raises = cast("int", work["raises"])
+    shared = {
+        "spent": human(cast("float", work["spent"])), "path": goal, "worth": human(worth),
+        "figure": work["figure"], "forecast": work["forecast"],
+        "raises": f"The worth was raised {counted(raises, 'time')}. " if raises else "",
+    }
+    if due == "stop":
+        return STOPPED.format(folder=goal.parent, **shared)
+    return CHECKPOINT.format(
+        first=datetime.fromtimestamp(cast("float", work["first"])).strftime("%Y-%m-%d"),
+        sessions=counted(cast("int", work["sessions"]), "session"), mark=due,
+        next=human(worth if due == "half" else worth * STOP), stop=human(worth * STOP), **shared,
+    )
+
+
+def goal_line(goal: Path, work: dict[str, object]) -> str:
+    worth = work["worth"]
+    return GOAL_LINE.format(
+        path=goal, spent=human(cast("float", work["spent"])),
+        sessions=counted(cast("int", work["sessions"]), "session"),
+        worth=f", of a worth of {human(cast('float', worth))}" if worth else " and GOAL.md has no `Worth:` line",
+        figure=work["figure"] if worth else "",
+    )
 
 
 def agy_call_label(block: dict[str, object]) -> str:
@@ -293,11 +424,18 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     interval = minutes() * 60
     path = state_dir() / f"{clean_name(session)}.json"
     state = load(path)
-    start = request_time_for(harness, call, session)
+    goal: Path | None = None
+    if harness == "claude":
+        start, goal = read_claude(call.get("transcript_path"))
+    else:
+        start = request_time_for(harness, call, session)
     if start is None:
         start = number(state.get("request_ts"))
         if start is None:
             start = current
+    work = account(goal, session, start, current) if goal else None
+    if goal and work and (stopped := goal_message(goal, call, work)):
+        return stopped
     last = number(state.get("last_nudge"))
     if number(state.get("request_ts")) != start:
         last = None
@@ -310,9 +448,9 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     if not nudge:
         return None
     waited = waited_line(call.get("transcript_path"), start, elapsed, harness) if harness in ("claude", "antigravity") else ""
-    goal = goal_file(call.get("transcript_path")) if harness == "claude" else None
     return MESSAGE.format(
         purpose=GOAL_PURPOSE.format(path=goal) if goal else REQUEST_PURPOSE,
+        goal=goal_line(goal, work) if goal and work else "",
         waited=waited,
         elapsed=human(elapsed),
         start=datetime.fromtimestamp(start).strftime("%H:%M"),

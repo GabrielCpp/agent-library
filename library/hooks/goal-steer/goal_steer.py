@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from hookkit.cli import answer_stop
-from hookkit.goal import GoalTrail
+from hookkit.goal import GoalTrail, bullets, section
 from hookkit.state import state_dir as kept_state_dir
 from hookkit.transcript import entries
 from hookkit.values import as_list, as_object, parse_json
@@ -109,17 +109,9 @@ def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
             trail.see(entry)
     return trail.path, running
 
-def section(text: str, heading: str) -> str | None:
-    match = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
-    return match.group(1).strip() if match else None
-
-
 def top_track(text: str) -> str | None:
-    for line in (section(text, "Open tracks") or "").splitlines():
-        item = re.match(r"\s*(?:[-*]|\d+[.)])\s+(.*\S)", line)
-        if item:
-            return item.group(1)[:200]
-    return None
+    found = bullets(text, "Open tracks")
+    return found[0][:200] if found else None
 
 
 def fingerprint(folder: Path) -> str:

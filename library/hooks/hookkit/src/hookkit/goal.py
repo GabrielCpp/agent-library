@@ -43,3 +43,19 @@ class GoalTrail:
         """The goal file, when the session pursues a goal and the file it named exists."""
         path = Path(self.named) if self.pursuing and self.named else None
         return path if path and path.is_file() else None
+
+
+def section(text: str, heading: str) -> str | None:
+    """The body under the `## heading` of *text*, None when the heading is missing."""
+    match = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    return match.group(1).strip() if match else None
+
+
+def bullets(text: str, heading: str) -> list[str]:
+    """The list items under the `## heading` of *text*, in order."""
+    found = []
+    for line in (section(text, heading) or "").splitlines():
+        item = re.match(r"\s*(?:[-*]|\d+[.)])\s+(.*\S)", line)
+        if item:
+            found.append(item.group(1))
+    return found
