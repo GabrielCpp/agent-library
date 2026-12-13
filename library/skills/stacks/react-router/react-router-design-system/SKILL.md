@@ -1,117 +1,110 @@
 ---
 name: react-router-design-system
-description: "MUI mechanics for a React Router app: single `createTheme`, palette augmentation, `styleOverrides`, `sx`, `styled`, `useTheme()`. Load when creating the theme, adding a palette role or token, or finding inline hex or pixel values."
-applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/app/root.tsx,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/theme*.ts,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/theme*.tsx,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*theme*.ts,{{ template.react_router_path | default("advisor-dashboard") }}/app/theme-augmentation.d.ts'
+description: "MUI design system mechanics for a React Router app: one `createTheme`, typed palette roles, `styleOverrides`, `sx`, responsive layout, and the table, form, dialog and status patterns. Load when styling a component, adding a token, or finding an inline colour or pixel value."
+applyTo: '{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*.tsx,{{ template.react_router_path | default("advisor-dashboard") }}/app/**/*theme*.ts,{{ template.react_router_path | default("advisor-dashboard") }}/app/theme/**'
 tags: [react-router, web, standards]
 ---
 
 # Design System in a React Router + MUI App
 
-This is the **MUI-specific concretization** of
-{{ skill_link("ui-design-system") }}.
-Read that first for the token taxonomy, provenance, and "extend, don't inline"
-discipline — this file says what each of those becomes in a React Router app whose
-UI kit is MUI/Emotion. For day-to-day component styling (the `sx` token-vs-literal
-rules), see the Styling section of
-{{ skill_link("react-router-architecture") }}.
+{{ skill_link("ui-design-system") }} holds the token taxonomy and the rules that refuse raw
+colours, pixel spacing and raw font sizes. This skill says what each token becomes in MUI and
+Emotion, and how a screen is built from them. A product's own choices, such as which roles
+exist and how dense a table is, live in that product's design skill or book.
 
-## What "the design system" *is* here
+## Where a value goes
 
-In an MUI app the design system is **one `createTheme(...)` object** — commonly
-exported from `root.tsx` (or a dedicated `app/theme.ts`) and handed to a single
-`<ThemeProvider>` at the document root. It is not a CSS file, not a set of
-constants components import ad hoc. The `Theme` object *is* the source of truth;
-`sx`, `styled`, and `useTheme()` are the only ways components read it.
+The design system is **one `createTheme(...)` object**, handed to a single `<ThemeProvider>`
+at the document root with one `<CssBaseline />` under it. Components read it through `sx`,
+`styled` and `useTheme()`.
 
-The token layers MUI gives you, and what goes in each:
+| Value | Theme key | At the call site |
+| --- | --- | --- |
+| Colour | `palette` | `color: "text.secondary"`, `borderColor: "divider"` |
+| Type | `typography` variants | `variant="body2"` or `typography: "body2"` |
+| Space | `spacing`, 8px a step | `p: 2`, `gap: 1.5`, `py: 1.25` |
+| Radius | `shape.borderRadius` | `borderRadius: 1` |
+| Elevation | `shadows` | `boxShadow: 3` |
+| Recurring look | `components.MuiX` | nothing: the component inherits it |
 
-- **`palette`** — brand (`primary`/`secondary`), semantic (`error`/`warning`/
-  `info`/`success`), `text`, `background`, `divider`, `action`, plus **custom
-  neutral/role groups** (see augmentation below). This is where surface and border
-  greys live — the #1 thing components otherwise inline.
-- **`typography`** — `fontFamily`, the weight constants, and the variant scale
-  (`h1…h6`, `subtitle*`, `body1/2`, `button`, `caption`, `overline`). Map the
-  reference type scale onto these variants; don't invent `fontSize` at call sites.
-- **`spacing`** — the base unit behind the numeric spacing API. MUI defaults to an
-  8px factor, so `p: 2` = 16px. Keep it; don't pass `"10px"` strings.
-- **`shape.borderRadius`** — the base radius. Reference via `borderRadius: 1`
-  (= 1× shape) etc., not hardcoded pixel radii.
-- **`shadows`** — MUI's elevation array; reference by elevation level, not a
-  hand-written `box-shadow`.
-- **`components`** — per-component default props and `styleOverrides`: the
-  recurring "this is how a Card/Paper/Button looks" rules, set **once** centrally.
+Keep the values in a file that imports nothing from MUI, such as `app/theme/tokens.ts`. The
+contrast test, a PDF or a canvas can then read them without building a theme.
 
-## Custom palette roles: module augmentation (the key MUI move)
+**A missing token is added to the theme, then used.** A value that only one embedded widget
+needs is a waiver in `.agent-checks.toml`, with its reason.
 
-When the design needs a role MUI's palette doesn't ship — neutral border greys, a
-footer color group, an on-brand surface — **add a typed custom palette key** rather
-than inlining the hex. This is the MUI-native way to "create a token":
+## Custom palette roles
+
+A role MUI does not ship, such as a sunken surface, is a typed custom palette key. Name it by
+the part it plays. A group named after one feature is wrong the day a second screen needs it.
 
 ```ts
-// app/theme-augmentation.d.ts — makes the custom keys type-safe everywhere
+// app/theme/augmentation.d.ts
 import "@mui/material/styles";
 declare module "@mui/material/styles" {
   interface Palette {
-    neutral: { border: string; surface: string };
+    surface: { sunken: string };
+    border: { subtle: string; control: string };
   }
   interface PaletteOptions {
-    neutral?: { border?: string; surface?: string };
+    surface?: Palette["surface"];
+    border?: Palette["border"];
   }
 }
 ```
 
-```ts
-// root.tsx — define the values once, traced to their source
-export const theme = createTheme({
-  palette: {
-    neutral: {
-      border: "#e7e7e7",  // <-- was inlined as `1px solid #e7e7e7` in AppLayout
-      surface: "#f8f8f8",
-    },
-  },
-});
-```
+Every custom key is declared there. An undeclared one is untyped in `sx`, so a typo paints
+nothing and no check reports it. Typography variants and component variants augment the same way.
 
-Now components reference the role, and the literal exists in exactly one place:
+A status colour needs more than `main`. Text on a tinted banner reads a darker ink than a
+filled button, so give each status a `soft` surface, an `ink` text and a `line` border.
 
-{% raw %}
-```tsx
-// Before (forks the design system):
-<Box sx={{ bgcolor: "#f8f8f8", borderBottom: "1px solid #e7e7e7", py: "10px" }} />
-// After (uses it):
-<Box sx={{ bgcolor: "neutral.surface", borderBottom: 1, borderColor: "neutral.border", py: 1.25 }} />
-```
-{% endraw %}
+## Recurring looks: `styleOverrides`
 
-Augment `Theme`/`ThemeOptions`, `TypographyVariants`, or component prop
-interfaces the same way when you add custom typography variants or component
-variants.
+The second time you paste the same `sx`, move it to `theme.components.MuiX`, as
+`defaultProps` or `styleOverrides`. A local `sx` that restates what the theme already sets
+wins over the theme, so delete it when the theme takes over.
 
-## Central component look: `components.styleOverrides`
+Set the focus mark there too. `MuiButtonBase` takes `&.Mui-focusVisible`, `MuiInputBase`
+takes `&.Mui-focused`, and `MuiCssBaseline` takes `a:focus-visible`. A borderless `InputBase`
+or a standard `Select` shows no outline of its own.
 
-A recurring component appearance is a theme override, not a repeated `sx`. An app can
-encode a legacy `.box` panel as an outlined `MuiPaper` override (white bg, 1px
-neutral border, no shadow) so every `<Paper variant="outlined">` inherits it.
-Reach for `defaultProps` + `styleOverrides` whenever you catch yourself pasting
-the same `sx` onto N instances.
+## Layout
 
-## Wiring checklist (MUI specifics)
+- Start at phone width. `sx` breakpoint objects (`{ xs, sm, md }`) and `Stack` or `Grid` with a
+  responsive `direction` drive the change. A fixed width goes with a `maxWidth: "100%"`.
+- Wrap route content in a `Container` with a `maxWidth`, so it reads as a centred column.
+- Centre a sign-in, empty or error page vertically with a `minHeight: "100dvh"` flex wrapper.
+- Leave room for translated strings: let a label wrap before you shorten it.
 
-- **One `ThemeProvider` at the root**, one `<CssBaseline />` under it.
-- **SSR/CSS-in-JS:** with React Router framework mode + Emotion, the theme's
-  styles must survive document hydration — see
-  {{ skill_link("react-router-ssr") }}.
-  A correct theme that gets dropped on hydration is still a broken design system.
-- **Dark mode:** if supported, build two themes (or a `colorSchemes` config) and
-  keep variant colors as palette roles so components flip automatically; never
-  branch on mode inside a component with literals.
-- **Type safety:** every custom palette/typography/variant key must be declared in
-  the augmentation `.d.ts`, or {% raw %}`sx={{ color: "neutral.border" }}`{% endraw %} is untyped and
-  silently typo-prone.
+## Patterns
 
-## Done means
+**Table.** Use `Table` inside a `TableContainer`, which scrolls sideways so the page does not.
+Right-align numbers and their headers. Put units in the header. Set density once, with
+`MuiTable.defaultProps.size`. A row's actions sit in the last column, each with a name that
+includes the row.
 
-`createTheme` holds every color/space/radius/shadow the app uses; custom roles are
-typed via augmentation; components read them through `sx`/`styled`/`useTheme()`
-with zero inline hex or `"<n>px"` literals; and recurring component looks live in
-`components.styleOverrides`, not duplicated across call sites.
+**Form.** Use `TextField`, which ties the label, the help text and the error to the input. One
+column, related fields under a heading. Show an error in `helperText` with `error`, and move
+focus to the first invalid field on submit. One contained button per form.
+
+**Dialog.** Use a dialog when the person must answer before going on: a destructive action, or a
+choice of one or two fields. Anything longer is a route. Tie the title with `aria-labelledby`,
+name the button with the verb of the title, and let Escape cancel.
+
+**Status.** Use `Alert` with a `severity`, beside what it is about. `success`, `info` and
+`warning` keep `role="status"`. An error that stops the person takes `role="alert"`. A loading
+region keeps the size of what it replaces. `Chip` shows the state of one row, with its word.
+
+## Wiring
+
+- **SSR.** Emotion styles must reach `<head>` through a shared cache, or hydration drops them.
+  See {{ skill_link("react-router-ssr") }}.
+- **Dark mode.** Define both colour schemes in the theme. Components read roles and never branch
+  on the mode.
+
+## Done
+
+- The commit rules of {{ skill_link("ui-design-system") }} pass with no new waiver.
+- A test computes the contrast of every text and background pair of the theme.
+- The screen has no sideways scroll at 390px, and Tab shows a mark on every control.

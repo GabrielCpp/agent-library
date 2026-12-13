@@ -11,7 +11,8 @@ Use this as the root instruction for TypeScript React Router web applications, e
 
 ## Next-Level Instructions
 
-- Application architecture, routes, services, GraphQL, and styling: {{ skill_link("react-router-architecture") }}
+- Application architecture, routes, services, and GraphQL: {{ skill_link("react-router-architecture") }}
+- The theme, tokens, layout, and table, form, dialog and status patterns: {{ skill_link("react-router-design-system") }}
 - Component and screen tests in jsdom: {{ skill_link("react-router-testing") }}
 - Authentication and protected routes: {{ skill_link("react-router-auth") }}
 - SSR entry points and CSS-in-JS (MUI/Emotion) hydration setup: {{ skill_link("react-router-ssr") }}
@@ -34,7 +35,7 @@ Use this as the root instruction for TypeScript React Router web applications, e
 - Use typed generated GraphQL hooks for API data.
 - Model services as classes or interfaces, create them in the app-level service builder, and consume them through the app service context/hook rather than importing mutable singletons into components.
 - Use Apollo local state for app-wide client state. Keep component-only state local.
-- Use the established UI kit and theme, commonly MUI with `sx` and theme tokens. Stay faithful to the design system: every color, spacing, border, and radius is a theme token — never an inline hex or one-off pixel literal. If a token is missing, extend the central theme rather than hardcoding the value (see {{ skill_link("react-router-architecture") }} styling rules).
+- Use the established UI kit, and read every colour, space, radius and type size from its theme. See {{ skill_link("react-router-design-system") }}.
 - Do not edit generated GraphQL files.
 - Run web codegen after operation changes: `{{ template.react_router_codegen_command | default("cd " ~ (template.react_router_path | default("advisor-dashboard")) ~ " && CODEGEN_AUTH_TOKEN=<dev-token> npm run generate") }}`.
 

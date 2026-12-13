@@ -12,7 +12,7 @@ Use this when a framework-mode React Router app uses a CSS-in-JS UI kit
 (MUI/Emotion, styled-components). It covers the entry points, the document, the
 **recommended SPA-mode setup** that sidesteps a whole class of hydration bugs, and
 — if you must keep SSR — the Emotion critical-CSS setup. See
-{{ skill_link("react-router-architecture") }} for general styling rules.
+{{ skill_link("react-router-design-system") }} for the theme and its tokens.
 
 ## Recommended: SPA mode + a hydration gate (read first)
 
