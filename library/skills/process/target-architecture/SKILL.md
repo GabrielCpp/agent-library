@@ -12,8 +12,7 @@ up" without a target cleans toward its own taste, which differs per session. Thi
 fixes the destination first, gets the operator to sign it, and then cuts the route into
 slices small enough that each one ends green.
 
-Load `python-dead-code` and `code-structure` with this skill. The inventory uses
-both.
+Load `code-structure` with this skill. The inventory uses it.
 
 ## Outputs
 
@@ -41,7 +40,8 @@ Work in this order. Each phase writes its section of `target.md` before the next
 
 - **Map.** Write one line per source file from reading it: what the file owns, not how
   it works. A file whose line needs "and" holds two concerns.
-- **Dead code.** Run the `python-dead-code` procedure to its classify step. Dead modules get the
+- **Dead code.** List the modules no entry point reaches, with the dead-code tool of the
+  language, such as `uvx vulture` for Python. Read each hit before you believe it. Dead modules get the
   fate `delete` and go in the first slice. Do not design around code nobody runs.
 - **Rule hits.** Walk the `code-structure` trigger table over the tree. Record each hit as
   `path:line rule-number one-line`. The operator's own complaints go in verbatim, and
@@ -157,7 +157,7 @@ merged.
       "goal": "Delete modules no entry point reaches, with their tests and doc mentions",
       "touches": ["pkg/kit/reachability.py", "pkg/steps/portal/geometry_test.py", "AGENTS.md"],
       "depends_on": ["s00-oracle"],
-      "done_when": ["python3 <python-dead-code>/scripts/py_unreachable.py --check"],
+      "done_when": ["test ! -e pkg/kit/reachability.py"],
       "rules": ["2.10"]
     }
   ]
