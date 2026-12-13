@@ -1,9 +1,9 @@
 description: >
-  Generic Python CLI, architecture, testing, release and workhorse workflow
-  scripting skills. Releasing is release-please plus PyPI Trusted Publishing:
-  proposed in a pull request, shipped by merging it, with no API token anywhere.
-  Includes the cross-language architecture and testing contracts —
-  python-architecture is written as the Python mechanics for the
-  ports-and-adapters and code-structure contracts and is incomplete without them.
+  Python backend and command-line skills. `python` is the entry point: uv, the
+  language rules and the ruff, ty and basedpyright gate. Its siblings cover
+  architecture, dependency injection, errors, concurrency, HTTP APIs with
+  Litestar, SQLAlchemy repositories with Alembic, argparse command lines, pytest
+  and PyPI releases. They state the Python mechanics of the cross-language
+  contracts in the base library and link to them.
 skills:
   - stacks/python/*
