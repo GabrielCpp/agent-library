@@ -201,7 +201,7 @@ Packs are reusable bundles only — a repo's own overlays and workflows are
 selected directly in its `agents.yml` via top-level `skills:` / `workflows:`
 (see `packs/AGENTS.md`).
 
-- `cpp`, `flutter`, `go`, `kmp`, `pulumi`, `react-native`, `react-router`, `rust`, `python-workflow` install the reusable stack skills.
+- `cpp`, `flutter`, `go`, `kmp`, `pulumi`, `react-native`, `react-router`, `rust`, `python` install the reusable stack skills.
 - `general` comes from stablemate's base library. It installs the language-neutral architecture, testing, UI and method skills that the stack skills build on.
 - `infra` installs cloud/env tooling conventions (GCP CI/IAM, dev-stack hardening, CLI anti-hang).
 - `product-planning` installs the epic/story planning skills and prompts.
