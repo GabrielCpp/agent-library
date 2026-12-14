@@ -1,5 +1,5 @@
 ---
-description: "Drives a real browser through Playwright to check a web flow end to end. It navigates, clicks, fills forms, reads the page, the console and the network, and reports what it saw with evidence. Give it the URL, the flow to walk and what success looks like. Read-only on the code. Not for writing e2e specs or fixing what it finds."
+description: "Drives a browser through Playwright to check a web flow end to end and reports evidence. Give it URL, flow and success criteria. Read-only on code."
 read_only: true
 mcp: [playwright]
 session_mcp: [groom]

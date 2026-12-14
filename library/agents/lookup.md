@@ -1,5 +1,5 @@
 ---
-description: "Fast, cheap read-only lookup. Use for finding where something lives, listing callers, summarising a file or a log, or answering a narrow factual question about the code. Not for writing or editing code."
+description: "Fast read-only lookup: where code lives, callers, file or log summaries, narrow factual questions. Never edits."
 read_only: true
 session_mcp: [groom]
 session_tools: [Skill]

@@ -1,5 +1,5 @@
 ---
-description: "Drives a mobile app on an emulator, simulator or device through Maestro to check a flow end to end. It launches the app, taps, types, reads the view hierarchy and takes screenshots, and reports what it saw with evidence. Give it the app id, the device when more than one runs, the flow and what success looks like. Read-only on the code. Not for writing Maestro flows into the repo or fixing what it finds."
+description: "Drives a mobile app through Maestro to check a flow end to end and reports evidence. Give it app id, device, flow and success criteria. Read-only on code."
 read_only: true
 mcp: [maestro]
 session_mcp: [groom]

@@ -1,5 +1,5 @@
 ---
-description: "Planner. Give it a goal and what you already know, and it returns a written plan a `worker` can build without this conversation: one line per part, the files each part touches, the check that closes it, and the decisions no reading could settle, each with a recommendation. Read-only. Use before handing implementation to `worker`, or when a change crosses modules. Not for implementing, measuring or narrow lookups."
+description: "Read-only. Turns a goal into a written plan a `worker` can build: parts, files, closing checks, open decisions with recommendations. Use for cross-module changes."
 read_only: true
 session_mcp: [groom]
 session_tools: [Skill]

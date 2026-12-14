@@ -1,5 +1,5 @@
 ---
-description: "Main-session coordinator. Run a session as it with `claude --agent orchestrator` or the `agent` setting. It designs, writes plans and judges results, and hands implementation to `worker`, narrow read-only questions to `lookup` and checks in a running web or mobile app to `e2e-web` or `e2e-mobile`. It cannot edit files itself."
+description: "Main-session coordinator (`claude --agent orchestrator`). Designs, plans, judges. Delegates building to `worker`, lookups to `lookup`, app checks to `e2e-web` or `e2e-mobile`. Cannot edit."
 read_only: true
 delegates: [lookup, worker, planner, e2e-web, e2e-mobile]
 session_mcp: [groom]
