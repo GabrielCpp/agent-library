@@ -62,6 +62,11 @@ Every piece of evidence must be written to disk under `<story-folder>/qa/`.
 - Each step's "Save evidence" block must redirect output into `$QA_DIR/acN-<slug>/<file>`.
 - The final section must be an **Evidence manifest** listing every file path and what it proves,
   grouped by AC.
+- Every acceptance criterion that a person sees in a UI needs a video of the flow
+  (`acN-<slug>/flow.mp4`) and screenshots in which the changed element is inside the viewport,
+  uncovered, and showing the value that proves the claim. The step names the element to bring into
+  view before each screenshot, and the verdict rule says to open each image and confirm that
+  element is visible. List the video in the Evidence manifest.
 
 ## Style requirements
 
