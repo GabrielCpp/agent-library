@@ -21,10 +21,18 @@ description: "The personal rules every coding agent follows on this machine."
   open-ended debugging, plan writing and the design gaps a worker reports.
 
 ## Step cost
-- Every step resends the whole conversation, so steps are what a session costs.
+- Every step resends the whole conversation, so a session costs its steps times
+  what each result left in it. A result is paid again on every later step.
 - Send independent reads and commands in one message. Chain dependent shell
-  commands into one. Read a file once, whole.
-- A question that takes three or more steps goes to `lookup`.
+  commands into one.
+- Ask for the lines the next action needs. Grep for the place, then read that
+  range. Read a file whole only when you will edit most of it. Read it once.
+- A command prints its verdict, not its log. Run tests and builds quiet, and
+  pipe the rest through `grep`, `head` or `tail`.
+- Output saved to a file because it was too large is searched with `grep`,
+  never read whole.
+- A question that takes three or more steps, or three or more files, goes to
+  `lookup`. Keep its conclusion, not the files.
 - A step that closes a ledger line is never the step to save.
 
 ## Prose style (chat replies, commit bodies, docs, skills)

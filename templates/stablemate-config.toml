@@ -7,7 +7,7 @@ artifacts_dir = "$HOME/Documents/ai-artifacts"
 paddock_dir = "$HOME/Documents/ai-artifacts/benchmarks"
 
 [cli.opencode.env]
-OPENCODE_CONFIG_CONTENT = "{\"small_model\":\"minimax/MiniMax-M2.7\"}"
+OPENCODE_CONFIG_CONTENT = "{\"small_model\":\"minimax/MiniMax-M2.7\",\"tool_output\":{\"max_lines\":400,\"max_bytes\":16000}}"
 OTEL_SDK_DISABLED = "true"
 
 [profiles.opencode]

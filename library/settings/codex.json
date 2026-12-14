@@ -2,6 +2,7 @@
   "model": "gpt-6.2-astra",
   "model_reasoning_effort": "high",
   "model_auto_compact_token_limit": 150000,
+  "tool_output_token_limit": 4000,
   "web_search": "live",
   "approval_policy": "on-request",
   "sandbox_mode": "workspace-write",
