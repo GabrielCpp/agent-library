@@ -15,20 +15,18 @@ model that cannot answer refuses the commit, and a declared addition needs no mo
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
-import tarfile
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from contract_code import SOURCE_SUFFIXES, Owner, owners
-from design_guard import is_test_file, mapping, tree_folder
+from design_guard import is_test_file, mapping, tree_folder, unpack_head
 from design_tree import Tree, parse_tree
 
 MODEL = "claude-haiku-5-5"
@@ -106,10 +104,7 @@ def _after(top: str, folders: list[str], into: Path) -> None:
 
 def _before(top: str, folders: list[str], into: Path) -> None:
     for folder in folders:
-        archive = _git(top, "archive", "HEAD", "--", folder)
-        if archive.returncode == 0:
-            with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-                tar.extractall(into, filter="data")
+        unpack_head(top, [folder], into)
 
 
 def _counted(after: Owner, before: Owner | None) -> list[str]:

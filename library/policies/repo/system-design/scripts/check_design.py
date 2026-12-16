@@ -1,35 +1,22 @@
 #!/usr/bin/env python3
-"""Refuse a commit that leaves the system design.
+"""Refuse a commit whose code leaves the system design.
 
-The judgement is the design guard's, run as `design_guard.py --commit` from the repo root with the
-command its `hook.yml` declares. The guard sits beside this policy in the library. A library without
-it passes the commit.
+The judgement is `guard/design_guard.py`, run from the repo root in the guard's own uv project.
 """
 
 from __future__ import annotations
 
-import shlex
 import subprocess
 import sys
 from pathlib import Path
 
-GUARD = Path(__file__).resolve().parents[4] / "hooks" / "design-guard"
+GUARD = Path(__file__).resolve().parents[1] / "guard"
 
 
-def guard_command(script: str) -> list[str] | None:
-    manifest = GUARD / "hook.yml"
-    if not manifest.is_file():
-        return None
-    command = manifest.read_text(encoding="utf-8").split("command:", 1)[1].splitlines()[0].replace("{dir}", str(GUARD))
-    return shlex.split(command.replace("design_guard.py", script))
-
-
-def main() -> int:
-    command = guard_command("design_guard.py")
-    if command is None:
-        return 0
-    return subprocess.run([*command, "--commit"], check=False).returncode
+def run_guard(script: str, arguments: list[str]) -> int:
+    command = ["uv", "run", "--quiet", "--isolated", "--frozen", "--no-dev", "--project", str(GUARD), "python", "-B", str(GUARD / script)]
+    return subprocess.run([*command, *arguments], check=False).returncode
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_guard("design_guard.py", []))

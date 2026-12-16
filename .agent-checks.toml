@@ -4,6 +4,7 @@ ignore = [
   "**/__pycache__/**", "**/mocks/**", "**/mock/**", "**/fixtures/**", "**/testdata/**",
   "**/migrations/**",
   "library/hooks/*/pyproject.toml",
+  "library/policies/repo/system-design/guard/pyproject.toml",
 ]
 
 [[check-clones.coincidence]]

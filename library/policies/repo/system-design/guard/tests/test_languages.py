@@ -1,6 +1,6 @@
-"""The stop hook and the additions check on a system written in Go, Rust or TypeScript.
+"""The design check and the additions check on a system written in Go, Rust or TypeScript.
 
-Each test names the defect it catches: a language whose files the hook skips, so a contract item
+Each test names the defect it catches: a language whose files the check skips, so a contract item
 passes unbuilt or a new parameter passes unasked.
 """
 
@@ -32,13 +32,14 @@ def _state(world: dict[str, Path], heading: str) -> None:
 
 @pytest.mark.parametrize(("name", "heading", "source", "more"), LANGUAGES)
 def test_a_contract_item_is_held_to_code_in_the_language(world: dict[str, Path], name: str, heading: str, source: str, more: str) -> None:
+    guard.empty_code(world)
     _state(world, heading)
     file = world["code"] / "src" / "coder" / name
     file.write_text(source.format(more=""), encoding="utf-8")
-    reason = guard.stop(world)
+    reason = guard.refusal(world)
     assert reason is not None and "`lap`" in reason, reason
     file.write_text(source.format(more=more), encoding="utf-8")
-    assert guard.stop(world) is None
+    assert guard.refusal(world) is None
 
 
 @pytest.mark.parametrize(("name", "heading", "source", "more"), LANGUAGES)

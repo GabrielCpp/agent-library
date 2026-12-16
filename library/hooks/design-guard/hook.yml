@@ -1,5 +1,0 @@
-command: uv run --quiet --isolated --frozen --no-dev --project {dir} python -B {dir}/design_guard.py
-when: done
-not_on: [opencode, pi]
-timeout: 20
-status: Checking the work against the system design

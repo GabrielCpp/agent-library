@@ -1,6 +1,6 @@
 """The public types a source file declares, read by a parser for its language.
 
-Python goes through `ast`. Go, TypeScript and Rust go through tree-sitter grammars, which the hook
+Python goes through `ast`. Go, TypeScript and Rust go through tree-sitter grammars, which the guard
 command installs with `uv run --with`. A file that does not parse yields the types the parser
 recovered around the error.
 
