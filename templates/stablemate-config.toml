@@ -108,7 +108,7 @@ packs = [
 prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "design-guard", "follow-up-check", "goal-steer"]
-agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile", "product-grill"]
+agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "product-grill"]
 mcp = ["groom"]
 settings = ["claude"]
 
@@ -132,7 +132,7 @@ packs = [
 prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "design-guard"]
-agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile", "product-grill"]
+agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "product-grill"]
 settings = ["copilot"]
 
 [user_library.opencode]
@@ -168,9 +168,6 @@ model = "claude-haiku-5-5"
 [profiles.claude.delegates.orchestrator]
 model = "claude-opus-5-5"
 
-[profiles.claude.delegates.planner]
-model = "claude-opus-5-5"
-
 [profiles.claude.delegates.worker]
 model = "claude-sonnet-5-5"
 
@@ -190,9 +187,6 @@ cli = "copilot"
 model = "claude-haiku-5.5"
 
 [profiles.copilot.delegates.orchestrator]
-model = "claude-opus-5.5"
-
-[profiles.copilot.delegates.planner]
 model = "claude-opus-5.5"
 
 [profiles.copilot.delegates.worker]
