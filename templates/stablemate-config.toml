@@ -108,7 +108,7 @@ packs = [
 prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "design-guard", "follow-up-check", "goal-steer"]
-agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile", "grill-seat"]
+agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile", "product-grill"]
 mcp = ["groom"]
 settings = ["claude"]
 
@@ -132,7 +132,7 @@ packs = [
 prompts = ["land"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "design-guard"]
-agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile", "grill-seat"]
+agents = ["lookup", "worker", "orchestrator", "planner", "e2e-web", "e2e-mobile", "product-grill"]
 settings = ["copilot"]
 
 [user_library.opencode]
@@ -174,7 +174,7 @@ model = "claude-opus-5-5"
 [profiles.claude.delegates.worker]
 model = "claude-sonnet-5-5"
 
-[profiles.claude.delegates.grill-seat]
+[profiles.claude.delegates.product-grill]
 model = "claude-sonnet-5-5"
 
 [profiles.claude.delegates.e2e-web]
@@ -198,7 +198,7 @@ model = "claude-opus-5.5"
 [profiles.copilot.delegates.worker]
 model = "claude-sonnet-5.5"
 
-[profiles.copilot.delegates.grill-seat]
+[profiles.copilot.delegates.product-grill]
 model = "claude-sonnet-5.5"
 
 [profiles.copilot.delegates.e2e-web]
