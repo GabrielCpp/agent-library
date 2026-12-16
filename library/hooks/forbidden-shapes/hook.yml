@@ -2,6 +2,12 @@
   watches: [edit, shell]
   timeout: 10
   status: Checking for forbidden shapes
+- command: uv run --quiet --isolated --frozen --no-dev --project {dir} python -B {dir}/check_forbidden_shapes.py --after-tool
+  when: after
+  watches: [shell]
+  not_on: [codex, copilot, antigravity, opencode, pi]
+  timeout: 10
+  status: Checking what the command wrote for forbidden shapes
 - command: uv run --quiet --isolated --frozen --no-dev --project {dir} python -B {dir}/check_forbidden_shapes.py --after
   when: done
   not_on: [opencode, pi]

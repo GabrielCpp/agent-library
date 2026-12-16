@@ -99,6 +99,9 @@ def test_rewriting_a_file_that_already_sleeps_passes(guard: Any, project: Path) 
         ("a.spec.ts", "await expect(page.getByRole('heading')).toBeVisible({ timeout: 30_000 });"),
         ("a.spec.ts", "await expect(page).toHaveURL(url, { timeout: LANDING_TIMEOUT });"),
         ("a.spec.ts", "test.slow();"),
+        ("a.spec.ts", "test.setTimeout(TEST_TIMEOUT_MS);"),
+        ("a.spec.ts", "test.setTimeout(3 * 60 * 1000);"),
+        ("a.spec.ts", "page.setDefaultTimeout(60_000);"),
         ("a.test.ts", "await new Promise((resolve) => setTimeout(resolve, 500));"),
         ("a_test.go", "time.Sleep(2 * time.Second)"),
         ("ATest.kt", "Thread.sleep(500)"),
@@ -435,6 +438,50 @@ def test_after_allows_when_stop_hook_is_already_active(guard: Any, tmp_path: Pat
     spec = _repo(tmp_path, "a.spec.ts", "await expect(page).toBeVisible();\n")
     spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\n", encoding="utf-8")
     assert guard.after_decision({"cwd": str(tmp_path), "stop_hook_active": True}) is None
+
+
+def _shell(command: str, cwd: Path) -> dict[str, Any]:
+    return {"tool_name": "Bash", "tool_use_id": "toolu_1", "cwd": str(cwd), "tool_input": {"command": command}}
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["cd {repo} && python3 write.py", "python3 write.py; git -C {repo} status", "cd {repo}/tests; node write.js"],
+)
+def test_a_timeout_a_script_wrote_is_denied_once_the_command_ran(
+    guard: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    monkeypatch.setattr(guard, "SNAPSHOTS", tmp_path / "snapshots")
+    repo = tmp_path / "repo"
+    spec = _repo(repo, "a.spec.ts", "await expect(page).toBeVisible();\n")
+    elsewhere = tmp_path / "session"
+    elsewhere.mkdir()
+    payload = _shell(command.format(repo=repo), elsewhere)
+    assert guard.hook_decision(payload) is None
+    spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\n", encoding="utf-8")
+    reason = guard.tool_after_decision(payload)
+    assert reason is not None
+    assert "clock wait" in reason
+
+
+def test_a_timeout_held_before_the_command_ran_is_not_its_doing(
+    guard: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guard, "SNAPSHOTS", tmp_path / "snapshots")
+    spec = _repo(tmp_path, "a.spec.ts", "await expect(page).toBeVisible();\n")
+    spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\n", encoding="utf-8")
+    payload = _shell(f"cd {tmp_path} && python3 tidy.py", tmp_path)
+    assert guard.hook_decision(payload) is None
+    spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\nconst b = 2;\n", encoding="utf-8")
+    assert guard.tool_after_decision(payload) is None
+
+
+def test_a_command_that_wrote_no_shape_is_allowed(guard: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(guard, "SNAPSHOTS", tmp_path / "snapshots")
+    _repo(tmp_path, "a.spec.ts", "await expect(page).toBeVisible();\n")
+    payload = _shell(f"cd {tmp_path} && git status", tmp_path)
+    assert guard.hook_decision(payload) is None
+    assert guard.tool_after_decision(payload) is None
 
 
 def test_a_denial_asks_for_the_root_cause_skill(guard: Any, project: Path) -> None:

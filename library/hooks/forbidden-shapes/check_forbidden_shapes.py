@@ -109,7 +109,9 @@ SPELLED_WAIT = re.compile(
 )
 NON_NULL = re.compile(r"(?<=[\w)\]])!(?![=:])")
 SINGLE_QUOTED = re.compile(r"'(?:\\.|[^'\\])*'")
-JS_TIMEOUT = re.compile(r"\btimeout\s*:\s*[\w.$]|\btest\.slow\s*\(")
+JS_TIMEOUT = re.compile(
+    r"\btimeout\s*:\s*[\w.$]|\btest\.(?:slow|setTimeout)\s*\(|\.setDefault(?:Navigation)?Timeout\s*\("
+)
 JS_SUFFIXES = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"})
 TOLERANCE_MATCH = re.compile(
     r"\b\w*(?:TOLERANCE|EPSILON)\w*\s*(?::[^=]+)?=(?!=)"
@@ -848,6 +850,57 @@ def grown_shape(found: list[Change], checks: tuple[Check, ...] = CHECKS + SYNTAX
     return None
 
 
+COMMAND_DIR = re.compile(r"(?:^|[;&|(]\s*)cd\s+([^\s;&|)]+)|\bgit\s+-C\s+([^\s;&|)]+)")
+SNAPSHOTS = Path(os.environ.get("TMPDIR", "/tmp"), "forbidden-shapes")
+
+
+def _command_dirs(payload: dict[str, object]) -> list[str]:
+    """The session folder and every folder a shell command moves into or points git at."""
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    cwd = payload.get("cwd")
+    cwd = cwd if isinstance(cwd, str) else os.getcwd()
+    if not isinstance(command, str):
+        return []
+    found = [cwd]
+    for match in COMMAND_DIR.finditer(command):
+        raw = os.path.expandvars(os.path.expanduser((match.group(1) or match.group(2)).strip("'\"")))
+        found.append(str(Path(cwd, raw)))
+    return [folder for folder in dict.fromkeys(found) if Path(folder).is_dir()]
+
+
+def _snapshot_path(payload: dict[str, object]) -> Path | None:
+    call = payload.get("tool_use_id")
+    return SNAPSHOTS / f"{call}.json" if isinstance(call, str) and call.isidentifier() else None
+
+
+def snapshot_worktrees(payload: dict[str, object]) -> None:
+    """Save the test files a shell command's folders hold apart from HEAD, before it runs."""
+    target = _snapshot_path(payload)
+    if target is None or payload.get("tool_name") != "Bash":
+        return
+    held = {change.path: change.after for folder in _command_dirs(payload) for change in worktree_changes(folder)}
+    SNAPSHOTS.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(held), encoding="utf-8")
+
+
+def tool_after_decision(payload: dict[str, object]) -> str | None:
+    """The denial for a shell command whose run grew a shape in a test file, however it wrote it."""
+    if _off():
+        return None
+    target = _snapshot_path(payload)
+    held: dict[str, str] = {}
+    if target is not None and target.is_file():
+        held = json.loads(target.read_text(encoding="utf-8"))
+        target.unlink()
+    found = [
+        Change(change.path, held.get(change.path, change.before), change.after, True)
+        for folder in _command_dirs(payload)
+        for change in worktree_changes(folder)
+    ]
+    return grown_shape(found, CHECKS)
+
+
 def shape_decision(payload: dict[str, object]) -> str | None:
     """The denial for a payload that grows the count of a clock wait or a load-time effect."""
     return grown_shape(changes(payload))
@@ -857,7 +910,10 @@ def hook_decision(payload: dict[str, object]) -> str | None:
     """The `permissionDecisionReason` for a PreToolUse payload, or None to let it through."""
     if _off():
         return None
-    return comments.hook_decision(payload) or shape_decision(payload)
+    reason = comments.hook_decision(payload) or shape_decision(payload)
+    if reason is None:
+        snapshot_worktrees(payload)
+    return reason
 
 
 def _git(cwd: str, *args: str) -> str | None:
@@ -866,13 +922,16 @@ def _git(cwd: str, *args: str) -> str | None:
 
 
 def _worktree_files(cwd: str) -> tuple[str, list[str], set[str]] | None:
-    changed = _git(cwd, "diff", "--name-only", "-z", "HEAD")
-    fresh = _git(cwd, "ls-files", "-o", "--exclude-standard", "-z")
     top = _git(cwd, "rev-parse", "--show-toplevel")
-    if changed is None or fresh is None or top is None:
+    if top is None:
+        return None
+    root = top.strip()
+    changed = _git(root, "diff", "--name-only", "-z", "HEAD")
+    fresh = _git(root, "ls-files", "-o", "--exclude-standard", "-z")
+    if changed is None or fresh is None:
         return None
     untracked = set(fresh.split("\0")) - {""}
-    return top.strip(), sorted(set(changed.split("\0")) - {""} | untracked), untracked
+    return root, sorted(set(changed.split("\0")) - {""} | untracked), untracked
 
 
 def worktree_changes(cwd: str, tests_only: bool = True) -> list[Change]:
@@ -931,17 +990,23 @@ def after_decision(payload: dict[str, object]) -> str | None:
     )
 
 
-def main(argv: list[str]) -> int:
-    if "--after" in argv:
-        try:
-            payload = json.load(sys.stdin)
-            reason = after_decision(payload) if isinstance(payload, dict) else None
-        except Exception as error:
-            print(f"forbidden-shapes: the check failed and let the call through: {error!r}", file=sys.stderr)
-            return 0
-        if reason is not None:
-            print(json.dumps({"decision": "block", "reason": reason}))
+def _blocked_after(decide: Callable[[dict[str, object]], str | None]) -> int:
+    try:
+        payload = json.load(sys.stdin)
+        reason = decide(payload) if isinstance(payload, dict) else None
+    except Exception as error:
+        print(f"forbidden-shapes: the check failed and let the call through: {error!r}", file=sys.stderr)
         return 0
+    if reason is not None:
+        print(json.dumps({"decision": "block", "reason": reason}))
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if "--after-tool" in argv:
+        return _blocked_after(tool_after_decision)
+    if "--after" in argv:
+        return _blocked_after(after_decision)
     if "--hook" not in argv:
         print(__doc__, file=sys.stderr)
         return 2
