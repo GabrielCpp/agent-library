@@ -25,3 +25,11 @@ def test_a_commit_that_leaves_the_design_is_refused(code: Path, git: Callable[..
     done = check(code, git)
     assert done.returncode == 1
     assert "`src/coder/advisor.py` is named with `advisor`" in done.stdout
+
+
+def test_a_commit_of_a_malformed_page_is_refused(code: Path, git: Callable[..., None]) -> None:
+    artifacts = code.parent / "artifacts"
+    (artifacts / "services" / "acme" / "systems" / "coder.md").write_text("no heading\n", encoding="utf-8")
+    git(artifacts, "add", "-A")
+    done = subprocess.run([sys.executable, str(SCRIPT.with_name("check_pages.py"))], cwd=artifacts, capture_output=True, text=True, check=False)
+    assert done.returncode == 1 and "coder.md" in done.stdout

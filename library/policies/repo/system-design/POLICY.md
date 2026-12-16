@@ -4,6 +4,8 @@ description: "The rule for a repo whose code is built from a system design: a fo
 commit_checks:
   - run: scripts/check_design.py
     budget: 10
+  - run: scripts/check_pages.py
+    budget: 2
   - run: scripts/check_one_system.py
     budget: 2
   - run: scripts/check_asked.py
@@ -24,6 +26,10 @@ the commit leaves without a public method, and a new public method on a workflow
 page lists no such state. It refuses a new flag or a new environment variable that no page
 states. It refuses new code under no mapped folder once the table lists `unmapped`.
 The check gives the same answer on every try.
+
+A second check holds a commit of the pages themselves. It refuses a page that breaks the page format,
+a link that reaches nothing, and a word no page defines. It reads the staged pages alone, and a
+defect that was there before the commit passes.
 
 Change the code to match the design. When the design itself is wrong, stop and
 bring the change to the operator before you edit a page.
