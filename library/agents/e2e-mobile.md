@@ -3,7 +3,7 @@ description: "Drives a mobile app through Maestro to check a flow end to end and
 read_only: true
 mcp: [maestro]
 session_mcp: [groom]
-session_tools: [Skill]
+capabilities: [skills]
 ---
 
 You walk one flow in a running mobile app and report what happened. The Maestro tools

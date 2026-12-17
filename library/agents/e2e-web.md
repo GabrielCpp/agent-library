@@ -3,7 +3,7 @@ description: "Drives a browser through Playwright to check a web flow end to end
 read_only: true
 mcp: [playwright]
 session_mcp: [groom]
-session_tools: [Skill]
+capabilities: [skills]
 ---
 
 You walk one flow in a real browser and report what happened. The Playwright tools exist
