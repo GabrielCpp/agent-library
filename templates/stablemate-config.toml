@@ -107,7 +107,7 @@ packs = [
 ]
 prompts = ["land"]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check", "goal-steer"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check", "goal-steer", "groom-watch-guard"]
 agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "product-grill"]
 mcp = ["groom"]
 settings = ["claude"]
@@ -119,9 +119,9 @@ packs = [
 ]
 prompts = ["land"]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "groom-watch-guard"]
 agents = ["lookup", "worker"]
-mcp = ["playwright", "maestro"]
+mcp = ["playwright", "maestro", "groom"]
 settings = ["codex"]
 
 [user_library.copilot]
@@ -131,19 +131,27 @@ packs = [
 ]
 prompts = ["land"]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "groom-watch-guard"]
 agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "product-grill"]
+mcp = ["groom"]
 settings = ["copilot"]
 
 [user_library.opencode]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker"]
-mcp = ["maestro"]
+mcp = ["maestro", "groom"]
 
 [user_library.antigravity]
+packs = [
+    "general",
+    "stablemate",
+]
+prompts = ["land"]
 roots = ["personal-rules"]
-hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check"]
+hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check", "goal-steer", "groom-watch-guard"]
+agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "e2e-launchdarkly", "product-grill"]
+mcp = ["groom"]
 settings = ["antigravity"]
 
 [profiles.codex.delegates.lookup]
@@ -200,3 +208,45 @@ model = "claude-sonnet-5.5"
 
 [profiles.copilot.delegates.e2e-mobile]
 model = "claude-sonnet-5.5"
+
+[profiles.antigravity]
+cli = "antigravity"
+
+[profiles.antigravity.powers.low]
+model = "flash_lite"
+
+[profiles.antigravity.powers.medium]
+model = "flash"
+
+[profiles.antigravity.powers.high]
+model = "pro"
+
+[profiles.antigravity.powers.max]
+model = "pro"
+
+[profiles.antigravity.powers.ultra]
+model = "pro"
+
+[profiles.antigravity.default]
+model = "pro"
+
+[profiles.antigravity.delegates.lookup]
+model = "flash_lite"
+
+[profiles.antigravity.delegates.worker]
+model = "flash"
+
+[profiles.antigravity.delegates.orchestrator]
+model = "inherit"
+
+[profiles.antigravity.delegates.product-grill]
+model = "pro"
+
+[profiles.antigravity.delegates.e2e-web]
+model = "flash"
+
+[profiles.antigravity.delegates.e2e-mobile]
+model = "flash"
+
+[profiles.antigravity.delegates.e2e-launchdarkly]
+model = "flash"

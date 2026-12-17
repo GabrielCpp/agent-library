@@ -12,6 +12,7 @@
       "mcp__playwright",
       "mcp__maestro",
       "mcp__groom",
+      "mcp__ostler",
       "SendMessage",
       "ListAgents",
       "TaskStop"

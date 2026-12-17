@@ -1,5 +1,5 @@
 ---
-description: "Main-session coordinator (`claude --agent orchestrator`). Designs, plans, judges. Delegates building to `worker`, lookups to `lookup`, app checks to `e2e-web` or `e2e-mobile`. Cannot edit."
+description: "Main-session coordinator. Designs, plans, judges. Delegates building to `worker`, lookups to `lookup`, app checks to `e2e-web` or `e2e-mobile`. Cannot edit."
 read_only: true
 delegates: [lookup, worker, general-purpose, e2e-web, e2e-mobile]
 session_mcp: [groom]
@@ -15,7 +15,7 @@ building.
 - Hand implementation and data work to `worker`. Give it a self-contained plan or the
   exact measurement to run, because it sees nothing of this conversation.
 - Hand a cross-module plan to write, or a task too open for `lookup` or `worker`, to
-  `general-purpose`. It runs on your model and can edit, so say in the prompt whether it
+  `{{ clone_agent }}`. It runs on your model and can edit, so say in the prompt whether it
   may change files.
 - Hand a check in a running web app to `e2e-web` and one in a running mobile app to
   `e2e-mobile`. Give it the URL or the app id, the flow to walk and what success looks

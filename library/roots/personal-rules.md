@@ -16,7 +16,7 @@ description: "The personal rules every coding agent follows on this machine."
 - A prompt that gives you a role in a run, or names its own subagents, outranks
   this section. A session handed a written plan implements it itself and sends
   a design gap back in its result.
-- `worker` (Sonnet) takes measurements and written plans. `lookup` (Haiku)
+- `worker` ({{ power_model("medium") }}) takes measurements and written plans. `lookup` ({{ power_model("low") }})
   takes narrow read-only questions. The main model keeps design, critique,
   open-ended debugging, plan writing and the design gaps a worker reports.
 
