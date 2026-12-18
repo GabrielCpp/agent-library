@@ -7,7 +7,7 @@ This directory is the canonical multi-repository agent toolkit. It stores source
 skills, prompts, root instructions, optional workflows, and pack definitions.
 The installer, [farrier](https://github.com/GabrielCpp/stablemate/tree/main/farrier)
 from [stablemate](https://github.com/GabrielCpp/stablemate), renders those sources into
-the adapter folders expected by Codex, Claude, and GitHub Copilot.
+the adapter folders expected by Claude Code, Antigravity, Codex, GitHub Copilot, OpenCode, and Pi.
 
 ## Layout
 
@@ -23,9 +23,11 @@ the adapter folders expected by Codex, Claude, and GitHub Copilot.
 
 ## Home Setup On A New Machine
 
-Your Claude home comes from this library: skills, guards, helper agents, `~/.claude/CLAUDE.md`
-and the settings in `library/settings/claude.json`. MCP servers stay out of the home.
-A repository that needs one declares it in its own `.mcp.json`.
+Your harness homes come from this library: skills, guards, helper agents, always-on rules,
+the `groom` MCP server for watching workhorse runs, and each harness's settings under
+`library/settings/`. Specialized MCP servers (Playwright, Maestro, LaunchDarkly, Ostler) stay
+scoped inside their helper agents instead of loading into the main session. A repository that
+needs its own MCP server declares it in its own project config.
 
 1. Clone this repository and `stablemate` under `~/Documents/workspace`.
 2. Install farrier and saddlebag from the checkout:
@@ -63,8 +65,10 @@ A repository that needs one declares it in its own `.mcp.json`.
    uses. Delete the tables of a CLI you do not use.
 
    Each helper agent installs on the model its `delegates` table names.
-   `e2e-web` and `e2e-mobile` start their Playwright and Maestro servers themselves.
-   Leave these servers out of every `mcp` table and project config, so no other session starts them.
+   `e2e-web`, `e2e-mobile`, `e2e-launchdarkly`, and `product-grill` start their own MCP servers
+   (Playwright, Maestro, LaunchDarkly, and `ostler mcp`). `product-grill` strips all file and shell
+   tools so it reads only books, pages, and milestones through `ostler mcp`.
+   Leave those specialized servers out of every `mcp` table and project config, so no other session starts them.
 
 5. Render the home:
 
@@ -98,9 +102,17 @@ trusted projects, providers and comments there.
 
 Farrier owns `[features]` whole, so add no key of your own under it.
 
+Antigravity takes its home from `[user_library.antigravity]` and `[profiles.antigravity]`:
+skills, rules (`~/.gemini/config/AGENTS.md`), all seven helper agents (`~/.gemini/config/agents/`),
+the `groom` MCP server (`~/.gemini/config/mcp_config.json`, with `await_update` set to background
+execution and `timeoutSeconds: -1`), guards (`~/.gemini/config/hooks.json`), and CLI settings
+(`~/.gemini/antigravity-cli/settings.json`). If you previously installed the standalone `stablemate`
+Antigravity plugin, disable it (`agy plugin disable stablemate`) so `farrier install --user` owns
+`~/.gemini/config/` without duplicate skills or MCP servers.
+
 ### Lean Codex and Copilot sessions
 
-Claude starts with no MCP server, no claude.ai connector and only the library's skills.
+Claude starts with only the `groom` MCP server, no claude.ai connector and only the library's skills.
 Start Codex and Copilot the same way with these commands. Keep them as shell aliases.
 
 ```bash
