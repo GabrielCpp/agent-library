@@ -24,9 +24,7 @@ the adapter folders expected by Claude Code, Antigravity, Codex, GitHub Copilot,
 ## Home Setup On A New Machine
 
 Your harness homes come from this library: skills, guards, helper agents, always-on rules,
-the `groom` MCP server for watching workhorse runs, and each harness's settings under
-`library/settings/`. Specialized MCP servers (Playwright, Maestro, LaunchDarkly, Ostler) stay
-scoped inside their helper agents instead of loading into the main session. A repository that
+the `groom` MCP server, and each harness's settings under `library/settings/`. A repository that
 needs its own MCP server declares it in its own project config.
 
 1. Clone this repository and `stablemate` under `~/Documents/workspace`.
