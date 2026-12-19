@@ -44,3 +44,48 @@ go-service:
 
       # Scratch
       tmp/
+    $dir/.golangci.yml: |
+      version: "2"
+
+      run:
+        timeout: 5m
+        tests: true
+
+      linters:
+        default: none
+        enable:
+          - errcheck
+          - govet
+          - ineffassign
+          - nilerr
+          - staticcheck
+          - testpackage
+          - unparam
+          - unused
+        settings:
+          staticcheck:
+            checks:
+              - all
+              - -ST1000
+              - -ST1020
+              - -ST1021
+              - -ST1022
+        exclusions:
+          generated: lax
+          paths:
+            - mocks
+            - '.*\.gen\.go$'
+            - '.*\.sql\.go$'
+          rules:
+            - path: export_test\.go$
+              linters:
+                - testpackage
+
+      formatters:
+        enable:
+          - gofmt
+          - goimports
+
+      issues:
+        max-issues-per-linter: 0
+        max-same-issues: 0
