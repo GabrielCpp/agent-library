@@ -1,0 +1,26 @@
+python-project:
+  description: Seed a Python project folder with a curated .gitignore and mise.toml.
+  params:
+    dir: .
+  tree:
+    $dir/.gitignore: |
+      .venv/
+      __pycache__/
+      *.py[cod]
+      .pytest_cache/
+      .ruff_cache/
+      .mypy_cache/
+      .coverage
+      htmlcov/
+      dist/
+      build/
+      *.egg-info/
+      .env
+      .env.*
+      .DS_Store
+      .idea/
+      .vscode/
+    $dir/mise.toml: |
+      [tools]
+      python = "3.12"
+      uv = "latest"

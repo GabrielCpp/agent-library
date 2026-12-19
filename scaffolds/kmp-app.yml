@@ -1,5 +1,5 @@
 kmp-app:
-  description: Seed a Kotlin Multiplatform app folder with a curated .gitignore.
+  description: Seed a Kotlin Multiplatform app folder with a curated .gitignore and mise.toml.
   params:
     dir: .
   tree:
@@ -38,3 +38,7 @@ kmp-app:
 
       # QA proof
       .maestro/out/
+    $dir/mise.toml: |
+      [tools]
+      java = "temurin-21"
+      maestro = "latest"

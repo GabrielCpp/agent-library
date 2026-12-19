@@ -1,0 +1,28 @@
+react-native-app:
+  description: Seed a React Native app folder with a curated .gitignore and mise.toml.
+  params:
+    dir: app
+  tree:
+    $dir/.gitignore: |
+      node_modules/
+      .expo/
+      dist/
+      web-build/
+      *.tsbuildinfo
+      android/.gradle/
+      android/app/build/
+      android/local.properties
+      ios/Pods/
+      ios/build/
+      .env
+      .env.*
+      *.log
+      npm-debug.log*
+      .DS_Store
+      .idea/
+      .vscode/
+    $dir/mise.toml: |
+      [tools]
+      node = "24"
+      java = "temurin-21"
+      maestro = "latest"

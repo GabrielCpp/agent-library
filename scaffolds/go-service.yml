@@ -1,5 +1,5 @@
 go-service:
-  description: Seed a Go service folder with a curated .gitignore.
+  description: Seed a Go service folder with a curated .gitignore, golangci-lint v2 config and mise.toml.
   params:
     dir: api
   tree:
@@ -95,3 +95,8 @@ go-service:
       issues:
         max-issues-per-linter: 0
         max-same-issues: 0
+    $dir/mise.toml: |
+      [tools]
+      go = "1.25"
+      golangci-lint = "2"
+      mockery = "3"

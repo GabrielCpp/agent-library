@@ -1,5 +1,5 @@
 flutter-app:
-  description: Seed a Flutter app folder with a curated .gitignore.
+  description: Seed a Flutter app folder with a curated .gitignore and mise.toml.
   params:
     dir: app
   tree:
@@ -47,3 +47,9 @@ flutter-app:
 
       # Scratch
       tmp
+    $dir/mise.toml: |
+      [tools]
+      flutter = "stable"
+      java = "temurin-21"
+      node = "24"
+      maestro = "latest"

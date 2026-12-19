@@ -1,5 +1,5 @@
 cpp-project:
-  description: Seed a C++ project folder with a curated .gitignore, the clang-tidy checks and the clang-format style the cpp skills assume.
+  description: Seed a C++ project folder with a curated .gitignore, clang-tidy, clang-format and mise.toml.
   params:
     dir: .
   tree:
@@ -48,3 +48,10 @@ cpp-project:
           Priority: 2
         - Regex: '^<'
           Priority: 3
+    $dir/mise.toml: |
+      [tools]
+      cmake = "3"
+      ninja = "latest"
+      ccache = "latest"
+      "pypi:clang-format" = "latest"
+      "pypi:clang-tidy" = "latest"

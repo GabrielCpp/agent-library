@@ -1,5 +1,5 @@
 pulumi-infra:
-  description: Seed a Pulumi infrastructure folder with a curated .gitignore.
+  description: Seed a Pulumi infrastructure folder with a curated .gitignore and mise.toml.
   params:
     dir: pulumi
   tree:
@@ -27,3 +27,8 @@ pulumi-infra:
       .DS_Store
       .idea/
       .vscode/
+    $dir/mise.toml: |
+      [tools]
+      pulumi = "3"
+      node = "22"
+      gcloud = "latest"
