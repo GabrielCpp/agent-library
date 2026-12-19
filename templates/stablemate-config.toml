@@ -224,10 +224,10 @@ effort = "medium"
 model = "gemini-pro-orchestrator"
 
 [profiles.antigravity.powers.max]
-model = "gemini-pro-orchestrator-neon"
+model = "gemini-pro-orchestrator"
 
 [profiles.antigravity.powers.ultra]
-model = "gemini-pro-orchestrator-neon"
+model = "gemini-pro-orchestrator"
 
 [profiles.antigravity.default]
 model = "gemini-pro-orchestrator"
