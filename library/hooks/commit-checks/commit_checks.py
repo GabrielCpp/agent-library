@@ -43,6 +43,8 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 REDIRECT = re.compile(r"^(\d*|&)(>>?|<<?-?|>\|)(.*)$")
 HEREDOC = re.compile(r"<<(?!<)-?\s*(['\"]?)([^\s'\";&|<>()]+)\1")
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+TIMEOUT_PROGRAMS = ("timeout", "gtimeout")
+TIMEOUT_VALUE_OPTIONS = {"-k", "-s", "--kill-after", "--signal"}
 COMMIT_VALUE_SHORT = set("mFCct")
 COMMIT_VALUE_LONG = {
     "--message", "--file", "--reuse-message", "--reedit-message", "--fixup", "--squash",
@@ -174,8 +176,23 @@ def words(segment: Segment, redirects: list[tuple[str, str]] | None = None) -> l
     return kept
 
 
+def unwrap_timeout(argv: list[str]) -> list[str]:
+    """*argv* with any leading ``timeout`` or ``gtimeout`` wrapper stripped."""
+    current = argv
+    while current and os.path.basename(current[0]) in TIMEOUT_PROGRAMS:
+        index = 1
+        while index < len(current) and current[index].startswith("-"):
+            index += 2 if current[index] in TIMEOUT_VALUE_OPTIONS else 1
+        index += 1
+        if index >= len(current):
+            return argv
+        current = current[index:]
+    return current
+
+
 def git_subcommand(argv: list[str]) -> tuple[str, list[str], list[str]] | None:
     """The git subcommand, its arguments and the directories ``-C`` names, or None."""
+    argv = unwrap_timeout(argv)
     if not argv or argv[0] != "git":
         return None
     index, directories = 1, []
@@ -331,6 +348,7 @@ def approved(command: str) -> bool:
             return False
         if argv[0] == "cd":
             continue
+        argv = unwrap_timeout(argv)
         parsed = git_subcommand(argv)
         if parsed is None or parsed[0] not in APPROVED:
             return False

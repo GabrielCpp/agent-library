@@ -367,3 +367,41 @@ def test_antigravity_refuses_any_other_commit_and_hands_back_the_rewrite(
     assert "make lint && (cd " in hook["permissionDecisionReason"]
     replay = hook["permissionDecisionReason"].split("\n", 1)[1]
     assert guard(env, replay, repo, harness="antigravity") is None
+
+
+@pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])
+def test_timeout_wrapped_commit_is_intercepted_and_approved(
+    env: dict[str, str], repo: Path, harness: str
+) -> None:
+    command = 'timeout 120 git commit -m "hi"'
+    out = guard(env, command, repo, harness=harness, mode="auto")
+    assert out is not None
+    hook = out["hookSpecificOutput"]
+    assert hook["permissionDecision"] == "allow"
+    assert hook["updatedInput"]["command"].endswith('&& timeout 120 git commit -m "hi"')
+
+
+def test_timeout_with_options_and_directory_is_intercepted_and_approved(
+    env: dict[str, str], repo: Path
+) -> None:
+    command = 'timeout -k 5 120 git -C sub commit --only -m "hi" -- kept.txt'
+    out = guard(env, command, repo, harness="antigravity")
+    assert out is not None
+    hook = out["hookSpecificOutput"]
+    assert hook["permissionDecision"] == "allow"
+    assert "git -C " in hook["updatedInput"]["command"]
+    assert hook["updatedInput"]["command"].endswith(command)
+
+
+def test_timeout_wrapped_add_and_commit_runs_checks_and_commits(
+    env: dict[str, str], repo: Path
+) -> None:
+    (repo / "tracked.txt").write_text("two\n", encoding="utf-8")
+    command = 'timeout 30 git add tracked.txt && timeout 120 git commit -m "hi"'
+    out = guard(env, command, repo, harness="antigravity")
+    assert out is not None
+    hook = out["hookSpecificOutput"]
+    assert hook["permissionDecision"] == "allow"
+    assert run(env, hook["updatedInput"]["command"], repo) == 0
+    assert check_log(env)[0][4] == "tracked.txt,"
+    assert head(repo) == "hi"
