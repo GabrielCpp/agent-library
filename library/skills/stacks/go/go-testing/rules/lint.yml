@@ -307,3 +307,77 @@ metadata:
           go start(done)
           <-done
       }
+---
+id: go-testing-external-package
+language: go
+message: this test file uses the internal package. Use the `_test` external test package (and put narrow exports in `export_test.go`)
+note: per `go-testing` "Test runner and file placement"
+files: ['**/*_test.go']
+ignores: ['**/export_test.go']
+rule:
+  kind: package_clause
+  has:
+    kind: package_identifier
+    not:
+      regex: '_test$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+  good:
+    - |
+      package orders_test
+
+      func Test_Total_ShouldAddLines(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+---
+id: go-testing-should-handle-without-subtest
+language: go
+message: this `ShouldHandle` suite has no `t.Run` subtests. Group each scenario in a `t.Run("Should...", ...)` subtest or use a single-scenario `Should<ExpectedResult>` name
+note: per `go-testing` "Test naming"
+files: ['**/*_test.go']
+rule:
+  kind: function_declaration
+  all:
+    - has:
+        field: name
+        regex: '^Test(Integration)?_.*_ShouldHandle'
+    - not:
+        has:
+          field: body
+          has:
+            kind: call_expression
+            stopBy: end
+            has:
+              field: function
+              regex: '^t\.Run$'
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders_test
+
+      func Test_Orders_ShouldHandleListScenarios(t *testing.T) {
+          require.Equal(t, 3, 1+2)
+      }
+  good:
+    - |
+      package orders_test
+
+      func Test_Orders_ShouldHandleListScenarios(t *testing.T) {
+          t.Run("ShouldReturnEmpty_WhenNoOrders", func(t *testing.T) {
+              require.Equal(t, 0, 0)
+          })
+      }
+    - |
+      package orders_test
+
+      func Test_Orders_ShouldReturnEmpty_WhenNoOrders(t *testing.T) {
+          require.Equal(t, 0, 0)
+      }
