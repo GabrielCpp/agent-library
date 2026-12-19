@@ -7,3 +7,5 @@ description: >
   contracts in the base library and link to them.
 skills:
   - stacks/python/*
+scaffolds:
+  - python-project

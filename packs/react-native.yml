@@ -1,3 +1,5 @@
 description: Generic TypeScript React Native app instructions.
 skills:
   - stacks/react-native/*
+scaffolds:
+  - react-native-app
