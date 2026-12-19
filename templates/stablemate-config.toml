@@ -213,22 +213,24 @@ model = "claude-sonnet-5.5"
 cli = "antigravity"
 
 [profiles.antigravity.powers.low]
-model = "flash_lite"
+model = "gemini-4-hydrogen"
+effort = "low"
 
 [profiles.antigravity.powers.medium]
-model = "flash"
+model = "gemini-4-carbon"
+effort = "medium"
 
 [profiles.antigravity.powers.high]
-model = "pro"
+model = "gemini-pro-orchestrator"
 
 [profiles.antigravity.powers.max]
-model = "pro"
+model = "gemini-pro-orchestrator-neon"
 
 [profiles.antigravity.powers.ultra]
-model = "pro"
+model = "gemini-pro-orchestrator-neon"
 
 [profiles.antigravity.default]
-model = "pro"
+model = "gemini-pro-orchestrator"
 
 [profiles.antigravity.delegates.lookup]
 model = "flash_lite"
