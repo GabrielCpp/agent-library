@@ -7,7 +7,7 @@ it travels to whoever clones the file rather than to whoever asked the question.
 explanation that belongs to a *package* ends up pinned to a *line*, where the only person who
 finds it is one already reading that line. That is rarely the person who needed it.
 
-The detail goes in the nearest `README.md`, an `AGENTS.md` or `CLAUDE.md`, or a file under
+The detail goes in the nearest `README.md`, an `AGENTS.md`, or a file under
 `docs/`. Those are surfaces a reader can navigate to and an agent is pointed at. A comment is
 neither.
 
@@ -59,7 +59,7 @@ patch text, and each file it adds or updates is judged the same way. It cannot s
 merely starts, so `python3 - <<PY` that emits a commented file gets through. Closing that would
 take running the program to find out, and a guard that cannot be reasoned about is worse than
 one with a stated edge. The rule is written down as well as enforced, in whichever
-`CLAUDE.md` or `AGENTS.md` the project keeps, because a hook only ever covers the machine it
+`AGENTS.md` the project keeps, because a hook only ever covers the machine it
 is installed on.
 
 Set `CLAUDE_NO_COMMENTS_OFF=1` to disable it for a project whose stack it does not suit.
@@ -541,7 +541,7 @@ def _destination(raw: str) -> str:
     The nearest existing README beats a generic instruction: "put it in a README" does not say
     which one, and a message a reader has to interpret is a message that gets ignored.
     """
-    generic = "the nearest `README.md`, a `CLAUDE.md`/`AGENTS.md`, or a file under `docs/`"
+    generic = "the nearest `README.md`, an `AGENTS.md`, or a file under `docs/`"
     try:
         here = Path(raw).resolve().parent
         root = project_root(Path(raw).resolve())

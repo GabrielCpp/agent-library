@@ -13,7 +13,7 @@ known. This one command covers every shape the library ships:
   (`library/skills/<group>/<name>/`).
 - **prompts / commands** — repeatable task procedures a human invokes as a slash
   command (`library/prompts/<group>/<name>.md`, rendered to `.claude/commands/`).
-- **root instructions** — the always-on `AGENTS.md` / `CLAUDE.md` an agent reads
+- **root instructions** — the always-on `AGENTS.md` an agent reads
   first (generated from skills, or hand-authored — see step 3).
 
 Improving is not only adding: **refactor** a bloated skill, **split** one that
@@ -22,7 +22,7 @@ or command when nothing fits. Reuse before you create.
 
 The library is the single source of truth. Never hand-edit a generated adapter
 (`.claude/`, `.codex/`, `.github/`, `.agents/`, or a generated local
-`AGENTS.md`/`CLAUDE.md`) — change the library, then re-install.
+`AGENTS.md`) — change the library, then re-install.
 
 {% if has_skill("farrier-agent-library") -%}
 Read {{ skill_link("farrier-agent-library") }} before you touch anything —
@@ -96,7 +96,7 @@ overgrown skill, merge two that overlap, tighten prose, or delete a rule the
 conversation proved wrong — do that, and update every pack and cross-link that
 referenced the old shape in the same change.
 
-## 3. Updating a root AGENTS.md / CLAUDE.md correctly
+## 3. Updating a root AGENTS.md correctly
 
 A repo's root instruction file is one of two things — check before editing:
 
@@ -107,12 +107,11 @@ A repo's root instruction file is one of two things — check before editing:
    source), or adjust the repo's `localInstructions` / `roots` selection, then
    re-install (step 5). The generated file updates itself.
 2. **Hand-authored** — a plain root file the repo maintains itself (no farrier
-   marker; e.g. a public repo's own `CLAUDE.md`). Edit it directly, and note in
+   marker; e.g. a public repo's own `AGENTS.md`). Edit it directly, and note in
    your report that this edit is outside the library and won't propagate to
    other repos.
 
-If unsure which, `grep -l 'generated_by: farrier' AGENTS.md CLAUDE.md` — a match
-means route through the library.
+If unsure which, `farrier source AGENTS.md` resolves generated files through `agents.yml`.
 
 ## 4. Make the smallest correct edit
 

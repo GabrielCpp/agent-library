@@ -31,7 +31,7 @@ and farrier installs it at the same relative path:
   paraphrase differently each time.
 
 Assets must be UTF-8 text; binaries are rejected at install. A skill consumed
-through `localInstructions` is inlined into an aggregated `CLAUDE.md` and has no
+through `localInstructions` is inlined into an aggregated `AGENTS.md` and has no
 directory, so it cannot rely on bundled assets.
 
 **Never create a `<skill>-examples` sibling skill.** It burns a

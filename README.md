@@ -257,8 +257,8 @@ exclude:
     - planning/write-*
 
 localInstructions:
-  # writes a CLAUDE.md inside each listed directory containing the named skill
-  # — Claude auto-loads it when working on files in that directory
+  # writes an AGENTS.md inside each listed directory containing the named skill
+  # — every harness auto-loads it when working on files in that directory
   - skill: myrepo-db
     paths:
       - pkg/db
@@ -285,13 +285,12 @@ Claude:
 
 - `.claude/skills/<skill-name>/SKILL.md`
 - `.claude/commands/<prompt-name>.md`
-- selected local `CLAUDE.md` files (from `localInstructions`)
 
 Codex:
 
 - `.agents/skills/<skill-name>/SKILL.md`
 - `.agents/prompts/<prompt-name>.prompt.md`
-- selected local `AGENTS.md` and `CODEX.md`
+- selected local `AGENTS.md` files (from `localInstructions`)
 
 GitHub Copilot:
 
@@ -302,7 +301,7 @@ GitHub Copilot:
 
 By default, the installer adds ignore rules only for generated GitHub adapter files and optional
 workflow assets. Repositories decide for themselves whether Codex, Claude, and local
-`AGENTS.md` / `CODEX.md` / `CLAUDE.md` adapter files should be tracked or ignored.
+local `AGENTS.md` adapter files should be tracked or ignored.
 
 ## Scaffolds
 

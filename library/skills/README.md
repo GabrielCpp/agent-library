@@ -62,7 +62,7 @@ relative path:
 
 Two constraints: assets must be UTF-8 text (binaries are rejected at install;
 fetch or generate them at run time), and a skill consumed through
-`localInstructions` is inlined into an aggregated `CLAUDE.md` with no directory
+`localInstructions` is inlined into an aggregated `AGENTS.md` with no directory
 of its own, so it cannot rely on bundled assets.
 
 Do **not** express a reference as a sibling skill. A `<skill>-examples` skill

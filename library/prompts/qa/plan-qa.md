@@ -6,7 +6,7 @@ description: Plan manual QA
 ## Before you start
 
 Read the repo's QA instructions **before generating anything**: the QA instruction file or skill
-its CLAUDE.md names. They hold the exact command patterns, field-name conventions, fixed
+its AGENTS.md names. They hold the exact command patterns, field-name conventions, fixed
 test-context IDs and the pitfalls learned from real debugging sessions.
 
 Use the repo's own QA helper tools when they directly support the story under test: discovery
