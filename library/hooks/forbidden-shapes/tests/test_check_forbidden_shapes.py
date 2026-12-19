@@ -620,3 +620,9 @@ def test_denies_a_second_forwarder_in_a_file_that_has_one(guard: Any, project: P
     path.write_text("function f() {\n    return g();\n}\n", encoding="utf-8")
     body = "function f() {\n    return g();\n}\nfunction k() {\n    return m();\n}\n"
     assert guard.hook_decision(_write(path, body)) is not None
+
+
+def test_allows_forwarding_func_in_export_test_go_only(guard: Any, project: Path) -> None:
+    body = "package calc\n\nfunc Parse(s string) int {\n\treturn parse(s)\n}\n"
+    assert guard.hook_decision(_write(project / "pkg" / "export_test.go", body)) is None
+    assert guard.hook_decision(_write(project / "pkg" / "calc.go", body)) is not None

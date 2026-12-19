@@ -561,6 +561,8 @@ def _passes_names(match: re.Match[str], suffix: str) -> bool:
 
 def forwarders(change: Change, text: str) -> Counter[str] | None:
     """Each function of `text` whose whole body forwards to one other call."""
+    if Path(change.path).name == "export_test.go":
+        return Counter()
     suffix = Path(change.path).suffix
     if suffix in (".py", ".pyi"):
         tree = _parsed(text)
