@@ -1,0 +1,10 @@
+[tools]
+python = "3.12"
+uv = "latest"
+"pipx:pipx" = "latest"
+ast-grep = "latest"
+jq = "latest"
+gh = "latest"
+node = "24"
+java = "temurin-21"
+maestro = "latest"
