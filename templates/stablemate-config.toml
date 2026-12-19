@@ -221,7 +221,7 @@ model = "gemini-helium"
 effort = "medium"
 
 [profiles.antigravity.powers.high]
-model = "gemini-pro-orchestrator"
+model = "gemini-pro-orchestrator-neon"
 
 [profiles.antigravity.powers.max]
 model = "gemini-pro-orchestrator"
@@ -230,7 +230,7 @@ model = "gemini-pro-orchestrator"
 model = "gemini-pro-orchestrator"
 
 [profiles.antigravity.default]
-model = "gemini-pro-orchestrator"
+model = "gemini-pro-orchestrator-neon"
 
 [profiles.antigravity.delegates.lookup]
 model = "flash_lite"
