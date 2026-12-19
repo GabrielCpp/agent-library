@@ -49,9 +49,15 @@ FILES = ("GOAL.md", "TRACKS.md", "TRIED.md", "PROFILE.md")
 WORK_TRACK = (
     "The goal in {goal} is not met and its top open track is: \"{track}\". Work it now. "
     "Before you start, check it against the means in GOAL.md: a track that reaches the use cases "
-    "by another means is a fork, so write it under `## Open question` in GOAL.md with both shapes "
-    "and your recommendation, and take the next open track. When the track ends, move it to "
-    "TRIED.md with its result."
+    "by another means is a fork, so log it under `## Decisions` in GOAL.md (or `## Open question` "
+    "only when no non-fork work remains) with both shapes and your recommendation, and take the "
+    "next open track. When the track ends, move it to TRIED.md with its result."
+)
+DELIVERY_MODE = re.compile(r"^\W*Mode:\W*delivery\b", re.IGNORECASE | re.MULTILINE)
+DELIVERY_DONE = (
+    "The delivery goal in {goal} has no open tracks left. Verify every use case on the built "
+    "artifact, then write `## Ready for review` in GOAL.md with the evidence, or add remaining "
+    "tracks under `## Open tracks`."
 )
 NO_TRACK = (
     "The goal in {goal} is not met and TRACKS.md has no open track. Load step-back on the goal "
@@ -105,8 +111,7 @@ def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
         if kind == "user":
             message = as_object(entry.get("message")) or {}
             running.update(launched(message.get("content")))
-        if kind == "user" or kind == "assistant":
-            trail.see(entry)
+        trail.see(entry)
     return trail.path, running
 
 def top_track(text: str) -> str | None:
@@ -142,23 +147,28 @@ def held(session: str, folder: Path) -> bool:
 def verdict(call: dict[str, object]) -> dict[str, str] | None:
     if os.environ.get("GOAL_STEER_OFF") == "1":
         return None
+    if call.get("aborted") or call.get("fully_idle") is False:
+        return None
     session = call.get("session_id")
     goal, running = read_transcript(call.get("transcript_path"))
     if goal is None or running or not isinstance(session, str) or not session:
         return None
     text = goal.read_text(encoding="utf-8")
-    if section(text, "Met") is not None or section(text, "Open question"):
+    if section(text, "Met") is not None or section(text, "Ready for review") or section(text, "Open question"):
         return None
     if not held(session, goal.parent):
         return None
-    return {"decision": "block", "reason": steer(goal)}
+    return {"decision": "block", "reason": steer(goal, text)}
 
 
-def steer(goal: Path) -> str:
+def steer(goal: Path, goal_text: str = "") -> str:
     try:
         tracks = (goal.parent / "TRACKS.md").read_text(encoding="utf-8")
     except OSError:
         tracks = ""
+    if DELIVERY_MODE.search(goal_text):
+        track = top_track(tracks)
+        return WORK_TRACK.format(goal=goal, track=track) if track else DELIVERY_DONE.format(goal=goal)
     bet = section(tracks, "Bet")
     if not bet:
         return NO_BET.format(goal=goal)

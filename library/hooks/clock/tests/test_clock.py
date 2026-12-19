@@ -39,12 +39,15 @@ def transcript(tmp_path: Path) -> Path:
 
 
 def run(tmp_path: Path, at: float, transcript: Path | None, session: str = "s1",
-        stdin: str | None = None, harness: str | None = None) -> subprocess.CompletedProcess[str]:
+        stdin: str | None = None, harness: str | None = None,
+        inject: bool = False) -> subprocess.CompletedProcess[str]:
     call = {"session_id": session, "tool_name": "Bash", "transcript_path": str(transcript) if transcript else None}
     environ = dict(os.environ, CLOCK_HOOK_STATE_DIR=str(tmp_path / "state"), CLOCK_HOOK_NOW=str(at),
                    COPILOT_HOME=str(tmp_path / "copilot"), XDG_DATA_HOME=str(tmp_path / "data"))
     environ.pop("CLOCK_HOOK_MINUTES", None)
     flags = ["--harness", harness] if harness else []
+    if inject:
+        flags.append("--inject")
     return subprocess.run(
         [sys.executable, str(SCRIPT), *flags], input=json.dumps(call) if stdin is None else stdin,
         capture_output=True, text=True, env=environ, check=False,
@@ -508,3 +511,53 @@ def test_a_call_with_no_timeout_counts_for_the_whole_wait(tmp_path: Path) -> Non
     assert shell(tmp_path, START + MIN, path, seconds=None).returncode == 0
     done = shell(tmp_path, START + 50 * MIN, path, seconds=None)
     assert f"The goal in {goal} has taken 49 min of work across 1 session" in done.stderr
+
+
+def agy_goal_session(tmp_path: Path, body: str) -> tuple[Path, Path]:
+    goal = tmp_path / "notes" / "GOAL.md"
+    goal.parent.mkdir(exist_ok=True)
+    goal.write_text(body, encoding="utf-8")
+    entries = [
+        {"source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": stamp(START), "content": "pursue it"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "created_at": stamp(START + 1),
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": json.dumps("/home/u/.gemini/config/skills/pursue-goal/SKILL.md")}},
+                {"name": "read_file", "args": {"Path": json.dumps(str(goal))}},
+            ],
+        },
+    ]
+    return goal, write(tmp_path / "agy.jsonl", entries)
+
+
+def test_inject_mode_returns_json_on_stdout_with_goal_closing(tmp_path: Path) -> None:
+    goal, path = agy_goal_session(tmp_path, "# Goal\n")
+    done = run(tmp_path, START + 50 * MIN, path, harness="antigravity", inject=True)
+    assert done.returncode == 0 and done.stderr == ""
+    message = json.loads(done.stdout)["systemMessage"]
+    assert f"Its purpose is the goal in {goal}:" in message
+    assert "Keep working open tracks unless a hard block requires the operator." in message
+    assert "Stopping with the outcome delivered" not in message
+
+
+def test_inject_mode_caps_idle_gaps_and_warns_once_at_twice_worth(tmp_path: Path) -> None:
+    goal, path = agy_goal_session(tmp_path, "Worth: 30 min\n")
+    assert run(tmp_path, START + MIN, path, harness="antigravity", inject=True).returncode == 0
+    capped = run(tmp_path, START + 4 * 60 * MIN, path, harness="antigravity", inject=True)
+    assert capped.returncode == 0
+    first_msg = json.loads(capped.stdout)["systemMessage"]
+    assert "15 min of work" in first_msg and "half of it is spent" in first_msg
+
+    spend(tmp_path, path, 61)
+    warn = run(tmp_path, START + 4 * 60 * MIN + MIN, path, harness="antigravity", inject=True)
+    assert warn.returncode == 0
+    warn_msg = json.loads(warn.stdout)["systemMessage"]
+    assert "twice its worth" in warn_msg and "does not block tool calls" in warn_msg
+
+    after = run(tmp_path, START + 4 * 60 * MIN + 2 * MIN, path, harness="antigravity", inject=True)
+    assert after.returncode == 0
+    assert "twice its worth" not in after.stdout
+
+    quiet = run(tmp_path, START + 4 * 60 * MIN + 3 * MIN, path, harness="antigravity", inject=True)
+    assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, "", "")

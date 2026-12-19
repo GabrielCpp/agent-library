@@ -54,15 +54,31 @@ MESSAGE = (
     "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
     "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
     "Load whole-first, then vet-proposal, when the work in hand is something the request did not name. "
+    "{closing}{waited}Then retry the call."
+)
+MESSAGE_INJECT = (
+    "Clock: {elapsed} since the request ({start}). {goal}Before your next step, load self-reflect. "
+    "Its purpose is {purpose}. Its topic is the work in hand: run the four linked whys "
+    "and name who would feel the change this work makes. "
+    "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
+    "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
+    "Load whole-first, then vet-proposal, when the work in hand is something the request did not name. "
+    "{closing}{waited}"
+)
+CLOSING_REQUEST = (
     "Then write one line: continue, cut scope, or stop and report. Stopping with the outcome "
     "delivered and the rest named is a finished turn. "
-    "{waited}Then retry the call."
+)
+CLOSING_GOAL = (
+    "Then write one line: continue, cut scope, or stop on a hard block. Keep working open tracks "
+    "unless a hard block requires the operator. "
 )
 REQUEST_PURPOSE = "the user's request"
 GOAL_PURPOSE = "the goal in {path}: its use cases, and the means they must be reached by"
 WAIT_FLOOR_S = 120
 WAIT_SHARE = 1 / 3
 WAITS_SHOWN = 3
+INJECT_GAP_CAP = 15 * 60
 WAITED = (
     "Waiting: {waited} of the {elapsed} went to {count} tool calls that each took over 2 min. "
     "The longest: {longest}. Before you run one of them again, name the question it answers "
@@ -88,6 +104,13 @@ STOPPED = (
     "Write under `## Open question` in GOAL.md what the work delivered, what remains and the "
     "worth you recommend, then end the turn. Only the operator raises the `Worth:` line. "
     "This call is refused, and so is every call but an edit inside {folder}."
+)
+STOPPED_INJECT = (
+    "Goal clock: {spent} of work on the goal in {path}, twice its worth of {worth}. "
+    "{figure}{forecast}{raises}"
+    "This message does not block tool calls. Wrap up the current atomic step cleanly, update "
+    "status in GOAL.md (and write `## Open question` if only the operator can decide whether to "
+    "continue or raise the `Worth:` line)."
 )
 GOAL_LINE = "The goal in {path} has taken {spent} of work across {sessions}{worth}. {figure}"
 NO_FIGURE = (
@@ -136,7 +159,7 @@ def read_claude(transcript: object) -> tuple[float | None, Path | None]:
     found: float | None = None
     for _line, entry in entries(transcript):
         trail.see(entry)
-        stamp = entry.get("timestamp")
+        stamp = entry.get("timestamp") or entry.get("created_at")
         if is_request(entry) and isinstance(stamp, str):
             try:
                 found = parse_time(stamp)
@@ -156,7 +179,15 @@ def worth_of(text: str) -> float | None:
     return float(match.group(1)) * (3600 if match.group(2) == "h" else 60)
 
 
-def account(goal: Path, session: str, start: float, current: float, limit: float | None = None) -> dict[str, object]:
+def account(
+    goal: Path,
+    session: str,
+    start: float,
+    current: float,
+    limit: float | None = None,
+    *,
+    inject: bool = False,
+) -> dict[str, object]:
     text = goal.read_text(encoding="utf-8")
     folder = state_dir() / "goals"
     folder.mkdir(parents=True, exist_ok=True)
@@ -170,7 +201,12 @@ def account(goal: Path, session: str, start: float, current: float, limit: float
         spent = number(kept.get("spent")) or 0.0
         if at is not None and number(last.get("request")) == start and current > at:
             held = number(last.get("limit"))
-            spent += current - at if held is None else min(current - at, held + SLACK)
+            delta = current - at
+            if held is not None:
+                delta = min(delta, held + SLACK)
+            elif inject:
+                delta = min(delta, INJECT_GAP_CAP)
+            spent += delta
         ticks[session] = {"at": current, "request": start, "limit": limit}
         worth = worth_of(text)
         raises = int(number(kept.get("raises")) or 0)
@@ -185,7 +221,11 @@ def account(goal: Path, session: str, start: float, current: float, limit: float
         if worth:
             share = spent / worth
             if share >= STOP:
-                due = "stop"
+                if inject:
+                    if passed < STOP:
+                        due, passed = "stop", STOP
+                else:
+                    due = "stop"
             elif share >= FULL and passed < FULL:
                 due, passed = "all", FULL
             elif share >= HALF and passed < HALF:
@@ -215,9 +255,11 @@ def inside(call: dict[str, object], folder: Path) -> bool:
     return isinstance(target, str) and Path(target).resolve().is_relative_to(folder.resolve())
 
 
-def goal_message(goal: Path, call: dict[str, object], work: dict[str, object]) -> str | None:
+def goal_message(
+    goal: Path, call: dict[str, object], work: dict[str, object], *, inject: bool = False
+) -> str | None:
     due, worth = work["due"], cast("float", work["worth"])
-    if due is None or (due == "stop" and inside(call, goal.parent)):
+    if due is None or (due == "stop" and not inject and inside(call, goal.parent)):
         return None
     raises = cast("int", work["raises"])
     shared = {
@@ -226,7 +268,7 @@ def goal_message(goal: Path, call: dict[str, object], work: dict[str, object]) -
         "raises": f"The worth was raised {counted(raises, 'time')}. " if raises else "",
     }
     if due == "stop":
-        return STOPPED.format(folder=goal.parent, **shared)
+        return (STOPPED_INJECT if inject else STOPPED).format(folder=goal.parent, **shared)
     return CHECKPOINT.format(
         first=datetime.fromtimestamp(cast("float", work["first"])).strftime("%Y-%m-%d"),
         sessions=counted(cast("int", work["sessions"]), "session"), mark=due,
@@ -426,7 +468,7 @@ def human(seconds: float) -> str:
     return f"{hours} h {rest} min" if hours else f"{rest} min"
 
 
-def decide(call: dict[str, object], harness: str = "claude") -> str | None:
+def decide(call: dict[str, object], harness: str = "claude", *, inject: bool = False) -> str | None:
     session = call.get("session_id")
     if not isinstance(session, str) or not session:
         return None
@@ -435,7 +477,7 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     path = state_dir() / f"{clean_name(session)}.json"
     state = load(path)
     goal: Path | None = None
-    if harness == "claude":
+    if harness in ("claude", "antigravity"):
         start, goal = read_claude(call.get("transcript_path"))
     else:
         start = request_time_for(harness, call, session)
@@ -443,8 +485,8 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
         start = number(state.get("request_ts"))
         if start is None:
             start = current
-    work = account(goal, session, start, current, limit_of(call)) if goal else None
-    if goal and work and (stopped := goal_message(goal, call, work)):
+    work = account(goal, session, start, current, limit_of(call), inject=inject) if goal else None
+    if goal and work and (stopped := goal_message(goal, call, work, inject=inject)):
         return stopped
     last = number(state.get("last_nudge"))
     if number(state.get("request_ts")) != start:
@@ -458,9 +500,11 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
     if not nudge:
         return None
     waited = waited_line(call.get("transcript_path"), start, elapsed, harness) if harness in ("claude", "antigravity") else ""
-    return MESSAGE.format(
+    template = MESSAGE_INJECT if inject else MESSAGE
+    return template.format(
         purpose=GOAL_PURPOSE.format(path=goal) if goal else REQUEST_PURPOSE,
         goal=goal_line(goal, work) if goal and work else "",
+        closing=CLOSING_GOAL if goal else CLOSING_REQUEST,
         waited=waited,
         elapsed=human(elapsed),
         start=datetime.fromtimestamp(start).strftime("%H:%M"),
@@ -469,13 +513,17 @@ def decide(call: dict[str, object], harness: str = "claude") -> str | None:
 
 
 def main(argv: list[str]) -> int:
+    inject = "--inject" in argv
     harness = named_harness(argv)
     try:
         call = as_object(parse_json(sys.stdin.read()))
-        message = decide(call, harness) if call else None
+        message = decide(call, harness, inject=inject) if call else None
     except (OSError, ValueError, TypeError, ArithmeticError):
         return 0
     if message:
+        if inject:
+            print(json.dumps({"systemMessage": message}))
+            return 0
         print(message, file=sys.stderr)
         return 2
     return 0

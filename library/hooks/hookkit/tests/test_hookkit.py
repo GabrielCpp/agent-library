@@ -87,6 +87,33 @@ def test_a_named_goal_file_that_is_gone_is_no_goal(tmp_path: Path) -> None:
     assert trail.pursuing and trail.path is None
 
 
+def test_antigravity_user_input_and_planner_tool_calls_track_goal(tmp_path: Path) -> None:
+    goal = tmp_path / "goal" / "GOAL.md"
+    goal.parent.mkdir()
+    _ = goal.write_text("# goal\n", encoding="utf-8")
+
+    by_read = GoalTrail()
+    by_read.see({
+        "type": "PLANNER_RESPONSE",
+        "tool_calls": [
+            {"name": "read_file", "args": {"Path": json.dumps("/home/u/.gemini/config/skills/pursue-goal/SKILL.md")}},
+            {"name": "read_file", "args": {"Path": json.dumps(str(goal))}},
+        ],
+    })
+    assert by_read.path == goal
+
+    by_prompt = GoalTrail()
+    by_prompt.see({"type": "USER_INPUT", "content": f"Run /pursue-goal on {goal}"})
+    assert by_prompt.path == goal
+
+    plain_read = GoalTrail()
+    plain_read.see({
+        "type": "PLANNER_RESPONSE",
+        "tool_calls": [{"name": "read_file", "args": {"Path": str(goal)}}],
+    })
+    assert plain_read.path is None
+
+
 def test_state_dir_follows_its_variable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOOKKIT_TEST_STATE", str(tmp_path))
     assert state_dir("HOOKKIT_TEST_STATE", "kept") == tmp_path

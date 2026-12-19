@@ -38,10 +38,17 @@ def pursuing(goal: Path, *extra: dict[str, object]) -> list[dict[str, object]]:
     return [user("pursue it"), tool("Skill", {"skill": "pursue-goal"}), tool("Read", {"file_path": str(goal)}), *extra]
 
 
-def run(tmp_path: Path, entries: list[dict[str, object]], **environ_extra: str) -> dict[str, object] | None:
+def run(
+    tmp_path: Path,
+    entries: list[dict[str, object]],
+    call_extra: dict[str, object] | None = None,
+    **environ_extra: str,
+) -> dict[str, object] | None:
     path = tmp_path / "t.jsonl"
     path.write_text("\n".join(json.dumps(entry) for entry in entries) + "\n", encoding="utf-8")
-    call = {"session_id": "s1", "transcript_path": str(path), "stop_hook_active": False}
+    call: dict[str, object] = {"session_id": "s1", "transcript_path": str(path), "stop_hook_active": False}
+    if call_extra:
+        call.update(call_extra)
     environ = {key: value for key, value in os.environ.items() if key != "GOAL_STEER_OFF"}
     environ.update(GOAL_STEER_STATE_DIR=str(tmp_path / "state"), **environ_extra)
     done = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(call),
@@ -166,3 +173,41 @@ def test_a_changed_folder_resets_the_limit(tmp_path: Path) -> None:
 
 def test_the_off_switch_ends(tmp_path: Path) -> None:
     assert run(tmp_path, pursuing(folder(tmp_path)), GOAL_STEER_OFF="1") is None
+
+
+def test_antigravity_transcript_holds_open_track(tmp_path: Path) -> None:
+    goal = folder(tmp_path)
+    entries = [
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": json.dumps("/home/u/.gemini/config/skills/pursue-goal/SKILL.md")}},
+                {"name": "read_file", "args": {"Path": json.dumps(str(goal))}},
+            ],
+        }
+    ]
+    held = run(tmp_path, entries, call_extra={"aborted": False, "fully_idle": True})
+    assert held is not None and held["decision"] == "block"
+    assert 'top open track is: "T1. Build the thing"' in held["reason"]
+
+
+def test_aborted_stop_and_not_fully_idle_end(tmp_path: Path) -> None:
+    entries = pursuing(folder(tmp_path))
+    assert run(tmp_path, entries, call_extra={"aborted": True}) is None
+    assert run(tmp_path, entries, call_extra={"fully_idle": False}) is None
+
+
+def test_ready_for_review_ends_when_non_empty_and_holds_when_empty(tmp_path: Path) -> None:
+    ready = folder(tmp_path, goal="# Goal\n\n## Ready for review\n\nAll use cases verified.\n")
+    assert run(tmp_path, pursuing(ready)) is None
+    empty = folder(tmp_path, goal="# Goal\n\n## Ready for review\n\n## Readings\n")
+    assert run(tmp_path, pursuing(empty)) is not None
+
+
+def test_delivery_mode_skips_bet_and_steers_or_asks_for_ready_for_review(tmp_path: Path) -> None:
+    goal = folder(tmp_path, goal="# Goal\n\nMode: delivery\n", tracks="## Open tracks\n\n- S1. Build harness\n")
+    held = run(tmp_path, pursuing(goal))
+    assert held is not None and 'top open track is: "S1. Build harness"' in held["reason"]
+    (goal.parent / "TRACKS.md").write_text("## Open tracks\n", encoding="utf-8")
+    done = run(tmp_path, pursuing(goal))
+    assert done is not None and "Ready for review" in done["reason"]

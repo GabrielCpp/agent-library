@@ -5,11 +5,23 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from hookkit.values import as_list, as_object
+from hookkit.values import as_list, as_object, parse_json
 
 GOAL_SKILL = "pursue-goal"
 GOAL_COMMAND = f"<command-name>/{GOAL_SKILL}</command-name>"
+AGY_GOAL_COMMAND = re.compile(r"(?:^|[\s<\"'`])/pursue-goal\b")
+AGY_GOAL_SKILL_PATH = re.compile(r"/pursue-goal/SKILL\.md\b")
 GOAL_PATH = re.compile(r"(/[^\s'\"`]+/GOAL\.md)\b")
+
+
+def _unquote(raw: str) -> str:
+    try:
+        parsed = parse_json(raw)
+        if isinstance(parsed, str):
+            return parsed
+    except ValueError:
+        pass
+    return raw
 
 
 class GoalTrail:
@@ -20,10 +32,30 @@ class GoalTrail:
         self.named: str | None = None
 
     def see(self, entry: dict[str, object]) -> None:
+        kind = entry.get("type")
+        if kind == "USER_INPUT":
+            content = entry.get("content")
+            if isinstance(content, str):
+                self.pursuing = self.pursuing or GOAL_COMMAND in content or bool(AGY_GOAL_COMMAND.search(content))
+                if found := GOAL_PATH.findall(content):
+                    self.named = found[-1]
+            return
+        if kind == "PLANNER_RESPONSE":
+            for item in as_list(entry.get("tool_calls")):
+                call = as_object(item) or {}
+                for raw in (as_object(call.get("args")) or {}).values():
+                    if not isinstance(raw, str):
+                        continue
+                    value = _unquote(raw)
+                    if AGY_GOAL_SKILL_PATH.search(value):
+                        self.pursuing = True
+                    if match := GOAL_PATH.search(value):
+                        self.named = match.group(1)
+            return
         message = as_object(entry.get("message")) or {}
         blocks = message.get("content")
         if isinstance(blocks, str):
-            if entry.get("type") == "user":
+            if kind == "user":
                 self.pursuing = self.pursuing or GOAL_COMMAND in blocks
                 self.named = (found := GOAL_PATH.findall(blocks)) and found[-1] or self.named
             return
