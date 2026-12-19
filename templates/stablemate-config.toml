@@ -217,7 +217,7 @@ model = "gemini-4-hydrogen"
 effort = "low"
 
 [profiles.antigravity.powers.medium]
-model = "gemini-4-carbon"
+model = "gemini-helium"
 effort = "medium"
 
 [profiles.antigravity.powers.high]
