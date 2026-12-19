@@ -23,6 +23,7 @@ place, a repo with no checks, or a farrier that lists none.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shlex
@@ -37,6 +38,10 @@ from hookkit.cli import harness as named_harness
 MARKER = "AGENT_COMMIT_COMMAND="
 DEFAULT_TIMEOUT_MS = 120_000
 MAX_TIMEOUT_MS = 600_000
+SHELL_TIMEOUT_HARNESSES = ("codex", "antigravity")
+MIN_CHECK_TIMEOUT_SECONDS = 60
+MAX_CHECK_TIMEOUT_SECONDS = MAX_TIMEOUT_MS // 1000
+CHECK_TIMEOUT_MULTIPLIER = 3
 LIST_SECONDS = 10
 SEPARATORS = ("&&", "||", ";;", ";", "|", "&", "\n")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -301,30 +306,72 @@ def listed_checks(root: Path) -> list[tuple[str, float]]:
     return checks
 
 
-def checks_block(command: str, commit: Commit, root: Path, checks: list[tuple[str, float]]) -> str:
+def _timeout_program() -> str | None:
+    return next((name for name in TIMEOUT_PROGRAMS if shutil.which(name)), None)
+
+
+def _check_timeout_seconds(budget: float) -> int:
+    return min(
+        MAX_CHECK_TIMEOUT_SECONDS,
+        max(MIN_CHECK_TIMEOUT_SECONDS, math.ceil(budget * CHECK_TIMEOUT_MULTIPLIER)),
+    )
+
+
+def _wrap_step(step: str, budget: float, program: str | None, *, shell: bool) -> str:
+    if program is None:
+        return step
+    seconds = _check_timeout_seconds(budget)
+    if shell:
+        return f"{program} {seconds} sh -c {shlex.quote(step)}"
+    return f"{program} {seconds} {step}"
+
+
+def checks_block(
+    command: str,
+    commit: Commit,
+    root: Path,
+    checks: list[tuple[str, float]],
+    *,
+    harness: str = "claude",
+) -> str:
     """The subshell that stages what the commit names, then runs every check from *root*."""
     directory = os.path.normpath(commit.directory)
+    program = _timeout_program() if harness in SHELL_TIMEOUT_HARNESSES else None
     steps = [
         f"cd {shlex.quote(str(root))}",
         f"export {MARKER}{shlex.quote(command)} AGENT_COMMIT_CWD={shlex.quote(directory)}",
     ]
     if commit.stage_tracked:
-        steps.append(f"git -C {shlex.quote(directory)} add -u")
+        steps.append(_wrap_step(f"git -C {shlex.quote(directory)} add -u", 0.0, program, shell=False))
     pathspecs: list[str] = []
     if commit.paths:
         quoted = " ".join(shlex.quote(path) for path in commit.paths)
-        steps.append(f"git -C {shlex.quote(directory)} add -A -- {quoted}")
+        steps.append(
+            _wrap_step(
+                f"git -C {shlex.quote(directory)} add -A -- {quoted}",
+                0.0,
+                program,
+                shell=False,
+            )
+        )
         pathspecs = [
             os.path.relpath(os.path.join(directory, path), root) for path in commit.paths
         ]
     suffix = "".join(f" {shlex.quote(path)}" for path in pathspecs)
-    steps.extend(f"{run}{suffix}" for run, _budget in checks)
+    steps.extend(_wrap_step(f"{run}{suffix}", budget, program, shell=True) for run, budget in checks)
     return "(" + " && ".join(steps) + ")"
 
 
-def rewrite(command: str, commit: Commit, root: Path, checks: list[tuple[str, float]]) -> str:
+def rewrite(
+    command: str,
+    commit: Commit,
+    root: Path,
+    checks: list[tuple[str, float]],
+    *,
+    harness: str = "claude",
+) -> str:
     start = commit.segment.start + len(commit.segment.text) - len(commit.segment.text.lstrip())
-    block = checks_block(command, commit, root, checks)
+    block = checks_block(command, commit, root, checks, harness=harness)
     return f"{command[:start]}{block} && {command[start:]}"
 
 
@@ -363,11 +410,11 @@ def approved(command: str) -> bool:
 def answer(harness: str, call: dict, rewritten: str, original: str, budget: float) -> dict:
     tool_input = dict(call.get("tool_input") or {})
     tool_input["command"] = rewritten
-    if harness not in ("codex", "antigravity"):
+    if harness not in SHELL_TIMEOUT_HARNESSES:
         timeout = tool_input.get("timeout")
         base = timeout if isinstance(timeout, (int, float)) and timeout > 0 else DEFAULT_TIMEOUT_MS
         tool_input["timeout"] = int(min(MAX_TIMEOUT_MS, base + budget * 1000))
-    if harness in ("codex", "antigravity") or call.get("permission_mode") == "auto":
+    if harness in SHELL_TIMEOUT_HARNESSES or call.get("permission_mode") == "auto":
         if approved(original):
             return {
                 "hookSpecificOutput": {
@@ -404,7 +451,13 @@ def decide(call: dict, harness: str) -> dict | None:
     if not checks:
         return None
     budget = sum(seconds for _run, seconds in checks)
-    return answer(harness, call, rewrite(command, commit, root, checks), command, budget)
+    return answer(
+        harness,
+        call,
+        rewrite(command, commit, root, checks, harness=harness),
+        command,
+        budget,
+    )
 
 
 def main(argv: list[str]) -> int:

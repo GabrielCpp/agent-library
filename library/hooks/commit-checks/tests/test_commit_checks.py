@@ -405,3 +405,34 @@ def test_timeout_wrapped_add_and_commit_runs_checks_and_commits(
     assert run(env, hook["updatedInput"]["command"], repo) == 0
     assert check_log(env)[0][4] == "tracked.txt,"
     assert head(repo) == "hi"
+
+
+def test_antigravity_rewritten_commit_passes_require_timeout_and_commits(
+    env: dict[str, str], repo: Path, tmp_path: Path
+) -> None:
+    (repo / "tracked.txt").write_text("two\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "tracked.txt"], check=True)
+    command = 'timeout 120 git commit -m "hi"'
+    out = guard(env, command, repo, harness="antigravity")
+    assert out is not None
+    hook = out["hookSpecificOutput"]
+    assert hook["permissionDecision"] == "allow"
+    rt_script = Path(__file__).resolve().parents[2] / "require-timeout" / "require_timeout.py"
+    rt_call = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "cwd": str(repo),
+        "tool_input": hook["updatedInput"],
+    }
+    rt_done = subprocess.run(
+        [sys.executable, str(rt_script), "--harness", "antigravity"],
+        input=json.dumps(rt_call),
+        env={**env, "REQUIRE_TIMEOUT_CACHE": str(tmp_path / "rt-cache.json")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert rt_done.stdout.strip() == ""
+    assert run(env, hook["updatedInput"]["command"], repo) == 0
+    assert check_log(env)[0][4] == "tracked.txt,"
+    assert head(repo) == "hi"
