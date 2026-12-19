@@ -18,6 +18,7 @@ the adapter folders expected by Claude Code, Antigravity, Codex, GitHub Copilot,
 - `packs/*.yml` defines installable bundles.
 - `workflows/<name>/` contains workflow runner assets (YAML graph, prompts, scripts) — the single source of truth for all workflow stages.
 - `library/settings/<name>.json` holds harness settings a home install merges, one top-level key per entry.
+- `templates/mise.toml` is a starting global `mise` config with the tools the hooks, policies, settings, and MCP servers need.
 - `templates/stablemate-config.toml` is a starting stablemate home config, with every path under `$HOME`.
 - `farrier` renders selected packs into a target repository.
 
@@ -28,7 +29,17 @@ the `groom` MCP server, and each harness's settings under `library/settings/`. A
 needs its own MCP server declares it in its own project config.
 
 1. Clone this repository and `stablemate` under `~/Documents/workspace`.
-2. Install farrier and saddlebag from the checkout:
+2. Install [mise](https://mise.jdx.dev/getting-started) and provision the global hook and harness tools from the template:
+
+   ```bash
+   mkdir -p ~/.config/mise
+   cp -n ~/Documents/workspace/agent-library/templates/mise.toml ~/.config/mise/config.toml
+   mise install
+   ```
+
+   `templates/mise.toml` installs `python`, `uv`, `pipx`, `ast-grep`, `jq`, `gh`, `node`, `java`, and `maestro` on Linux, macOS, and Windows. `cp -n` keeps a config you already have.
+
+3. Install farrier and saddlebag from the checkout:
 
    ```bash
    pipx install -e ~/Documents/workspace/stablemate/farrier
@@ -41,7 +52,7 @@ needs its own MCP server declares it in its own project config.
    The `saddlebag-guard` hook runs `saddlebag guard` before every tool call.
    Without saddlebag on the `PATH`, every tool call reports a hook error.
 
-3. Copy the config template to where stablemate reads its config:
+4. Copy the config template to where stablemate reads its config:
 
    ```bash
    mkdir -p "$(dirname "$(farrier config path)")"
@@ -56,7 +67,7 @@ needs its own MCP server declares it in its own project config.
    `%APPDATA%\stablemate\config.toml` on Windows. `$STABLEMATE_CONFIG` overrides it.
    `cp -n` keeps a config you already have.
 
-4. Read the template before you render with it. Its paths start with `$HOME`, which stablemate
+5. Read the template before you render with it. Its paths start with `$HOME`, which stablemate
    expands on each machine, so move them if your checkouts live elsewhere. Its
    `[user_library.<cli>]` tables choose the packs, hooks, helper agents and settings of each
    harness home. Its `[profiles.<cli>]` tables name the models each run and each helper agent
@@ -68,7 +79,7 @@ needs its own MCP server declares it in its own project config.
    tools so it reads only books, pages, and milestones through `ostler mcp`.
    Leave those specialized servers out of every `mcp` table and project config, so no other session starts them.
 
-5. Render the home:
+6. Render the home:
 
    ```bash
    farrier install --user
@@ -338,8 +349,8 @@ param instead of baking a folder into the library.
 The `scaffolds:` list in a pack or in `agents.yml` names the scaffold ids available to the
 consuming repo — `farrier scaffold <id>` refuses ids outside that catalog (when the repo has no
 `agents.yml` yet, every library scaffold is available, so a repo can be bootstrapped from
-scratch). Current scaffolds: `cpp-project`, `go-service`, `flutter-app`, `kmp-app`, `pulumi-infra`, `react-router-web`, `rust-workspace`
-(curated per-stack `.gitignore` seeds) and `shared-docs` (the standard `docs/` knowledge
+scratch). Current scaffolds: `cpp-project`, `flutter-app`, `go-service`, `kmp-app`, `pulumi-infra`, `python-project`, `react-native-app`, `react-router-web`, `rust-workspace`, `ts-backend`
+(curated per-stack `.gitignore`, linter/toolchain configs, and `mise.toml` seeds) and `shared-docs` (the standard `docs/` knowledge
 hierarchy).
 
 Every scaffolded file is a **seed**: an existing file is never overwritten, so re-running a
