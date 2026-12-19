@@ -72,6 +72,8 @@ go-service:
               - -ST1022
         exclusions:
           generated: lax
+          presets:
+            - std-error-handling
           paths:
             - mocks
             - '.*\.gen\.go$'
@@ -80,6 +82,10 @@ go-service:
             - path: export_test\.go$
               linters:
                 - testpackage
+            - path: _test\.go$
+              linters:
+                - errcheck
+                - unparam
 
       formatters:
         enable:
