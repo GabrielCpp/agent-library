@@ -233,10 +233,10 @@ model = "gemini-pro-orchestrator"
 model = "gemini-pro-orchestrator-neon"
 
 [profiles.antigravity.delegates.lookup]
-model = "flash_lite"
+model = "flash"
 
 [profiles.antigravity.delegates.worker]
-model = "flash"
+model = "pro"
 
 [profiles.antigravity.delegates.orchestrator]
 model = "inherit"
@@ -245,10 +245,10 @@ model = "inherit"
 model = "pro"
 
 [profiles.antigravity.delegates.e2e-web]
-model = "flash"
+model = "pro"
 
 [profiles.antigravity.delegates.e2e-mobile]
-model = "flash"
+model = "pro"
 
 [profiles.antigravity.delegates.e2e-launchdarkly]
-model = "flash"
+model = "pro"
