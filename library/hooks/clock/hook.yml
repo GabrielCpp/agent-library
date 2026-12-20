@@ -1,10 +1,10 @@
-- command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/clock.py --harness {harness}
+- command: python3 {dir}/clock.py --harness {harness}
   watches: [shell, edit]
   not_on: [pi, antigravity]
   timeout: 5
   status: Checking elapsed time
   build: uv run --quiet --no-project python ../hookkit/stage.py {target}
-- command: uv run --quiet --isolated --frozen --no-dev --project {dir} python {dir}/clock.py --harness {harness} --inject
+- command: python3 {dir}/clock.py --harness {harness} --inject
   when: invoke
   not_on: [claude, codex, copilot, opencode, pi]
   timeout: 5
