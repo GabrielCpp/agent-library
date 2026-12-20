@@ -661,3 +661,26 @@ def test_a_baseline_keeps_installed_programs_run_often_without_excluded_words(tm
     )
     assert done.returncode == 0, done.stderr
     assert parse_json(out.read_text(encoding="utf-8")) == {"signatures": {"git commit": 29_000}}
+
+
+def test_legacy_v2_json_migrates_to_sqlite(cache: Path) -> None:
+    cache.parent.mkdir(parents=True)
+    legacy = {
+        "version": 2,
+        "entries": {
+            "shape\0pytest -q": {"timeouts": [42_000], "used": time.time()},
+            "sig\0pytest -q": {"timeouts": [35_000], "used": time.time()},
+        },
+    }
+    _ = cache.write_text(json.dumps(legacy), encoding="utf-8")
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 42_000)
+    assert cache.with_suffix(".sqlite").is_file()
+
+
+def test_a_corrupt_sqlite_cache_is_rebuilt(cache: Path) -> None:
+    db = cache.with_suffix(".sqlite")
+    db.parent.mkdir(parents=True)
+    _ = db.write_bytes(b"not a sqlite database")
+    assert refusal(run(cache, "pytest -q")) == "parameter"
+    teach(cache, "pytest -q", 30_000)
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 30_000)

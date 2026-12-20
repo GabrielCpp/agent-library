@@ -73,40 +73,18 @@ import shlex
 import shutil
 import sqlite3
 import sys
-import tempfile
 import time
 from datetime import datetime
 from collections import Counter
-from collections.abc import Callable, Iterator
-from contextlib import closing, contextmanager
+from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import IO, TypeVar, cast
+from typing import TypeVar, cast
 
 from hookkit.cli import harness as named_harness
 from hookkit.values import as_list, as_object, parse_json
-
-if sys.platform == "win32":
-    import msvcrt
-
-    @contextmanager
-    def _exclusive(lock: IO[str]) -> Iterator[None]:
-        _ = lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-        try:
-            yield
-        finally:
-            _ = lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-
-else:
-    import fcntl
-
-    @contextmanager
-    def _exclusive(lock: IO[str]) -> Iterator[None]:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
 
 T = TypeVar("T")
 
@@ -129,6 +107,9 @@ BASELINE_DAYS = 60
 BASELINE_MIN_CALLS = 10
 BASELINE_PATH = Path(__file__).resolve().parent / "baseline.json"
 STALE_TEMP_SECONDS = 3600
+USED_TOUCH_SECONDS = 3600
+PRUNE_SLACK = 250
+SQLITE_BATCH = 900
 SEPARATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")", "\n"}
 PIPES = {"|", "|&"}
 REDIRECT = re.compile(r"^(?:\d*|&)(?:>>?|<<?<?|>\||<>|>&|<&)$")
@@ -433,14 +414,23 @@ def newest(entries: Entries) -> Entries:
 
 
 class Cache:
-    """Recent timeouts per key, kept in one JSON file under an exclusive lock."""
+    """Recent timeouts per key, kept in a SQLite WAL database migrated from legacy JSON."""
 
     path: Path
+    _db_path: Path
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._db_path = path.with_suffix(".sqlite") if path.suffix else Path(f"{path}.sqlite")
 
-    def _load(self) -> Entries:
+    def _remove_db_files(self) -> None:
+        for candidate in (self._db_path, Path(f"{self._db_path}-wal"), Path(f"{self._db_path}-shm")):
+            try:
+                candidate.unlink()
+            except OSError:
+                continue
+
+    def _load_legacy_json(self) -> Entries:
         try:
             data = as_object(parse_json(self.path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
@@ -455,80 +445,199 @@ class Cache:
                 entries[name] = entry
         return entries
 
-    def _store(self, entries: Entries) -> None:
-        serial = {
-            name: {"timeouts": entry.timeouts, "used": entry.used} for name, entry in newest(entries).items()
-        }
-        handle, temp = tempfile.mkstemp(dir=self.path.parent, prefix=".require-timeout-")
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
-            json.dump({"version": CACHE_VERSION, "entries": serial}, out)
-        os.replace(temp, self.path)
+    def _init_schema(self, conn: sqlite3.Connection) -> None:
+        _ = conn.execute("PRAGMA journal_mode = WAL")
+        _ = conn.execute("PRAGMA synchronous = NORMAL")
+        _ = conn.execute("PRAGMA busy_timeout = 2000")
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == CACHE_VERSION:
+            return
+        _ = conn.execute("DROP TABLE IF EXISTS entries")
+        _ = conn.execute(
+            "CREATE TABLE entries ("
+            "name TEXT PRIMARY KEY, "
+            "kind TEXT NOT NULL, "
+            "timeouts TEXT NOT NULL, "
+            "used REAL NOT NULL)"
+        )
+        _ = conn.execute("CREATE INDEX idx_entries_kind_used ON entries(kind, used)")
+        legacy = newest(self._load_legacy_json()) if self.path.is_file() else {}
+        if legacy:
+            rows = [
+                (name, name.split("\0", 1)[0], json.dumps(entry.timeouts), entry.used)
+                for name, entry in legacy.items()
+            ]
+            _ = conn.executemany(
+                "INSERT OR REPLACE INTO entries (name, kind, timeouts, used) VALUES (?, ?, ?, ?)",
+                rows,
+            )
+        _ = conn.execute(f"PRAGMA user_version = {CACHE_VERSION}")
+        conn.commit()
 
-    def _locked(self, change: Callable[[Entries], tuple[T, bool]], default: T) -> T:
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with (
-                open(self.path.with_suffix(".lock"), "w", encoding="utf-8") as lock,
-                _exclusive(lock),
+    def _fetch_rows(self, conn: sqlite3.Connection, names: list[str]) -> dict[str, tuple[list[int], float]]:
+        rows: dict[str, tuple[list[int], float]] = {}
+        unique = list(dict.fromkeys(names))
+        for start in range(0, len(unique), SQLITE_BATCH):
+            chunk = unique[start : start + SQLITE_BATCH]
+            marks = ",".join("?" for _ in chunk)
+            for name, raw_timeouts, used in conn.execute(
+                f"SELECT name, timeouts, used FROM entries WHERE name IN ({marks})",
+                chunk,
             ):
-                entries = self._load()
-                result, changed = change(entries)
-                if changed:
-                    self._store(entries)
-                return result
-        except OSError:
-            return default
+                try:
+                    timeouts = as_ints(parse_json(raw_timeouts))
+                except ValueError:
+                    continue
+                if timeouts:
+                    rows[str(name)] = (timeouts, float(used))
+        return rows
+
+    def _prune_kind(self, conn: sqlite3.Connection, kind: str, slack: int = 0) -> None:
+        count = conn.execute("SELECT COUNT(*) FROM entries WHERE kind = ?", (kind,)).fetchone()[0]
+        if count <= MAX_ENTRIES_PER_KIND + slack:
+            return
+        _ = conn.execute(
+            "DELETE FROM entries WHERE name IN ("
+            "SELECT name FROM entries WHERE kind = ? ORDER BY used DESC LIMIT -1 OFFSET ?"
+            ")",
+            (kind, MAX_ENTRIES_PER_KIND),
+        )
+
+    def _run_db(self, work: Callable[[sqlite3.Connection], T], default: T) -> T:
+        for attempt in range(2):
+            try:
+                self._db_path.parent.mkdir(parents=True, exist_ok=True)
+                with closing(sqlite3.connect(self._db_path, timeout=2.0)) as conn:
+                    self._init_schema(conn)
+                    return work(conn)
+            except sqlite3.DatabaseError:
+                self._remove_db_files()
+                if attempt == 1:
+                    return default
+            except (OSError, sqlite3.Error):
+                return default
+        return default
 
     def record(self, names: list[str], timeout: int) -> None:
-        def change(entries: Entries) -> tuple[None, bool]:
-            now = time.time()
-            for name in names:
-                entry = entries.setdefault(name, Entry([], now))
-                entry.add(timeout, now)
-            return None, True
+        if not names:
+            return
 
-        self._locked(change, None)
+        def work(conn: sqlite3.Connection) -> None:
+            now = time.time()
+            existing = self._fetch_rows(conn, names)
+            updated: dict[str, Entry] = {}
+            for name in names:
+                if name in updated:
+                    updated[name].add(timeout, now)
+                elif name in existing:
+                    entry = Entry(list(existing[name][0]), existing[name][1])
+                    entry.add(timeout, now)
+                    updated[name] = entry
+                else:
+                    updated[name] = Entry([timeout], now)
+            rows = [
+                (name, name.split("\0", 1)[0], json.dumps(entry.timeouts), entry.used)
+                for name, entry in updated.items()
+            ]
+            _ = conn.executemany(
+                "INSERT INTO entries (name, kind, timeouts, used) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET timeouts = excluded.timeouts, used = excluded.used",
+                rows,
+            )
+            for kind in {name.split("\0", 1)[0] for name in updated}:
+                self._prune_kind(conn, kind, slack=PRUNE_SLACK)
+            conn.commit()
+
+        self._run_db(work, None)
 
     def merge(self, learned: Entries) -> int:
         """Add *learned*, keeping each entry the guard used more recently. The count it added."""
-        def change(entries: Entries) -> tuple[int, bool]:
-            added = 0
-            for name, entry in learned.items():
-                current = entries.get(name)
-                if current is None or current.used < entry.used:
-                    entries[name] = entry
-                    added += 1
-            return added, added > 0
+        if not learned:
+            return 0
 
-        return self._locked(change, 0)
+        def work(conn: sqlite3.Connection) -> int:
+            existing = self._fetch_rows(conn, list(learned))
+            rows: list[tuple[str, str, str, float]] = []
+            kinds: set[str] = set()
+            for name, entry in learned.items():
+                current = existing.get(name)
+                if current is None or current[1] < entry.used:
+                    kind = name.split("\0", 1)[0]
+                    kinds.add(kind)
+                    rows.append((name, kind, json.dumps(entry.timeouts), entry.used))
+            if not rows:
+                return 0
+            _ = conn.executemany(
+                "INSERT INTO entries (name, kind, timeouts, used) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET timeouts = excluded.timeouts, used = excluded.used",
+                rows,
+            )
+            for kind in kinds:
+                self._prune_kind(conn, kind)
+            conn.commit()
+            return len(rows)
+
+        return self._run_db(work, 0)
+
+    def _baseline_total(self, command: Plan) -> int | None:
+        total = 0
+        for bound in command.bounds:
+            if isinstance(bound, int):
+                total += bound
+                continue
+            shipped = baseline().get(bound.split("\0", 1)[1]) if bound else None
+            if shipped is None:
+                return None
+            total += shipped
+        return max(total, QUICK_MS)
 
     def lookup(self, command: Plan) -> int | None:
-        def change(entries: Entries) -> tuple[int | None, bool]:
+        if not self._db_path.is_file() and not self.path.is_file():
+            return self._baseline_total(command)
+
+        def work(conn: sqlite3.Connection) -> int | None:
             now = time.time()
-            known = entries.get(command.shape)
-            if known:
-                known.used = now
-                return known.timeouts[-1], True
+            row = conn.execute(
+                "SELECT timeouts, used FROM entries WHERE name = ?",
+                (command.shape,),
+            ).fetchone()
+            if row is not None:
+                try:
+                    timeouts = as_ints(parse_json(row[0]))
+                except ValueError:
+                    timeouts = []
+                if timeouts:
+                    if now - float(row[1]) > USED_TOUCH_SECONDS:
+                        _ = conn.execute("UPDATE entries SET used = ? WHERE name = ?", (now, command.shape))
+                        conn.commit()
+                    return timeouts[-1]
+            needed = [bound for bound in command.bounds if isinstance(bound, str) and bound]
+            found = self._fetch_rows(conn, needed) if needed else {}
             total = 0
-            hits: list[Entry] = []
+            to_touch: list[str] = []
             for bound in command.bounds:
                 if isinstance(bound, int):
                     total += bound
                     continue
-                entry = entries.get(bound) if bound else None
-                if entry is not None:
-                    hits.append(entry)
-                    total += max(entry.timeouts)
+                hit = found.get(bound) if bound else None
+                if hit is not None:
+                    total += max(hit[0])
+                    if now - hit[1] > USED_TOUCH_SECONDS:
+                        to_touch.append(bound)
                     continue
                 shipped = baseline().get(bound.split("\0", 1)[1]) if bound else None
                 if shipped is None:
-                    return None, False
+                    return None
                 total += shipped
-            for entry in hits:
-                entry.used = now
-            return max(total, QUICK_MS), bool(hits)
+            if to_touch:
+                _ = conn.executemany(
+                    "UPDATE entries SET used = ? WHERE name = ?",
+                    [(now, name) for name in dict.fromkeys(to_touch)],
+                )
+                conn.commit()
+            return max(total, QUICK_MS)
 
-        return self._locked(change, None)
+        return self._run_db(work, self._baseline_total(command))
 
     def sweep(self) -> None:
         """Delete the temporary files a write cut short left beside the cache."""
