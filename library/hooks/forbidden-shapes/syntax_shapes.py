@@ -164,18 +164,32 @@ def language(path: str) -> str | None:
     return LANGUAGES.get(Path(path).suffix)
 
 
+def _ast_grep_command() -> list[str] | None:
+    binary = shutil.which("ast-grep")
+    if binary is not None:
+        return [binary]
+    uv = shutil.which("uv")
+    script_dir = Path(__file__).resolve().parent
+    if uv is not None and (script_dir / "pyproject.toml").is_file():
+        return [
+            uv, "run", "--quiet", "--isolated", "--frozen", "--no-dev",
+            "--project", str(script_dir), "ast-grep",
+        ]
+    return None
+
+
 def _matches(rules: dict[str, dict[str, Any]], path: str, text: str) -> list[dict[str, Any]] | None:
     lang = language(path)
     if lang is None or lang not in rules:
         return None
-    binary = shutil.which("ast-grep")
-    if binary is None:
+    command = _ast_grep_command()
+    if command is None:
         _tell("ast-grep")
         return None
     rule = {"id": "shape", "language": lang, "severity": "info", **rules[lang]}
     try:
         done = subprocess.run(
-            [binary, "scan", "--inline-rules", json.dumps(rule), "--stdin", "--json=compact"],
+            [*command, "scan", "--inline-rules", json.dumps(rule), "--stdin", "--json=compact"],
             input=text,
             capture_output=True,
             text=True,
@@ -203,6 +217,10 @@ def _end(node: dict[str, Any] | None) -> int:
 
 def nil_error_prints(change: Texted, text: str) -> Counter[str] | None:
     """Each `||` guard on an error whose body still reads that error, where it can be nil."""
+    if language(change.path) not in NIL_ERROR_PRINT:
+        return None
+    if "||" not in text:
+        return Counter()
     found = _matches(NIL_ERROR_PRINT, change.path, text)
     if found is None:
         return None
@@ -220,12 +238,29 @@ def nil_error_prints(change: Texted, text: str) -> Counter[str] | None:
 
 def url_literals(change: Texted, text: str) -> Counter[str] | None:
     """Each URL literal outside a named constant."""
+    if language(change.path) not in URL_LITERAL:
+        return None
+    if "://" not in text:
+        return Counter()
     found = _matches(URL_LITERAL, change.path, text)
     return None if found is None else Counter(str(match.get("text", "")) for match in found)
 
 
+def _may_read_env(lang: str, text: str) -> bool:
+    if lang == "go":
+        return any(token in text for token in ("Getenv", "LookupEnv", "Setenv", "Unsetenv"))
+    if lang == "python":
+        return "getenv" in text or "environ" in text
+    return "process" in text and "env" in text
+
+
 def env_name_repeats(change: Texted, text: str) -> Counter[str] | None:
     """Each environment variable name a file spells as a literal more than once, past the first."""
+    lang = language(change.path)
+    if lang is None or lang not in ENV_NAME:
+        return None
+    if not _may_read_env(lang, text):
+        return Counter()
     found = _matches(ENV_NAME, change.path, text)
     if found is None:
         return None
@@ -257,8 +292,10 @@ def _top_level_items(listed: str) -> list[str]:
 
 def wide_results(change: Texted, text: str) -> Counter[str] | None:
     """Each function result list of four or more values, and each assignment that blanks two."""
-    results = _matches(WIDE_RESULTS, change.path, text)
-    targets = _matches(BLANK_TARGETS, change.path, text)
+    if language(change.path) != "go":
+        return None
+    results = _matches(WIDE_RESULTS, change.path, text) if text.count(",") >= 3 else []
+    targets = _matches(BLANK_TARGETS, change.path, text) if ("_" in text and "," in text) else []
     if results is None or targets is None:
         return None
     offenders: Counter[str] = Counter()

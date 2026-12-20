@@ -89,7 +89,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import check_no_comments as comments
-import syntax_shapes as syntax
+
+
+def _syntax():
+    import syntax_shapes
+
+    return syntax_shapes
 
 TEST_FOLDERS = frozenset(
     {"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test", "androidTest"}
@@ -667,8 +672,13 @@ def _grew(
     count: Callable[[Change, str], Counter[str] | None],
     steer: Callable[[str, list[str]], str],
 ) -> str | None:
-    before, after = count(change, change.before), count(change, change.after)
-    if before is None or after is None or after.total() <= before.total():
+    if change.before == change.after:
+        return None
+    after = count(change, change.after)
+    if after is None or after.total() == 0:
+        return None
+    before = count(change, change.before)
+    if before is None or after.total() <= before.total():
         return None
     return steer(comments._relative(change.path), sorted((after - before).elements()))
 
@@ -740,21 +750,21 @@ def _product(count: Callable[[Change, str], Counter[str] | None]) -> Callable[[C
 
 
 def check_nil_error_prints(change: Change) -> str | None:
-    return _grew(change, _product(syntax.nil_error_prints), _nil_error_steer)
+    return _grew(change, _product(_syntax().nil_error_prints), _nil_error_steer)
 
 
 def check_url_literals(change: Change) -> str | None:
-    return _grew(change, _product(syntax.url_literals), _url_steer)
+    return _grew(change, _product(_syntax().url_literals), _url_steer)
 
 
 def check_env_name_repeats(change: Change) -> str | None:
     if not change.whole:
         return None
-    return _grew(change, _product(syntax.env_name_repeats), _env_name_steer)
+    return _grew(change, _product(_syntax().env_name_repeats), _env_name_steer)
 
 
 def check_wide_results(change: Change) -> str | None:
-    return _grew(change, _product(syntax.wide_results), _wide_results_steer)
+    return _grew(change, _product(_syntax().wide_results), _wide_results_steer)
 
 
 @dataclass(frozen=True)
@@ -914,6 +924,14 @@ def hook_decision(payload: dict[str, object]) -> str | None:
     """The `permissionDecisionReason` for a PreToolUse payload, or None to let it through."""
     if _off():
         return None
+    tool_input = payload.get("tool_input")
+    if payload.get("tool_name") == "Bash" and isinstance(tool_input, dict):
+        command = tool_input.get("command")
+        if not isinstance(command, str) or (
+            "<<" not in command and comments.PATCH_OPENING not in command
+        ):
+            snapshot_worktrees(payload)
+            return None
     reason = comments.hook_decision(payload) or shape_decision(payload)
     if reason is None:
         snapshot_worktrees(payload)
@@ -926,16 +944,30 @@ def _git(cwd: str, *args: str) -> str | None:
 
 
 def _worktree_files(cwd: str) -> tuple[str, list[str], set[str]] | None:
+    status = _git(cwd, "status", "--porcelain=v1", "-z", "-uall")
+    if status is None:
+        return None
+    if not status:
+        return cwd, [], set()
     top = _git(cwd, "rev-parse", "--show-toplevel")
     if top is None:
         return None
-    root = top.strip()
-    changed = _git(root, "diff", "--name-only", "-z", "HEAD")
-    fresh = _git(root, "ls-files", "-o", "--exclude-standard", "-z")
-    if changed is None or fresh is None:
-        return None
-    untracked = set(fresh.split("\0")) - {""}
-    return root, sorted(set(changed.split("\0")) - {""} | untracked), untracked
+    files: set[str] = set()
+    untracked: set[str] = set()
+    tokens = status.split("\0")
+    index = 0
+    while index < len(tokens):
+        entry = tokens[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        code, path = entry[:2], entry[3:]
+        files.add(path)
+        if code == "??":
+            untracked.add(path)
+        elif "R" in code or "C" in code:
+            index += 1
+    return top.strip(), sorted(files), untracked
 
 
 def worktree_changes(cwd: str, tests_only: bool = True) -> list[Change]:
@@ -969,6 +1001,7 @@ def worktree_dropped_errors(cwd: str) -> str | None:
     listed = _worktree_files(cwd)
     if listed is None:
         return None
+    syntax = _syntax()
     root, files, untracked = listed
     changed: dict[str, set[int] | None] = {}
     for rel in files:

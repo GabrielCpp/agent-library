@@ -226,3 +226,15 @@ def test_after_lets_the_stop_through_without_errcheck(
     real_which = shutil.which
     monkeypatch.setattr(syntax.shutil, "which", lambda name: None if name in ("errcheck", "ast-grep") else real_which(name))
     assert guard.after_decision({"cwd": str(root)}) is None
+
+
+def test_syntax_checks_skip_ast_grep_when_no_candidate_tokens_exist(
+    guard: Any, syntax: Any, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_run(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError(f"unexpected subprocess call: {args}")
+
+    monkeypatch.setattr(syntax.subprocess, "run", fail_run)
+    assert guard.hook_decision(_write(project / "src" / "plain.py", "def f(x):\n    return x + 1\n")) is None
+    assert guard.hook_decision(_write(project / "src" / "plain.ts", "export const add = (a: number, b: number) => a + b;\n")) is None
+    assert guard.hook_decision(_write(project / "src" / "plain.go", "package p\n\nfunc add(a, b int) int { return a + b }\n")) is None
