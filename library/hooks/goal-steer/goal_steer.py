@@ -71,7 +71,8 @@ NO_BET = (
     "by pursue-goal step 5 (`Ground:`, `Changes:` after any ended bet, reach, figures outside "
     "baseline spread, end, and `Tracks: 0 of <allowed>`). Any bet after an ended bet (unless "
     "`Design fault:` in PROFILE.md reads `suspected`, making diagnosis the bet), a benchmark at "
-    "its floor, or a folder resumed without a bet comes from explore-then-improve with a "
+    "its floor, or a folder resumed without a bet comes from pursue-goal's mechanism search "
+    "(references/mechanism-search.md) with a "
     "fresh-context checker verifying `Changes:` falsifies prior `Ground:` before Track 1. "
     "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
 )
@@ -79,7 +80,8 @@ SPENT_BET = (
     "The goal in {goal} is not met and the bet in TRACKS.md has used its tracks ({ended} of "
     "{allowed}). Work no track under it and do not raise the count. Record its post-mortem in "
     "BETS.md, add a one-line pointer under `## Spent bets`, empty `## Open tracks`, and take the "
-    "next bet from explore-then-improve by pursue-goal step 5 with a fresh-context checker "
+    "next bet from pursue-goal's mechanism search (references/mechanism-search.md) by "
+    "pursue-goal step 5 with a fresh-context checker "
     "verifying `Changes:` falsifies prior `Ground:` before Track 1. "
     "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
 )
