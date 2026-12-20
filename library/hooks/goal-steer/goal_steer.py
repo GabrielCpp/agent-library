@@ -45,7 +45,7 @@ ENDED = re.compile(
 LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully",
                    '{"success":true,"message":"Resuming agent')
 STALE_LIMIT = 3
-FILES = ("GOAL.md", "TRACKS.md", "TRIED.md", "PROFILE.md")
+FILES = ("GOAL.md", "TRACKS.md", "TRIED.md", "PROFILE.md", "BETS.md")
 WORK_TRACK = (
     "The goal in {goal} is not met and its top open track is: \"{track}\". Work it now. "
     "Before you start, check it against the means in GOAL.md: a track that reaches the use cases "
@@ -68,17 +68,19 @@ NO_TRACK = (
 )
 NO_BET = (
     "The goal in {goal} is not met and TRACKS.md has no `## Bet`. Work no track yet. Write the bet "
-    "by pursue-goal step 5: what every open track leaves as it stands, its reach, its figures, its "
-    "end and the line `Tracks: 0 of <allowed>`. A benchmark at its floor or a folder resumed "
-    "without a bet takes it from explore-then-improve, with the approach in place as a control. "
+    "by pursue-goal step 5 (`Ground:`, `Changes:` after any ended bet, reach, figures outside "
+    "baseline spread, end, and `Tracks: 0 of <allowed>`). Any bet after an ended bet (unless "
+    "`Design fault:` in PROFILE.md reads `suspected`, making diagnosis the bet), a benchmark at "
+    "its floor, or a folder resumed without a bet comes from explore-then-improve with a "
+    "fresh-context checker verifying `Changes:` falsifies prior `Ground:` before Track 1. "
     "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
 )
 SPENT_BET = (
     "The goal in {goal} is not met and the bet in TRACKS.md has used its tracks ({ended} of "
-    "{allowed}). Work no track under it and do not raise the count. Move the bet under "
-    "`## Spent bets` with the reading that ended it, empty `## Open tracks`, and take the next bet "
-    "from explore-then-improve by pursue-goal step 5. A candidate that keeps what the ended bet "
-    "kept is the ended bet. "
+    "{allowed}). Work no track under it and do not raise the count. Record its post-mortem in "
+    "BETS.md, add a one-line pointer under `## Spent bets`, empty `## Open tracks`, and take the "
+    "next bet from explore-then-improve by pursue-goal step 5 with a fresh-context checker "
+    "verifying `Changes:` falsifies prior `Ground:` before Track 1. "
     "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
 )
 COUNT = re.compile(r"^\W*Tracks:\W*(\d+)\s+of\s+(\d+)", re.MULTILINE)

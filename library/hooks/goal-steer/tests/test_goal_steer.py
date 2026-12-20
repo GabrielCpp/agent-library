@@ -253,3 +253,20 @@ def test_placeholder_open_track_is_ignored(tmp_path: Path) -> None:
     tracks = "## Bet\n\nThe planner.\n- Tracks: 0 of 3\n\n## Open tracks\n\n- None.\n"
     held = run(tmp_path, pursuing(folder(tmp_path, tracks=tracks)))
     assert held is not None and "has no open track" in held["reason"]
+
+
+def test_no_bet_routes_post_bet_pivots_through_explore_then_improve_and_checker(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks="## Open tracks\n")))
+    assert held is not None
+    reason = held["reason"]
+    for phrase in ("explore-then-improve", "Ground:", "Changes:", "fresh-context checker"):
+        assert phrase in reason
+
+
+def test_bets_md_change_resets_stale_limit(tmp_path: Path) -> None:
+    goal = folder(tmp_path)
+    entries = pursuing(goal)
+    run(tmp_path, entries)
+    run(tmp_path, entries)
+    (goal.parent / "BETS.md").write_text("# Bets\n\n- Bet 1 ended.\n", encoding="utf-8")
+    assert run(tmp_path, entries) is not None
