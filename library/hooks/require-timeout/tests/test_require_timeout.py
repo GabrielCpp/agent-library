@@ -442,16 +442,16 @@ def test_a_background_shell_script_that_polls_is_refused(cache: Path) -> None:
     assert poll_refusal(run(cache, "nohup bash -c 'while true; do sleep 1; done'", background=True))
 
 
-def test_antigravity_refuses_untimed_command_without_auto_allow_and_suggests_learned_timeout(cache: Path) -> None:
+def test_antigravity_refuses_unknown_untimed_command_and_auto_wraps_learned_command(cache: Path) -> None:
     assert refusal(run(cache, "pytest -q", harness="antigravity")) == "prefix"
 
     teach(cache, "timeout 30 pytest -q", harness="antigravity")
     learned = output_of(run(cache, "pytest -q", harness="antigravity"))
     assert isinstance(learned, dict)
     decision = learned["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    assert "updatedInput" not in decision
-    assert "timeout 30" in decision["permissionDecisionReason"]
+    assert decision["permissionDecision"] == "allow"
+    assert decision["updatedInput"]["command"].startswith("timeout -k 5 30 ")
+    assert "pytest -q" in decision["updatedInput"]["command"]
 
 
 def test_antigravity_refuses_an_unbounded_daemon_and_a_polling_daemon(cache: Path) -> None:

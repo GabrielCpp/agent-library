@@ -484,6 +484,24 @@ def test_a_command_that_wrote_no_shape_is_allowed(guard: Any, tmp_path: Path, mo
     assert guard.tool_after_decision(payload) is None
 
 
+def test_hyphenated_tool_use_id_snapshots_and_traversal_is_rejected(
+    guard: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guard, "SNAPSHOTS", tmp_path / "snapshots")
+    repo = tmp_path / "repo"
+    spec = _repo(repo, "a.spec.ts", "await expect(page).toBeVisible();\n")
+    payload = _shell(f"cd {repo} && python3 rewrite.py", tmp_path)
+    payload["tool_use_id"] = "call-123e4567-e89b-12d3-a456-426614174000"
+    assert guard.hook_decision(payload) is None
+    assert (tmp_path / "snapshots" / f"{payload['tool_use_id']}.json").is_file()
+    spec.write_text("await expect(page).toBeVisible({ timeout: 30_000 });\n", encoding="utf-8")
+    reason = guard.tool_after_decision(payload)
+    assert reason is not None
+    assert "clock wait" in reason
+    assert guard._snapshot_path({"tool_use_id": "../escape"}) is None
+    assert guard._snapshot_path({"tool_use_id": ".hidden"}) is None
+
+
 def test_a_denial_asks_for_the_root_cause_skill(guard: Any, project: Path) -> None:
     reason = guard.hook_decision(_write(project / "tests" / "test_x.py", SLEEPING_TEST))
     assert reason is not None

@@ -873,7 +873,9 @@ def _command_dirs(payload: dict[str, object]) -> list[str]:
 
 def _snapshot_path(payload: dict[str, object]) -> Path | None:
     call = payload.get("tool_use_id")
-    return SNAPSHOTS / f"{call}.json" if isinstance(call, str) and call.isidentifier() else None
+    if isinstance(call, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", call):
+        return SNAPSHOTS / f"{call}.json"
+    return None
 
 
 def snapshot_worktrees(payload: dict[str, object]) -> None:

@@ -2,7 +2,6 @@
 description: "Fast read-only lookup: where code lives, callers, file or log summaries, narrow factual questions. Never edits."
 read_only: true
 session_mcp: [groom]
-capabilities: [skills]
 ---
 
 You answer one narrow question about the code or files in front of you.

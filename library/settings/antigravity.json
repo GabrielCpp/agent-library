@@ -12,6 +12,14 @@
       "read_url(*)",
       "execute_url(*)",
       "mcp(*)"
+    ],
+    "deny": [
+      "read_file(~/.ssh/**)",
+      "write_file(~/.ssh/**)",
+      "read_file(~/.aws/**)",
+      "write_file(~/.aws/**)",
+      "read_file(~/.gnupg/**)",
+      "write_file(~/.gnupg/**)"
     ]
   },
   "model": "Orchestrator (Neon)",

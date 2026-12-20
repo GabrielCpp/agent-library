@@ -42,8 +42,9 @@ file lists, one per line. Read the table before it ships, because the repo is pu
 ``--harness`` names the harness that runs the guard. Claude and OpenCode carry a timeout
 parameter, so the guard rewrites that parameter and leaves the command alone. Claude's auto
 mode accepts that rewrite, because the command its review saw is unchanged. Every other
-harness gets the command wrapped in coreutils ``timeout``. A machine with no ``timeout`` or
-``gtimeout`` leaves the command as is.
+harness gets the command wrapped in coreutils ``timeout``. On Antigravity, the rewrite also
+sets ``permissionDecision: "allow"`` so the bridge converts it to ``overwrite.CommandLine``. A machine
+with no ``timeout`` or ``gtimeout`` leaves the command as is.
 
 A command can bound itself with ``timeout <duration>``. Each of its pipelines must start
 with a timed command, or run only instant builtins such as ``cd`` and ``export``, so
@@ -114,7 +115,6 @@ BACKGROUND_MAX_MS = 7_200_000
 UNCAPPED_MS = sys.maxsize
 KILL_AFTER_SECONDS = 5
 NATIVE_HARNESSES = {"claude", "opencode"}
-REFUSE_ONLY_HARNESSES = {"antigravity"}
 TIMEOUT_PROGRAMS = ("timeout", "gtimeout")
 TIMEOUT_VALUE_OPTIONS = {"-k", "-s", "--kill-after", "--signal"}
 SHELLS = {"bash", "sh"}
@@ -649,8 +649,11 @@ def valid_timeout(value: object, cap: int = MAX_TIMEOUT_MS) -> int | None:
 Output = dict[str, object]
 
 
-def rewrite(updated: dict[str, object]) -> Output:
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": updated}}
+def rewrite(updated: dict[str, object], *, allow: bool = False) -> Output:
+    output: dict[str, object] = {"hookEventName": "PreToolUse", "updatedInput": updated}
+    if allow:
+        output["permissionDecision"] = "allow"
+    return {"hookSpecificOutput": output}
 
 
 NATIVE_REFUSAL = (
@@ -692,11 +695,6 @@ ESTIMATE_REFUSAL = (
     "Blocked: estimate how long this background command will take and start it with"
     " `timeout <duration>` set to ~2x that estimate, 2 hours at most. If ~2x the estimate fits in"
     " 10 minutes and nothing else needs doing meanwhile, run it in the foreground instead. Then retry."
-)
-LEARNED_REFUSAL = (
-    "Blocked: this command usually needs `timeout {seconds}` (learned from past runs)."
-    " Start it with `timeout {seconds}` (or another estimate, max 600), or run it as a daemon"
-    " for long jobs. Then retry."
 )
 
 
@@ -748,18 +746,18 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
             margin = valid_timeout(timeout + KILL_AFTER_SECONDS * 1000)
             return rewrite(dict(tool_input, timeout=margin))
         return None
-    refuse_only = harness in REFUSE_ONLY_HARNESSES
-    program = None if (native or refuse_only) else timeout_program()
-    if not native and not refuse_only and program is None:
+    program = None if native else timeout_program()
+    if not native and program is None:
         return None
     timeout = cache.lookup(plan(command))
     if timeout is None:
-        return refuse(WRAPPED_REFUSAL if (program or refuse_only) else NATIVE_REFUSAL)
-    if refuse_only:
-        return refuse(LEARNED_REFUSAL.format(seconds=-(-timeout // 1000)))
+        return refuse(WRAPPED_REFUSAL if program else NATIVE_REFUSAL)
     if program is None:
         return rewrite(dict(tool_input, timeout=timeout))
-    return rewrite(dict(tool_input, command=wrapped(command, timeout, program)))
+    return rewrite(
+        dict(tool_input, command=wrapped(command, timeout, program)),
+        allow=(harness == "antigravity"),
+    )
 
 
 @dataclass
