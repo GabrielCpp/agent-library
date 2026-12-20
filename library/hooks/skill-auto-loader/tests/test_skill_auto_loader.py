@@ -346,3 +346,38 @@ def test_multi_edit_triggers_rule_on_second_chunk_and_replace_file_content_count
     ]
     blocked = run(tmp_path, {"session_id": "s-rfc"}, mode="done", transcript=stale)
     assert json.loads(blocked.stdout)["decision"] == "block"
+
+
+def test_rules_cache_reuses_compiled_rules_and_invalidates_on_override_change(tmp_path: Path) -> None:
+    cache_path = tmp_path / "state" / "rules-cache.json"
+    first = run(tmp_path, edit_call("/repo/db/a.sql", "", "SELECT 1;", session="s-c1"), home_rules="rules: []\n")
+    assert (first.returncode, first.stderr) == (0, "")
+    assert cache_path.is_file()
+
+    updated_rules = (
+        "rules:\n"
+        "  - id: sql-rule\n"
+        "    skill: sql-help\n"
+        "    when: edit\n"
+        "    paths:\n"
+        '      - "**/*.sql"\n'
+        '    message: "Load sql-help for {path}."\n'
+    )
+    second = run(tmp_path, edit_call("/repo/db/a.sql", "", "SELECT 2;", session="s-c2"), home_rules=updated_rules)
+    assert second.returncode == 2
+    assert "Load sql-help for a.sql." in second.stderr
+
+
+def test_compile_rules_writes_json_bundle(tmp_path: Path) -> None:
+    dest = tmp_path / "out" / "rules.json"
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "--compile-rules", str(dest)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    compiled = json.loads(dest.read_text(encoding="utf-8"))
+    assert isinstance(compiled, dict)
+    assert isinstance(compiled.get("rules"), list)
+    assert compiled["rules"]

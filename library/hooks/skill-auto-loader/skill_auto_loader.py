@@ -12,16 +12,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-import yaml
 from hookkit.state import state_dir as kept_state_dir
 from hookkit.values import as_list, as_object, parse_json
 
 DEFAULT_MAX_PER_BLOCK = 3
+RULES_CACHE_VERSION = 1
 IMAGE_EXT = re.compile(r"\.(?:png|jpe?g|webp|gif)\b", re.IGNORECASE)
 IMAGE_BINARY_LINE = "Showing binary file of type image/"
 SKILL_PATH_RE = re.compile(r"(?:^|[/\\])([^/\\]+)[/\\]SKILL\.md$", re.IGNORECASE)
@@ -107,14 +110,98 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out), re.IGNORECASE)
 
 
+def _load_yaml_via_uv(path: Path) -> dict[str, object]:
+    uv = shutil.which("uv")
+    script_dir = Path(__file__).resolve().parent
+    if uv is None or not (script_dir / "pyproject.toml").is_file():
+        return {}
+    code = "import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1], encoding='utf-8'))))"
+    try:
+        done = subprocess.run(
+            [uv, "run", "--quiet", "--isolated", "--frozen", "--no-dev", "--project", str(script_dir), "python", "-c", code, str(path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if done.returncode != 0:
+            return {}
+        raw = parse_json(done.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return {}
+    return cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+
+
 def load_yaml_doc(path: Path) -> dict[str, object]:
     if not path.is_file():
         return {}
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        import yaml
+    except ModuleNotFoundError:
+        return _load_yaml_via_uv(path)
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    try:
+        raw = yaml.load(path.read_text(encoding="utf-8"), Loader=loader)
     except (OSError, yaml.YAMLError):
         return {}
     return cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+
+
+def _stat_sig(path: Path) -> list[int] | None:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return [info.st_mtime_ns, info.st_size]
+
+
+def load_bundled_doc() -> dict[str, object]:
+    yaml_path = bundled_rules_path()
+    json_path = yaml_path.with_suffix(".json")
+    json_sig = _stat_sig(json_path)
+    yaml_sig = _stat_sig(yaml_path)
+    if json_sig is not None and (yaml_sig is None or json_sig[0] >= yaml_sig[0]):
+        try:
+            raw = parse_json(json_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return cast("dict[str, object]", raw)
+        except (OSError, ValueError):
+            pass
+    return load_yaml_doc(yaml_path)
+
+
+def _rules_cache_path() -> Path:
+    return state_dir() / "rules-cache.json"
+
+
+def _read_rules_cache(sources: dict[str, list[int] | None]) -> tuple[int, list[dict[str, object]]] | None:
+    try:
+        cached = as_object(parse_json(_rules_cache_path().read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+    if not cached or cached.get("version") != RULES_CACHE_VERSION or cached.get("sources") != sources:
+        return None
+    raw_cap = cached.get("max_per_block")
+    cap = raw_cap if isinstance(raw_cap, int) and raw_cap > 0 else DEFAULT_MAX_PER_BLOCK
+    entries = [obj for item in as_list(cached.get("rules")) if (obj := as_object(item)) is not None]
+    return cap, entries
+
+
+def _write_rules_cache(
+    sources: dict[str, list[int] | None], max_per_block: int, entries: list[dict[str, object]]
+) -> None:
+    path = _rules_cache_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp = tempfile.mkstemp(dir=path.parent, prefix=".rules-cache-")
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(
+                {"version": RULES_CACHE_VERSION, "sources": sources, "max_per_block": max_per_block, "rules": entries},
+                out,
+            )
+        os.replace(temp, path)
+    except OSError:
+        return
 
 
 def parse_rule(raw: dict[str, object]) -> Rule | None:
@@ -160,27 +247,43 @@ def parse_rule(raw: dict[str, object]) -> Rule | None:
     )
 
 
-def load_config() -> tuple[int, list[Rule]]:
-    base = load_yaml_doc(bundled_rules_path())
-    override = load_yaml_doc(home_rules_path())
-    raw_cap = override.get("max_per_block", base.get("max_per_block", DEFAULT_MAX_PER_BLOCK))
-    max_per_block = raw_cap if isinstance(raw_cap, int) and raw_cap > 0 else DEFAULT_MAX_PER_BLOCK
-    merged: dict[str, dict[str, object]] = {}
-    order: list[str] = []
-    for doc in (base, override):
-        for item in as_list(doc.get("rules")):
-            entry = as_object(item)
-            if entry is None:
-                continue
-            rule_id = text(entry.get("id")).strip()
-            if not rule_id:
-                continue
-            if rule_id in merged:
-                merged[rule_id] = {**merged[rule_id], **entry}
-            else:
-                merged[rule_id] = dict(entry)
-                order.append(rule_id)
-    rules = [rule for rule_id in order if (rule := parse_rule(merged[rule_id])) is not None]
+def load_config(when: str | None = None) -> tuple[int, list[Rule]]:
+    yaml_path = bundled_rules_path()
+    json_path = yaml_path.with_suffix(".json")
+    home_path = home_rules_path()
+    sources = {
+        str(yaml_path): _stat_sig(yaml_path),
+        str(json_path): _stat_sig(json_path),
+        str(home_path): _stat_sig(home_path),
+    }
+    cached = _read_rules_cache(sources)
+    if cached is not None:
+        max_per_block, entries = cached
+    else:
+        base = load_bundled_doc()
+        override = load_yaml_doc(home_path)
+        raw_cap = override.get("max_per_block", base.get("max_per_block", DEFAULT_MAX_PER_BLOCK))
+        max_per_block = raw_cap if isinstance(raw_cap, int) and raw_cap > 0 else DEFAULT_MAX_PER_BLOCK
+        merged: dict[str, dict[str, object]] = {}
+        order: list[str] = []
+        for doc in (base, override):
+            for item in as_list(doc.get("rules")):
+                entry = as_object(item)
+                if entry is None:
+                    continue
+                rule_id = text(entry.get("id")).strip()
+                if not rule_id:
+                    continue
+                if rule_id in merged:
+                    merged[rule_id] = {**merged[rule_id], **entry}
+                else:
+                    merged[rule_id] = dict(entry)
+                    order.append(rule_id)
+        entries = [merged[rule_id] for rule_id in order]
+        _write_rules_cache(sources, max_per_block, entries)
+    if when is not None:
+        entries = [entry for entry in entries if (text(entry.get("when")).strip() or "edit") == when]
+    rules = [rule for entry in entries if (rule := parse_rule(entry)) is not None]
     return max_per_block, rules
 
 
@@ -386,8 +489,7 @@ def handle_edit(call: dict[str, object]) -> str | None:
     parts = extract_edits(tool, tool_input)
     if not parts:
         return None
-    max_per_block, rules = load_config()
-    edit_rules = [rule for rule in rules if rule.when == "edit"]
+    max_per_block, edit_rules = load_config("edit")
     state = read_state(session)
     warned = {text(x) for x in as_list(state.get("warned")) if text(x)}
     matched: list[tuple[str, str]] = []
@@ -434,8 +536,7 @@ def handle_done(call: dict[str, object]) -> dict[str, str] | None:
     session = text(call.get("session_id"))
     if not session:
         return None
-    _cap, rules = load_config()
-    done_rules = [rule for rule in rules if rule.when == "done"]
+    _cap, done_rules = load_config("done")
     if not done_rules:
         return None
     state = read_state(session)
@@ -463,7 +564,21 @@ def handle_done(call: dict[str, object]) -> dict[str, str] | None:
     return {"decision": "block", "reason": "\n\n".join(reasons)}
 
 
+def compile_rules(dest: Path) -> int:
+    doc = load_yaml_doc(bundled_rules_path())
+    if not doc:
+        return 1
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--compile-rules" in argv:
+        idx = argv.index("--compile-rules")
+        if idx + 1 >= len(argv):
+            return 2
+        return compile_rules(Path(argv[idx + 1]))
     if os.environ.get("SKILL_AUTO_LOADER_OFF") == "1":
         return 0
     mode = "edit"
