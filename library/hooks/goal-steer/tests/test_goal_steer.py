@@ -211,3 +211,45 @@ def test_delivery_mode_skips_bet_and_steers_or_asks_for_ready_for_review(tmp_pat
     (goal.parent / "TRACKS.md").write_text("## Open tracks\n", encoding="utf-8")
     done = run(tmp_path, pursuing(goal))
     assert done is not None and "Ready for review" in done["reason"]
+
+
+def test_placeholder_open_question_still_holds_while_real_question_ends(tmp_path: Path) -> None:
+    for body in ("None.", "N/A", "-", "None (cleared)"):
+        sub = tmp_path / body.replace("/", "_").replace(" ", "_")
+        sub.mkdir()
+        goal = folder(sub, goal=f"# Goal\n\n## Open question\n\n{body}\n")
+        assert run(sub, pursuing(goal)) is not None, body
+    for body in ("None of the approaches work — should we fork?", "- Fork: copy or own planner?"):
+        sub = tmp_path / ("real_" + str(abs(hash(body))))
+        sub.mkdir()
+        goal = folder(sub, goal=f"# Goal\n\n## Open question\n\n{body}\n")
+        assert run(sub, pursuing(goal)) is None, body
+
+
+def test_unchecked_or_placeholder_ready_for_review_still_holds(tmp_path: Path) -> None:
+    for name, body in (
+        ("all_unchecked", "- [ ] Screen passes\n- [ ] Held-out passes\n"),
+        ("mixed", "- [x] Screen passes\n- [ ] Held-out passes\n"),
+        ("placeholder", "None.\n"),
+    ):
+        sub = tmp_path / name
+        sub.mkdir()
+        goal = folder(sub, goal=f"# Goal\n\n## Ready for review\n\n{body}")
+        assert run(sub, pursuing(goal)) is not None, name
+    done_dir = tmp_path / "all_checked"
+    done_dir.mkdir()
+    goal = folder(done_dir, goal="# Goal\n\n## Ready for review\n\n- [x] Screen passes\n- [x] Held-out passes\n")
+    assert run(done_dir, pursuing(goal)) is None
+
+
+def test_placeholder_bet_returns_no_bet(tmp_path: Path) -> None:
+    tracks = "## Bet\n\nNone (Bet 3 closed 2026-12-20).\n\n## Open tracks\n"
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks=tracks)))
+    assert held is not None and "has no `## Bet`" in held["reason"]
+    assert "without pausing for operator approval" in held["reason"]
+
+
+def test_placeholder_open_track_is_ignored(tmp_path: Path) -> None:
+    tracks = "## Bet\n\nThe planner.\n- Tracks: 0 of 3\n\n## Open tracks\n\n- None.\n"
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks=tracks)))
+    assert held is not None and "has no open track" in held["reason"]

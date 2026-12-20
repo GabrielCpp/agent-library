@@ -70,16 +70,23 @@ NO_BET = (
     "The goal in {goal} is not met and TRACKS.md has no `## Bet`. Work no track yet. Write the bet "
     "by pursue-goal step 5: what every open track leaves as it stands, its reach, its figures, its "
     "end and the line `Tracks: 0 of <allowed>`. A benchmark at its floor or a folder resumed "
-    "without a bet takes it from explore-then-improve, with the approach in place as a control."
+    "without a bet takes it from explore-then-improve, with the approach in place as a control. "
+    "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
 )
 SPENT_BET = (
     "The goal in {goal} is not met and the bet in TRACKS.md has used its tracks ({ended} of "
     "{allowed}). Work no track under it and do not raise the count. Move the bet under "
     "`## Spent bets` with the reading that ended it, empty `## Open tracks`, and take the next bet "
     "from explore-then-improve by pursue-goal step 5. A candidate that keeps what the ended bet "
-    "kept is the ended bet."
+    "kept is the ended bet. "
+    "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
 )
 COUNT = re.compile(r"^\W*Tracks:\W*(\d+)\s+of\s+(\d+)", re.MULTILINE)
+PLACEHOLDER_LINE = re.compile(
+    r"^(?:[-*]\s+)?[*_`]*(?:(?:none|n/a|tbd|empty|nothing)[*_`]*(?:$|[.:—–(]|\s+[-—–(])|[-—–]+[*_`]*$)",
+    re.IGNORECASE,
+)
+UNCHECKED = re.compile(r"^\s*[-*]\s+\[\s\]", re.MULTILINE)
 
 
 def state_dir() -> Path:
@@ -114,8 +121,18 @@ def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
         trail.see(entry)
     return trail.path, running
 
+def has_content(body: str | None) -> bool:
+    if not body:
+        return False
+    return any(line.strip() and not PLACEHOLDER_LINE.match(line.strip()) for line in body.splitlines())
+
+
+def is_ready_for_review(body: str | None) -> bool:
+    return has_content(body) and UNCHECKED.search(body or "") is None
+
+
 def top_track(text: str) -> str | None:
-    found = bullets(text, "Open tracks")
+    found = [item for item in bullets(text, "Open tracks") if not PLACEHOLDER_LINE.match(item.strip())]
     return found[0][:200] if found else None
 
 
@@ -154,7 +171,11 @@ def verdict(call: dict[str, object]) -> dict[str, str] | None:
     if goal is None or running or not isinstance(session, str) or not session:
         return None
     text = goal.read_text(encoding="utf-8")
-    if section(text, "Met") is not None or section(text, "Ready for review") or section(text, "Open question"):
+    if (
+        section(text, "Met") is not None
+        or is_ready_for_review(section(text, "Ready for review"))
+        or has_content(section(text, "Open question"))
+    ):
         return None
     if not held(session, goal.parent):
         return None
@@ -170,7 +191,7 @@ def steer(goal: Path, goal_text: str = "") -> str:
         track = top_track(tracks)
         return WORK_TRACK.format(goal=goal, track=track) if track else DELIVERY_DONE.format(goal=goal)
     bet = section(tracks, "Bet")
-    if not bet:
+    if not has_content(bet):
         return NO_BET.format(goal=goal)
     count = COUNT.search(bet)
     if count and int(count.group(1)) >= int(count.group(2)):
