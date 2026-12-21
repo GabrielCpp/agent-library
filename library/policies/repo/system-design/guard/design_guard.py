@@ -69,6 +69,10 @@ def _git(cwd: str | Path, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
+class DesignUnread(Exception):
+    """`ostler` did not answer in time, so the pages that bind this checkout are unknown."""
+
+
 def asked_path(cwd: str, *what: str) -> Path | None:
     try:
         done = subprocess.run(
@@ -76,10 +80,15 @@ def asked_path(cwd: str, *what: str) -> Path | None:
             capture_output=True,
             text=True,
             check=False,
-            timeout=8,
+            timeout=60,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return None
+    except subprocess.TimeoutExpired as error:
+        raise DesignUnread(
+            f"`ostler path {' '.join(what)}` did not answer within {error.timeout:g} seconds, so no page of the design "
+            "could be read. Commit again once the machine is less busy."
+        ) from error
     if done.returncode != 0 or not done.stdout.strip():
         return None
     return Path(done.stdout.strip())
@@ -264,10 +273,15 @@ def head_gap(top: str, tree: Tree, folders: dict[str, str]) -> set[str]:
 
 
 def commit_findings(cwd: str) -> list[str]:
-    folder = tree_folder(cwd)
     top = (_git(cwd, "rev-parse", "--show-toplevel") or "").strip()
     folders = mapping(top) if top else {}
-    if folder is None or not folders:
+    if not folders:
+        return []
+    try:
+        folder = tree_folder(cwd)
+    except DesignUnread as error:
+        return [str(error)]
+    if folder is None:
         return []
     tree = parse_tree(folder)
     return code_findings(top, tree, folders) + widened_gap(top, tree, folders)

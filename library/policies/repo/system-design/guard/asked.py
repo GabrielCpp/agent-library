@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from contract_code import SOURCE_SUFFIXES, Owner, owners
-from design_guard import is_test_file, mapping, tree_folder, unpack_head
+from design_guard import DesignUnread, is_test_file, mapping, tree_folder, unpack_head
 from design_tree import Tree, parse_tree
 
 MODEL = "claude-haiku-5-5"
@@ -282,10 +282,16 @@ def refusal(system: str, refused: list[Addition], cause: str | None) -> str:
 
 def main(argv: list[str]) -> int:
     cwd = str(Path.cwd())
-    folder = tree_folder(cwd)
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False).stdout.strip()
     folders = mapping(top) if top else {}
-    if folder is None or not folders:
+    if not folders:
+        return 0
+    try:
+        folder = tree_folder(cwd)
+    except DesignUnread as error:
+        print(error)
+        return 1
+    if folder is None:
         return 0
     tree = parse_tree(folder)
     found = additions(top, tree, folders, argv)

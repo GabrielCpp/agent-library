@@ -6,6 +6,7 @@ Each case runs the script as the commit check does: a code checkout and an artif
 
 from __future__ import annotations
 
+import importlib
 import os
 import subprocess
 from pathlib import Path
@@ -182,6 +183,21 @@ def test_the_index_lends_its_words(world: dict[str, Path]) -> None:
     commit_all(world["product"].parents[1])
     (world["code"] / "src" / "coder" / "story_steps.py").write_text("class StoryStep:\n    pass\n", encoding="utf-8")
     assert refusal(world) is None
+
+
+def test_an_ostler_that_does_not_answer_in_time_refuses_the_commit(world: dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(GUARD))
+    guard = importlib.import_module("design_guard")
+    real = subprocess.run
+
+    def slow(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if argv[0] == "ostler":
+            raise subprocess.TimeoutExpired(argv, 60)
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(guard.subprocess, "run", slow)
+    (findings,) = guard.commit_findings(str(world["code"]))
+    assert "did not answer within 60 seconds" in findings
 
 
 def test_no_product_lets_the_commit_through(world: dict[str, Path]) -> None:
