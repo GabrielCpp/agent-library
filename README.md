@@ -86,7 +86,7 @@ needs its own MCP server declares it in its own project config.
    ```
 
 Copilot takes the same home from the template's `[user_library.copilot]` table. Its settings
-come from `library/settings/copilot.json`, and its model names use dots, as in `claude-opus-5.5`.
+come from `library/settings/copilot.json`, and its model names use dots, as in `claude-opus-5.6`.
 
 Copilot's shell tool takes no timeout, so `require-timeout` wraps each command in coreutils
 `timeout`. A well-known quick command such as `ls` or `git status` gets its bound from a fixed

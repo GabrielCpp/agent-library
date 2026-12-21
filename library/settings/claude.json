@@ -39,11 +39,11 @@
       "Agent(claude-code-guide)"
     ]
   },
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "availableModels": [
     "claude-fable-5-2",
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
     "claude-haiku-5-5"
   ],
   "effortLevel": "medium",
@@ -52,7 +52,7 @@
   "autoCompactWindow": 200000,
   "bashOutputMaxChars": 16000,
   "modelSettings": {
-    "claude-opus-5-5": {
+    "claude-opus-5-6": {
       "effortLevel": "medium"
     }
   },

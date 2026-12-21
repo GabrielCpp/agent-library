@@ -41,19 +41,19 @@ effort = "medium"
 cli = "claude"
 
 [profiles.claude.powers.high]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 effort = "high"
 
 [profiles.claude.powers.max]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 effort = "high"
 
 [profiles.claude.powers.ultra]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 effort = "high"
 
 [profiles.claude.powers.medium]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 effort = "medium"
 
 [profiles.claude.powers.low]
@@ -61,7 +61,7 @@ model = "claude-haiku-5-5"
 effort = "medium"
 
 [profiles.claude.default]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 effort = "medium"
 
 [profiles.codex]
@@ -174,19 +174,19 @@ effort = "medium"
 model = "claude-haiku-5-5"
 
 [profiles.claude.delegates.orchestrator]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 
 [profiles.claude.delegates.worker]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 
 [profiles.claude.delegates.product-grill]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 
 [profiles.claude.delegates.e2e-web]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 
 [profiles.claude.delegates.e2e-mobile]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 
 [profiles.copilot]
 cli = "copilot"
@@ -195,19 +195,19 @@ cli = "copilot"
 model = "claude-haiku-5.5"
 
 [profiles.copilot.delegates.orchestrator]
-model = "claude-opus-5.5"
+model = "claude-opus-5.6"
 
 [profiles.copilot.delegates.worker]
-model = "claude-sonnet-5.5"
+model = "claude-sonnet-5.6"
 
 [profiles.copilot.delegates.product-grill]
-model = "claude-sonnet-5.5"
+model = "claude-sonnet-5.6"
 
 [profiles.copilot.delegates.e2e-web]
-model = "claude-sonnet-5.5"
+model = "claude-sonnet-5.6"
 
 [profiles.copilot.delegates.e2e-mobile]
-model = "claude-sonnet-5.5"
+model = "claude-sonnet-5.6"
 
 [profiles.antigravity]
 cli = "antigravity"
