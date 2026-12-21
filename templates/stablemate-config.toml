@@ -105,7 +105,7 @@ packs = [
     "general",
     "stablemate",
 ]
-prompts = ["land"]
+prompts = ["land", "dispatch-story"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check", "goal-steer"]
 agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "product-grill"]
@@ -117,7 +117,7 @@ packs = [
     "general",
     "stablemate",
 ]
-prompts = ["land"]
+prompts = ["land", "dispatch-story"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker"]
@@ -129,7 +129,7 @@ packs = [
     "general",
     "stablemate",
 ]
-prompts = ["land"]
+prompts = ["land", "dispatch-story"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader"]
 agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "product-grill"]
@@ -147,7 +147,7 @@ packs = [
     "general",
     "stablemate",
 ]
-prompts = ["land"]
+prompts = ["land", "dispatch-story"]
 roots = ["personal-rules"]
 hooks = ["forbidden-shapes", "require-timeout", "saddlebag-guard", "commit-checks", "clock", "skill-auto-loader", "follow-up-check", "goal-steer"]
 agents = ["lookup", "worker", "orchestrator", "e2e-web", "e2e-mobile", "e2e-launchdarkly", "product-grill"]
