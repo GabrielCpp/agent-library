@@ -131,6 +131,8 @@ def test_a_slash_inside_a_go_raw_string_is_a_string(guard: Any, project: Path) -
         ("j.ts", "// eslint-disable-next-line no-console\nconsole.log(1)\n"),
         ("k.ts", "// @ts-expect-error upstream types are wrong\nconst x = f()\n"),
         ("l.c", "#pragma once\nint x;\n"),
+        ("m.sql", "-- name: ListOptions :many\nSELECT label FROM options;\n"),
+        ("n.sql", "-- name: SetLabel :execrows\nUPDATE options SET label = ?;\n"),
     ],
 )
 def test_machine_read_lines_are_not_comments(
@@ -173,6 +175,8 @@ def test_strict_doc_denies_the_doc_form_too(
         ("c.ts", "/* a block of prose */\nconst x = 1\n"),
         ("d.css", "/* why this margin exists */\nbody { margin: 0 }\n"),
         ("e.sql", "-- why this index exists\nCREATE INDEX i ON t (c);\n"),
+        ("k.sql", "-- name: the label a person reads\nSELECT label FROM options;\n"),
+        ("l.sql", "-- name: ListOptions :many keeps the stored order\nSELECT label FROM options;\n"),
         ("f.lua", "-- why this loop exists\nfor i = 1, 3 do end\n"),
         ("g.rb", "# why this method exists\ndef a; end\n"),
         ("h.rs", "// an ordinary comment, not a doc comment\npub struct Frame;\n"),
