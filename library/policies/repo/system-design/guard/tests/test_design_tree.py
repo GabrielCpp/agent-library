@@ -330,6 +330,18 @@ def test_a_page_links_a_use_case_of_a_manual(tree: Path) -> None:
     assert run("check", str(tree)).returncode == 0
 
 
+def test_a_part_of_a_manual_is_a_manual_and_its_links_are_checked(tree: Path) -> None:
+    (tree / "ostler" / "manuals" / "plays").mkdir(parents=True)
+    (tree / "ostler" / "manuals" / "plays" / "once.md").write_text("# plays: once\n\n1. Run it ([rewind](../../play.md#rewind)).\n", encoding="utf-8")
+    body = "### `replay()`\n\nPlays [once](manuals/plays/once.md), and always ends.\n\nFor the operator.\n"
+    (tree / "ostler" / "play.md").write_text(contract(body), encoding="utf-8")
+
+    found = findings(tree)
+
+    assert "ostler/manuals/plays/once.md:3: `../../play.md#rewind` reaches no `Contract` item of `ostler/play.md`" in found
+    assert "is no manual" not in found and "ostler/manuals/plays/once.md: " not in found
+
+
 def test_a_link_to_a_missing_manual_is_refused(tree: Path) -> None:
     body = "\n## Map\n\n- [U1](manuals/gone.md#u1) plays once.\n"
     (tree / "ostler" / "play.md").write_text(page("Play", "One run.", body), encoding="utf-8")

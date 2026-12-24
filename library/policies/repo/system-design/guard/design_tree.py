@@ -24,7 +24,7 @@ A page reads:
 
 A page starts at its `#` heading and holds no header. Every page of the tree binds the code from the day it is written: it states what the
 code does, or what the code is to become, and no line says which. A system keeps the manuals that operate it in
-its folder, `<system>/manuals/<slug>.md`, and they are no pages of the tree. The `#` heading is the concept: one to three words, the first
+its folder, `<system>/manuals/<slug>.md`, and a manual of many use cases keeps its parts in `<system>/manuals/<slug>/`. They are no pages of the tree. The `#` heading is the concept: one to three words, the first
 capitalised, and the page is named after it, so `Work List` lives in `work-list.md`. The line under
 it is its statement. The page is the concept's interface contract, and `Never knows` is required. `Contract` holds one `###` section per item,
 headed by the item in a code span with its arguments, such as ### `claim(count, kind=None)`. The line under the heading says what the
@@ -410,7 +410,7 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
 
 def _is_manual(root: Path, path: Path) -> bool:
     parts = path.resolve().relative_to(root.resolve()).parts if path.resolve().is_relative_to(root.resolve()) else ()
-    return len(parts) == 3 and parts[1] == "manuals" and path.suffix == ".md"
+    return len(parts) in (3, 4) and parts[1] == "manuals" and path.suffix == ".md"
 
 
 def _is_group_index(root: Path, path: Path) -> bool:
@@ -526,7 +526,7 @@ def _borrowed_findings(tree: Tree) -> list[str]:
 
 def _manual_findings(tree: Tree) -> list[str]:
     findings: list[str] = []
-    for path in sorted(tree.root.glob("*/manuals/*.md")):
+    for path in sorted(tree.root.glob("*/manuals/**/*.md")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for link, anchor in ITEM_LINK.findall(line):
                 target = (path.parent / link).resolve()
