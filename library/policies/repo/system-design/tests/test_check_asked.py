@@ -36,3 +36,12 @@ def test_a_repo_with_no_design_table_passes(tmp_path: Path, git: Callable[..., N
     git(repo, "init", "-q")
     git(repo, "add", "-A")
     assert check(repo, git, 'git commit -m "feat: x"').returncode == 0
+
+
+def test_a_finished_commit_declares_its_addition_in_its_message(code: Path, git: Callable[..., None]) -> None:
+    (code / "src" / "coder" / "steps.py").write_text("class Step:\n    depth: int\n", encoding="utf-8")
+    git(code, "commit", "-qam", "feat: x\n\nUnasked: Step.depth, the operator asked")
+    env = {**os.environ, "AGENT_CHECKS_BASE": "HEAD~1"}
+    done = subprocess.run([sys.executable, str(SCRIPT)], cwd=code, capture_output=True, text=True, env=env, check=False)
+    assert done.returncode == 0
+    assert "Unasked: Step.depth, the operator asked" in done.stdout

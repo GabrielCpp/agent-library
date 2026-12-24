@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from contract_code import SOURCE_SUFFIXES, Owner, owners
-from design_guard import DesignUnread, is_test_file, mapping, tree_folder, unpack_head
+from design_guard import DesignUnread, base, is_test_file, mapping, tree_folder, unpack_head
 from design_tree import Tree, parse_tree
 
 MODEL = "claude-haiku-5-5"
@@ -83,8 +83,14 @@ def _git(top: str | Path, *args: str, stdin: bytes | None = None) -> subprocess.
     return subprocess.run(["git", "-C", str(top), *args], input=stdin, capture_output=True, check=False)
 
 
+def commit_messages(top: str) -> list[str]:
+    """The message of each commit since the base."""
+    logged = _git(top, "log", "--format=%B%x00", f"{base()}..HEAD").stdout
+    return [text.strip("\n") for text in logged.decode("utf-8", errors="replace").split("\0")]
+
+
 def _staged(top: str, pathspecs: list[str]) -> list[str]:
-    done = _git(top, "diff", "--cached", "--name-only", "-z", "HEAD", "--", *pathspecs)
+    done = _git(top, "diff", "--cached", "--name-only", "-z", base(), "--", *pathspecs)
     if done.returncode != 0:
         done = _git(top, "diff", "--cached", "--name-only", "-z", "--", *pathspecs)
     return [p for p in done.stdout.decode("utf-8", errors="replace").split("\0") if Path(p).suffix in SOURCE_SUFFIXES]
@@ -296,7 +302,7 @@ def main(argv: list[str]) -> int:
     tree = parse_tree(folder)
     found = additions(top, tree, folders, argv)
     message = message_texts(os.environ.get("AGENT_COMMIT_COMMAND", ""), Path(os.environ.get("AGENT_COMMIT_CWD") or cwd))
-    declarations = declared(message)
+    declarations = declared([*message, *commit_messages(top)])
     passing: list[str] = []
     refusals: list[str] = []
     for system, added in sorted(found.items()):

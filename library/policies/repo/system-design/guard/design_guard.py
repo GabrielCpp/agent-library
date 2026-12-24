@@ -38,6 +38,7 @@ books. A product that has not moved its pages there is read from `system-design/
 from __future__ import annotations
 
 import io
+import os
 import re
 import subprocess
 import sys
@@ -67,6 +68,11 @@ TEST_ENDINGS = ("_test.py", "_test.go", "_test.rs", ".test.ts", ".spec.ts", ".te
 def _git(cwd: str | Path, *args: str) -> str | None:
     done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
     return done.stdout if done.returncode == 0 else None
+
+
+def base() -> str:
+    """The commit the work is compared with: `$AGENT_CHECKS_BASE`, or HEAD."""
+    return os.environ.get("AGENT_CHECKS_BASE") or "HEAD"
 
 
 class DesignUnread(Exception):
@@ -140,17 +146,17 @@ def unmapped(top: str) -> list[str] | None:
 
 
 def changed_files(top: str) -> list[str]:
-    names = _git(top, "diff", "--cached", "--name-only", "-z", "HEAD") or ""
+    names = _git(top, "diff", "--cached", "--name-only", "-z", base()) or ""
     return sorted(set(names.split("\0")) - {""})
 
 
 def held_types(top: str, folder: str) -> set[str]:
-    listed = _git(top, "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", folder) or ""
+    listed = _git(top, "ls-tree", "-r", "--name-only", "-z", base(), "--", folder) or ""
     held: set[str] = set()
     for rel in listed.split("\0"):
         suffix = Path(rel).suffix
         if suffix in SOURCE_SUFFIXES:
-            held |= public_types(suffix, _git(top, "show", f"HEAD:{rel}") or "")
+            held |= public_types(suffix, _git(top, "show", f"{base()}:{rel}") or "")
     return held
 
 
@@ -168,7 +174,7 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
         if folder is None:
             if is_test_file(rel):
                 continue
-            if free is not None and _git(top, "show", f"HEAD:{rel}") is None and not any(rel.startswith(f + "/") for f in free):
+            if free is not None and _git(top, "show", f"{base()}:{rel}") is None and not any(rel.startswith(f + "/") for f in free):
                 findings.append(
                     f"`{rel}` is new code under no folder `.agent-checks.toml` maps to a design. "
                     "Put it under a mapped folder, or write the system's design and map its folder."
@@ -181,7 +187,7 @@ def code_findings(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
         words = tree.vocabulary(node.name)
         if is_test_file(rel, words):
             continue
-        before = _git(top, "show", f"HEAD:{rel}")
+        before = _git(top, "show", f"{base()}:{rel}")
         reported: set[str] = set()
         inner = rel[len(folder) + 1 :]
         if before is None:
@@ -256,7 +262,7 @@ def widened_gap(top: str, tree: Tree, folders: dict[str, str]) -> list[str]:
 
 
 def unpack_head(top: str, folders: Collection[str], into: Path) -> bool:
-    archive = subprocess.run(["git", "-C", top, "archive", "HEAD", "--", *folders], capture_output=True, check=False)
+    archive = subprocess.run(["git", "-C", top, "archive", base(), "--", *folders], capture_output=True, check=False)
     if archive.returncode != 0:
         return False
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
@@ -268,7 +274,7 @@ def head_gap(top: str, tree: Tree, folders: dict[str, str]) -> set[str]:
     with tempfile.TemporaryDirectory() as before_dir:
         if not unpack_head(top, folders, Path(before_dir)):
             return set()
-        listed = (_git(top, "ls-tree", "-r", "-z", "--name-only", "HEAD") or "").split("\0")
+        listed = (_git(top, "ls-tree", "-r", "-z", "--name-only", base()) or "").split("\0")
         return {_item(f) for f in gap(Path(before_dir), listed, tree, folders)}
 
 

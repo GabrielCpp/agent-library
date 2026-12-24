@@ -1,5 +1,0 @@
-command: python3 {dir}/commit_checks.py --harness {harness}
-watches: [shell]
-timeout: 15
-status: Adding the repo's commit checks
-build: uv run --quiet --no-project python ../hookkit/stage.py {target}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import os
 import re
 import subprocess
 import sys
@@ -92,11 +93,16 @@ def definitions(tree: ast.Module, path: str = "") -> dict[str, Definition]:
     return found
 
 
+def base() -> str:
+    """The commit the work is compared with: `$AGENT_CHECKS_BASE`, or HEAD."""
+    return os.environ.get("AGENT_CHECKS_BASE") or "HEAD"
+
+
 def fresh(pathspecs: list[str]) -> list[Definition]:
-    listed = _git("diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--", *pathspecs)
+    listed = _git("diff", "--cached", "--name-only", "--no-renames", "-z", base(), "--", *pathspecs)
     paths = [path for path in listed.decode("utf-8", errors="replace").split("\0") if path.endswith(".py") and not is_test(path)]
     before: set[str] = set()
-    for blob in blobs("HEAD", paths).values():
+    for blob in blobs(base(), paths).values():
         tree = parse(blob)
         if tree is not None:
             before |= set(definitions(tree))
@@ -277,11 +283,11 @@ def added(pathspecs: list[str], index: Index, patterns: list[str]) -> list[Found
 
 
 def orphaned(pathspecs: list[str], index: Index, patterns: list[str]) -> list[Found]:
-    listed = _git("diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--", *pathspecs)
+    listed = _git("diff", "--cached", "--name-only", "--no-renames", "-z", base(), "--", *pathspecs)
     paths = [path for path in listed.decode("utf-8", errors="replace").split("\0") if path.endswith(".py") and not is_test(path)]
     if not paths:
         return []
-    diff = _git("diff", "--cached", "-U0", "--no-renames", "HEAD", "--", *paths).decode("utf-8", errors="replace")
+    diff = _git("diff", "--cached", "-U0", "--no-renames", base(), "--", *paths).decode("utf-8", errors="replace")
     removed: set[str] = set()
     for line in diff.splitlines():
         if line.startswith("-") and not line.startswith("---") and not DEFINITION_LINE.match(line[1:]):

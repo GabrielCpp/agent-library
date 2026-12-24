@@ -16,7 +16,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from design_guard import LINE_NUMBER, unpack_head
+from design_guard import LINE_NUMBER, base, unpack_head
 from design_tree import parse_tree
 
 PAGE = re.compile(r"((?:.*/)?services/(?:[^/]+/)?systems)/.+\.md")
@@ -27,7 +27,7 @@ def _git(top: str, *args: str) -> subprocess.CompletedProcess[bytes]:
 
 
 def staged_pages(top: str, pathspecs: list[str]) -> dict[str, list[str]]:
-    done = _git(top, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--", *pathspecs)
+    done = _git(top, "diff", "--cached", "--name-only", "--no-renames", "-z", base(), "--", *pathspecs)
     if done.returncode != 0:
         done = _git(top, "diff", "--cached", "--name-only", "--no-renames", "-z", "--", *pathspecs)
     trees: dict[str, list[str]] = {}

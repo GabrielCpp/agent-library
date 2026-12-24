@@ -5,6 +5,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_callers.py"
 Stage = Callable[..., subprocess.CompletedProcess[str]]
 BASE_A = "def base():\n    return 1\n"
@@ -173,3 +175,13 @@ def test_a_hyphenated_word_in_a_span_is_not_a_mention(repo: Path, stage: Stage) 
     done = stage(repo, {A: text, "docs/api.md": "```\nthe agent-facing markdown\n```\n"})
     assert done.returncode == 1
     assert "facing (nothing calls it)" in done.stderr
+
+
+def test_a_finished_commit_since_the_base_is_judged(repo: Path, stage: Stage, git: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+    assert stage(repo, {A: HELPER}).returncode == 1
+    git(repo, "commit", "-qm", "helper")
+    assert stage(repo, {}).returncode == 0
+    monkeypatch.setenv("AGENT_CHECKS_BASE", "HEAD~1")
+    done = stage(repo, {})
+    assert done.returncode == 1
+    assert "helper (nothing calls it)" in done.stderr

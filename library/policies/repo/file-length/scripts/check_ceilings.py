@@ -2,18 +2,20 @@
 """Refuse a commit that raises a file-length ceiling.
 
 The ceilings are the ``[check-file-length.ceilings]`` table of ``.agent-checks.toml``. The check
-compares the table in the index with the one at HEAD. A new entry may stand only when the
+compares the table in the index with the one at ``$AGENT_CHECKS_BASE``, HEAD by default. A new entry may stand only when the
 commit drops an entry at least as high, which is how a rename or a split moves a ceiling.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tomllib
 from typing import cast
 
 CONFIG = ".agent-checks.toml"
+BASE_ENV = "AGENT_CHECKS_BASE"
 
 
 def _git(*args: str) -> bytes:
@@ -21,7 +23,8 @@ def _git(*args: str) -> bytes:
 
 
 def config_staged(pathspecs: list[str]) -> bool:
-    out = _git("diff", "--cached", "--name-only", "-z", "--", *pathspecs)
+    base = os.environ.get(BASE_ENV)
+    out = _git("diff", "--cached", "--name-only", "-z", *([base] if base else []), "--", *pathspecs)
     return CONFIG in out.decode("utf-8", errors="replace").split("\0")
 
 
@@ -43,7 +46,7 @@ def main(argv: list[str]) -> int:
     if not config_staged(argv):
         return 0
     try:
-        before = ceilings("HEAD")
+        before = ceilings(os.environ.get(BASE_ENV) or "HEAD")
     except (UnicodeDecodeError, tomllib.TOMLDecodeError):
         return 0
     if before is None:

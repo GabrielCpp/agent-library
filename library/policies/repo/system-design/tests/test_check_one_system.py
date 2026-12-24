@@ -117,3 +117,19 @@ def test_no_config_file_passes(tmp_path: Path, git: Callable[..., None]) -> None
     write(root, "src/engine/b.py")
     git(root, "add", "-A")
     assert check(root).returncode == 0
+
+
+def test_each_finished_commit_since_the_base_is_judged_on_its_own(repo: Path, git: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_CHECKS_BASE", "HEAD~2")
+    stage(repo, git, "src/coder/b.py")
+    git(repo, "commit", "-qm", "coder")
+    stage(repo, git, "src/engine/b.py")
+    git(repo, "commit", "-qm", "engine")
+    assert check(repo).returncode == 0
+    stage(repo, git, "src/coder/c.py", "src/engine/c.py")
+    git(repo, "commit", "-qm", "both")
+    done = check(repo)
+    assert done.returncode == 1
+    assert "touches 2 systems" in done.stderr
+    assert "src/coder/c.py" in done.stderr
+    assert "src/coder/b.py" not in done.stderr

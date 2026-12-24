@@ -124,3 +124,32 @@ def test_a_name_in_a_message_file_is_refused(repo: Path, tmp_path: Path):
 def test_a_clean_message_passes(repo: Path):
     stage(repo, "a.txt", "clean\n")
     assert run(repo, AGENT_COMMIT_COMMAND='git commit -m "fix: thing"').returncode == 0
+
+
+def _commit(repo: Path, message: str) -> None:
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message)
+
+
+def test_a_finished_commit_since_the_base_is_scanned_with_its_message(repo: Path):
+    stage(repo, "a.txt", f"works for {NAME}\n")
+    _commit(repo, f"help {NAME}")
+    assert run(repo).returncode == 0
+    result = run(repo, AGENT_CHECKS_BASE="HEAD~1")
+    assert result.returncode == 1
+    assert "a.txt:1:" in result.stderr
+    assert "message:1: help zorblax" in result.stderr
+
+
+def test_a_name_a_later_commit_removes_is_still_refused(repo: Path):
+    stage(repo, "a.txt", f"{NAME}\n")
+    _commit(repo, "add")
+    stage(repo, "a.txt", "acme\n")
+    _commit(repo, "fix")
+    result = run(repo, AGENT_CHECKS_BASE="HEAD~2")
+    assert result.returncode == 1
+    assert f"+{NAME}" in result.stderr
+
+
+def test_a_name_from_before_the_base_passes(repo: Path):
+    _commit(repo, f"help {NAME}")
+    assert run(repo, AGENT_CHECKS_BASE="HEAD").returncode == 0

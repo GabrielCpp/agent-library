@@ -2,9 +2,10 @@
 """Refuse a commit that would put a private project name into a public repo.
 
 The names come from ``$STABLEMATE_PRIVATE_NAMES`` or ``$GIT_DIR/private-names``. Neither is
-tracked, and with neither set the check passes. It scans the staged paths and their index
-content, limited to the pathspecs given as arguments, then the commit command the agent
-ran, from ``$AGENT_COMMIT_COMMAND``, and the file a ``-F`` names.
+tracked, and with neither set the check passes. It scans the paths the index changes since
+``$AGENT_CHECKS_BASE``, HEAD by default, and their content, limited to the pathspecs given as
+arguments. It then scans the message and the added lines of every commit since that base, and
+the commit command in ``$AGENT_COMMIT_COMMAND`` with the file a ``-F`` names.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ ENV_VAR = "STABLEMATE_PRIVATE_NAMES"
 GIT_FILE = "private-names"
 COMMAND_ENV = "AGENT_COMMIT_COMMAND"
 CWD_ENV = "AGENT_COMMIT_CWD"
+BASE_ENV = "AGENT_CHECKS_BASE"
 BINARY_SNIFF_BYTES = 8000
 PLACEHOLDERS = "acme, globex, api-service, web-app, mobile-app, example.com"
 
@@ -51,8 +53,9 @@ def load_names() -> list[str]:
 
 
 def staged_paths(pathspecs: list[str]) -> list[str]:
-    """Paths the index adds, copies, modifies or renames against HEAD, within *pathspecs*."""
-    out = _git("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--", *pathspecs)
+    """Paths the index adds, copies, modifies or renames against the base, within *pathspecs*."""
+    base = [os.environ[BASE_ENV]] if os.environ.get(BASE_ENV) else []
+    out = _git("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", *base, "--", *pathspecs)
     return [path for path in out.decode("utf-8", errors="replace").split("\0") if path]
 
 
@@ -128,19 +131,34 @@ def check_message(pattern: re.Pattern[str]) -> list[str]:
     return offenders
 
 
+def check_commits(pattern: re.Pattern[str]) -> list[str]:
+    """The message and the added lines of each commit since the base, because a later fix leaves them in history."""
+    base = os.environ.get(BASE_ENV)
+    if not base:
+        return []
+    offenders: list[str] = []
+    for commit in _git("rev-list", "--reverse", f"{base}..HEAD").decode().split():
+        message = _git("show", "-s", "--format=%B", commit).decode("utf-8", errors="replace")
+        offenders.extend(_hits(pattern, f"commit {commit[:12]} message", message))
+        patch = _git("show", "--format=", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=ACM", commit)
+        added = [line for line in patch.decode("utf-8", errors="replace").splitlines() if line.startswith("+")]
+        offenders.extend(f"commit {commit[:12]}: {line.strip()}" for line in added if pattern.search(line))
+    return offenders
+
+
 def main(argv: list[str]) -> int:
     names = load_names()
     if not names:
         return 0
     pattern = re.compile("|".join(re.escape(name) for name in names), re.IGNORECASE)
-    offenders = check_staged(pattern, argv) + check_message(pattern)
+    offenders = check_staged(pattern, argv) + check_commits(pattern) + check_message(pattern)
     if not offenders:
         return 0
     print("A private project name is about to enter this public repo:", file=sys.stderr)
     for offender in offenders:
         print(f"  {offender}", file=sys.stderr)
     print(
-        f"Replace each with a neutral placeholder ({PLACEHOLDERS}), restage, and commit again.",
+        f"Replace each with a neutral placeholder ({PLACEHOLDERS}), and amend or rebase a commit that holds one.",
         file=sys.stderr,
     )
     return 1

@@ -116,3 +116,12 @@ def test_a_non_integer_ceiling_is_refused_by_name(repo: Path, git: Callable[...,
 def test_a_pathspec_that_excludes_the_config_passes(repo: Path, git: Callable[..., None]) -> None:
     done = commit_with(repo, git, '[check-file-length.ceilings]\n"a.py" = 541\n"old.py" = 608\n', "src")
     assert done.returncode == 0
+
+
+def test_a_ceiling_raised_in_a_finished_commit_is_refused(repo: Path, git: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+    assert commit_with(repo, git, '[check-file-length.ceilings]\n"a.py" = 541\n"old.py" = 608\n').returncode == 1
+    git(repo, "commit", "-qm", "raise")
+    monkeypatch.setenv("AGENT_CHECKS_BASE", "HEAD~1")
+    done = subprocess.run([sys.executable, str(SCRIPT)], cwd=repo, capture_output=True, text=True, check=False)
+    assert done.returncode == 1
+    assert "  a.py: 538 -> 541" in done.stderr

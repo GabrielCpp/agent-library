@@ -1,9 +1,8 @@
 ---
 name: file-length
-description: "The rule for a repo that freezes oversized files in `[check-file-length.ceilings]` of `.agent-checks.toml`: an agent commit check refuses a commit that raises a ceiling."
+description: "The rule for a repo that freezes oversized files in `[check-file-length.ceilings]` of `.agent-checks.toml`: `farrier checks all` refuses work that raises a ceiling."
 commit_checks:
   - run: scripts/check_ceilings.py
-    budget: 2
 ---
 
 ## A file-length ceiling never rises

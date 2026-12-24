@@ -7,6 +7,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_design.py"
 
 
@@ -33,3 +35,14 @@ def test_a_commit_of_a_malformed_page_is_refused(code: Path, git: Callable[..., 
     git(artifacts, "add", "-A")
     done = subprocess.run([sys.executable, str(SCRIPT.with_name("check_pages.py"))], cwd=artifacts, capture_output=True, text=True, check=False)
     assert done.returncode == 1 and "coder.md" in done.stdout
+
+
+def test_a_finished_commit_since_the_base_is_judged(code: Path, git: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+    (code / "src" / "coder" / "advisor.py").write_text("def advise():\n    pass\n", encoding="utf-8")
+    git(code, "add", "-A")
+    git(code, "commit", "-qm", "advisor")
+    assert check(code, git).returncode == 0
+    monkeypatch.setenv("AGENT_CHECKS_BASE", "HEAD~1")
+    done = check(code, git)
+    assert done.returncode == 1
+    assert "`src/coder/advisor.py` is named with `advisor`" in done.stdout
