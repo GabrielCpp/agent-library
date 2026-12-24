@@ -97,7 +97,7 @@ Read the Kotlin compatibility page before an upgrade and move one row at a time.
 ## Closing check
 
 ```bash
-./gradlew :shared:jvmTest :androidApp:assembleDebug :desktopApp:compileKotlin :shared:compileKotlinIosSimulatorArm64 detekt ktlintCheck
+./gradlew :shared:jvmTest :androidApp:assembleDebug :desktopApp:compileKotlin :shared:compileKotlinIosSimulatorArm64
 ```
 
 Exit 0 closes a build change. Run it twice after a plugin change. The second run must print `Configuration cache entry reused`.

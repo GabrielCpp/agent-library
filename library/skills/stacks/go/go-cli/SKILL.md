@@ -165,13 +165,13 @@ build-{{ template.go_cli_name | default("appctl") }}:
 
 ---
 
-## LLM hygiene — run before finishing
+## Before finishing
 
 Before writing or updating CLI tests under `api/cmd/**`, load and follow `{{ skill_path("go-testing") }}` in addition to the CLI instructions. CLI tests use the same Go test standard: explicit `TestIntegration_` or `Test_` category plus behavior naming, `require` only, no `assert`, and the `testData` / `buildData()` / `callFunction(t, data)` shape when command setup or repeated scenarios would otherwise make the test body large. Use a single suite such as `Test_APICallRequest_ShouldHandleRequestScenarios` when scenarios share command setup, and name each subtest `Should<ExpectedResult>[_When<AlternateScenario>]`.
 
 ```bash
-cd api && make lint && make test
+cd api && go test -timeout=30s ./cmd/...
 ```
 
-**Never** hand the task back while `make lint` or `make test` is failing.
+Hand the task back only when these tests pass.
 

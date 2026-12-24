@@ -381,23 +381,11 @@ cd api && make test          # → go test -timeout=30s ./...
 
 # Run a single package
 cd api && go test -timeout=30s ./internal/app/controllers/...
-
-# Run lint (requires golangci-lint)
-cd api && make lint          # → golangci-lint run
 ```
 
-## LLM hygiene — run before finishing
+## Before finishing
 
-After every code change to the Go API, run these two commands in order and fix any failures before considering the task complete:
-
-```bash
-cd api && make lint && make test
-```
-
-- `make lint` catches unused variables, missing error checks, import order, shadowed variables.
-- `make test` fails fast on the first broken test (30-second timeout).
-
-**Never** hand the task back to the user while `make lint` or `make test` is failing.
+Run the tests of each package you changed and fix every failure before the task is complete.
 
 ## Worked examples
 

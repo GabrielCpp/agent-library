@@ -71,8 +71,9 @@ Cite concrete evidence for every skip reason: a file and line, a passing test, a
 
 ## 6. Verify and commit
 
-- Run the repository's formatter, linter, type checker and touched test suites, and fix anything red.
+- Run the tests of the code you changed, and fix anything red.
 - Create one commit per cohesive fix following the repository's commit conventions.
+- Run `farrier checks all` once after the last commit, repair everything it reports and commit the repair.
 - Stop before pushing. Present the report and wait for user approval before running `git push origin HEAD:<branch>`. Never force-push. Rebase on `origin/<branch>` and rerun verification when the remote moved.
 
 ## 7. Report

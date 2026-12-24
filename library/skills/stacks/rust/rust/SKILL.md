@@ -68,7 +68,13 @@ cargo run -p tally-desktop
 
 ## Closing commands
 
-Run these from the workspace root before reporting a change done. Each must exit 0.
+Run the tests of each crate you changed before reporting it done:
+
+```bash
+cargo test -p <crate>
+```
+
+The repository's checks hold the whole gate, and each command must exit 0:
 
 ```bash
 cargo fmt --all -- --check

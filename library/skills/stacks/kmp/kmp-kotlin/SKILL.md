@@ -67,8 +67,4 @@ An unresolved reference to `java.*` or `android.*` in `commonMain` means the lin
 
 ## Closing check
 
-```bash
-./gradlew detekt ktlintCheck
-```
-
-Exit 0 closes the step. Fix a finding in code. Suppress one only with `@Suppress("RuleName")` on the smallest declaration, and state the reason in the change summary.
+The repository's checks run `detekt` and `ktlintCheck` once, when the work is finished. Fix a finding in code. Suppress one only with `@Suppress("RuleName")` on the smallest declaration, and state the reason in the change summary.

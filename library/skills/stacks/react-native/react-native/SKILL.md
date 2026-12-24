@@ -41,6 +41,5 @@ Use this as the root instruction for TypeScript React Native applications.
 - Prefer the repository scripts:
   - `{{ template.react_native_typecheck_command | default("cd " ~ (template.react_native_path | default("app")) ~ " && npm run typecheck") }}`
   - `{{ template.react_native_test_command | default("cd " ~ (template.react_native_path | default("app")) ~ " && npm test") }}`
-  - `{{ template.react_native_lint_command | default("cd " ~ (template.react_native_path | default("app")) ~ " && npm run lint") }}`
 - If a script is absent, report that clearly and run the closest available package script.
 

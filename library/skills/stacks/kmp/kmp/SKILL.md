@@ -50,7 +50,6 @@ Run these from the repo root before reporting a change done. Each must exit 0.
 ./gradlew :shared:jvmTest
 ./gradlew :androidApp:assembleDebug :desktopApp:compileKotlin
 ./gradlew :shared:compileKotlinIosSimulatorArm64
-./gradlew detekt ktlintCheck
 ```
 
 `compileKotlinIosSimulatorArm64` compiles the iOS source sets on Linux, macOS and Windows. Linking the iOS framework needs macOS, and the iOS simulator and iOS tests need an Apple silicon Mac. On another host report those steps as `blocked` and name the host.

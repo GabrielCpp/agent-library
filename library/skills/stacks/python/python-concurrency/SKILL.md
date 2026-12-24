@@ -90,8 +90,4 @@ with ThreadPoolExecutor(max_workers=4) as pool:
 
 ## Closing check
 
-```bash
-uv run ruff check --select ASYNC,RUF006 .
-```
-
-Then run the closing commands in {{ skill_link("python") }}.
+The repository's lint selects ruff `ASYNC` and `RUF006`, and it runs once with the other checks. Run the closing commands in {{ skill_link("python") }}.

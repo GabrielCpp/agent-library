@@ -154,8 +154,4 @@ Add the contract in the commit that adds the layer. The `[tool.importlinter]` ta
 
 ## Closing check
 
-```bash
-uv run lint-imports
-```
-
-Every contract reports `KEPT`. Then run the closing commands in {{ skill_link("python") }}.
+`uv run lint-imports` reports every contract as `KEPT`. Run it when you change a contract. Otherwise the repository's checks run it.

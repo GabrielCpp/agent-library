@@ -249,18 +249,13 @@ Convert to API:
 
 ---
 
-## LLM hygiene — run before finishing
+## Before finishing
 
-After every code change, run these commands and fix all failures before handing back to the user:
+Run the tests of each package you changed and fix every failure before handing back:
 
 ```bash
-cd api && make lint && make test
+cd api && go test -timeout=30s ./internal/<package>/...
 ```
-
-- `make lint` → `golangci-lint run` — catches unused vars, missing error checks, import order.
-- `make test` → `go test -timeout=30s ./...` — fails fast on the first broken test.
-
-**Never** hand the task back while either command is failing.
 
 ## Validation Checklist (Run After Code Generation)
 
@@ -278,7 +273,7 @@ Before committing, verify:
 - [ ] Shared fixtures/harnesses follow `{{ skill_path("go-testing-fixtures") }}` (`<topic>_test_helpers.go`, `BuildX` merge builders, `NewXHarness`)
 - [ ] Entity fields use `snake_case` storage tags
 - [ ] All dependencies wired in `container.go`
-- [ ] `make lint && make test` passes
+- [ ] The tests of each changed package pass
 
 ---
 
