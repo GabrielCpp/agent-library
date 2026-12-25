@@ -22,7 +22,7 @@
       "write_file(~/.gnupg/**)"
     ]
   },
-  "model": "Orchestrator (Neon)",
+  "model": "Gemini Helium (Medium)",
   "orchestrator": {
     "planner": "Gemini Neon (Medium)",
     "executor": "Gemini Helium (Medium)"
