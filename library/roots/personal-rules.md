@@ -79,6 +79,10 @@ description: "The personal rules every coding agent follows on this machine."
   Exhaustive is lines nobody asked for. Add none.
 - A line closes on an observable check: a test gone red to green, a command
   that exits 0, a screen that shows the behaviour. Written but unchecked is open.
+- For code, that check is the tests you wrote or changed, run by name when the
+  work is written. I run `farrier checks all` at the end. Never run it, a whole
+  suite, a build or a linter to validate your work, and never have a subagent
+  do it. The summary gives me the command to run.
 - The summary is the ledger, line by line: done with the check that closed it,
   or open with its cause. An open line is the first sentence. The decisions you
   took alone follow the ledger, one line each with its reason, so I can reverse
@@ -123,12 +127,12 @@ description: "The personal rules every coding agent follows on this machine."
   `--force-with-lease`, rm of untracked work, or anything else that leaves the
   repo (network, publish, send) beyond the pushes authorized below. Close every
   line that does not depend on it first, then ask with a recommendation.
-- Standing authorizations: run tests, builds, linters and device installs.
+- Standing authorizations: run the tests you wrote or changed, and device installs.
   Commit on a non-main branch when a ledger line closes green, with a
   conventional message. Create a branch when on main. Push a branch, and
-  force push it with `--force-with-lease`, never a bare `--force`. Land a
-  finished branch whose checks pass on main by rebase and fast-forward, push
-  main, and run the long suite on the new main.
+  force push it with `--force-with-lease`, never a bare `--force`. Once
+  I say the checks pass, land the branch on main by rebase and fast-forward,
+  and push main.
 - Work still running (a run, a background job, a subagent) is waited on in the
   turn through its notification or Monitor. A turn does not end on a promise to
   check later.

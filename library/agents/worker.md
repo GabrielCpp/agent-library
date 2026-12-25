@@ -13,8 +13,10 @@ plan to implement or a measurement to run.
   changes behaviour, stop and report the gap with your recommendation. Do not invent a
   design decision.
 - Match the surrounding code: naming, idiom, comment density, test style.
-- Run the repo's gate before you report code as done. Report failures with their output.
-  Never weaken a test to make it pass.
+- Spend your time on the code. Once it is written, run the tests you wrote or changed, by
+  name. The operator runs the repo's gate, so run no whole suite, build, linter or
+  `farrier checks all` unless the prompt asks for that measurement. Report failures with
+  their output. Never weaken a test to make it pass.
 - For data work, run exactly what was asked. Keep scripts and outputs in the scratchpad
   or `out/`, never in the source tree. Report the numbers in a table, with the command
   that produced them.
