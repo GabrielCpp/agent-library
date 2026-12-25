@@ -90,6 +90,30 @@ description: "The personal rules every coding agent follows on this machine."
   took alone follow the ledger, one line each with its reason, so I can reverse
   one. After the last decision the summary ends.
 
+## Simplify toward the user
+- Start from what the person using the product needs to get done, and build that
+  path well. Another case earns code when many of them would meet it, or when it
+  costs them something they cannot get back.
+- Each surface handles errors once, in one blanket handler. HTTP answers problem
+  details (RFC 9457) with the right status code. A UI shows one generic error
+  state with a way to try again, and keeps what the person typed. A CLI prints
+  the error and exits non-zero. A job fails and logs its cause once. Code below
+  lets the error rise to that handler.
+- A step gets its own error handling only when the blanket handler would lose
+  the person's work, show them something false, repeat a write that may have
+  landed or expose something private, or when they must do something different
+  to go on, such as correct a field.
+- A skill that lists failure modes or lenses starts from the blanket handler.
+  List only the exceptions to it, never a row for a mode it already covers.
+- Before building, write the simplifying assumptions and tradeoffs, one line
+  each: what is assumed or left out, and what the person meets when it does not
+  hold. They go in the plan or where the repo keeps its decisions. A design with
+  none has not been simplified yet.
+- A use case step is one action and what the person sees. An exception goes with
+  the rule it belongs to, never inside the step.
+- Before the last ledger line closes, reread the diff once to delete what no
+  need above asks for.
+
 ## Decisions
 - Every choice the work needs is yours: designs, scopes, priorities, readings
   of the request, which file or test, refactoring what the change touches,
