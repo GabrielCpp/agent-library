@@ -1,0 +1,6 @@
+command: python3 {dir}/rungs_gate.py
+watches: [shell, edit]
+not_on: [codex, copilot, opencode, pi]
+timeout: 600
+status: Checking what this run depends on
+build: uv run --quiet --no-project python ../hookkit/stage.py {target}

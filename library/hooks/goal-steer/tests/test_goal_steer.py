@@ -270,3 +270,27 @@ def test_bets_md_change_resets_stale_limit(tmp_path: Path) -> None:
     run(tmp_path, entries)
     (goal.parent / "BETS.md").write_text("# Bets\n\n- Bet 1 ended.\n", encoding="utf-8")
     assert run(tmp_path, entries) is not None
+
+
+def rung(tmp_path: Path, check: str) -> dict[str, object]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "rungs.toml").write_text(f'[[rung]]\nholds = "It grows alone"\ncheck = "{check}"\n', encoding="utf-8")
+    return {"cwd": str(repo)}
+
+
+def test_a_rung_that_does_not_hold_comes_before_the_open_track(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path)), rung(tmp_path, "echo hero 3 died; false"), RUNGS_STATE_DIR=str(tmp_path / "rungs"))
+    assert held is not None and "It grows alone" in held["reason"] and "hero 3 died" in held["reason"]
+    assert "Build the thing" not in held["reason"]
+
+
+def test_a_rung_that_does_not_hold_outranks_ready_for_review(tmp_path: Path) -> None:
+    goal = folder(tmp_path, goal="# Goal\n\n## Ready for review\n\nAll done.\n")
+    assert run(tmp_path, pursuing(goal), rung(tmp_path, "false"), RUNGS_STATE_DIR=str(tmp_path / "rungs")) is not None
+
+
+def test_a_rung_that_holds_leaves_the_track_steering_alone(tmp_path: Path) -> None:
+    held = run(tmp_path, pursuing(folder(tmp_path)), rung(tmp_path, "true"), RUNGS_STATE_DIR=str(tmp_path / "rungs"))
+    assert held is not None and "Build the thing" in held["reason"]

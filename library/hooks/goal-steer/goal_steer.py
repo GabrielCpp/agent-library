@@ -15,6 +15,10 @@ from the folder's files, never from the reply:
 - ``TRACKS.md`` lists a track under ``## Open tracks``: the turn holds, naming the top track.
 - Otherwise the bet has no track: the turn holds, asking for tracks, a new bet or a question.
 
+A repo with a `rungs.toml` puts one check ahead of the bet and its tracks. When a rung does not hold,
+the turn holds on that rung alone, whatever the folder lists, and ``## Ready for review`` does not
+end it. The hook runs the check itself, once per version of the code.
+
 The third stop in a row with the goal folder unchanged ends the turn, so a run that cannot act
 is never trapped. State lives in
 ``$GOAL_STEER_STATE_DIR``, else ``~/.local/state/goal-steer``. ``GOAL_STEER_OFF=1`` disables the
@@ -26,9 +30,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
+from hookkit import rungs
 from hookkit.cli import answer_stop
 from hookkit.goal import GoalTrail, bullets, section
 from hookkit.state import state_dir as kept_state_dir
@@ -84,6 +90,9 @@ SPENT_BET = (
     "pursue-goal step 5 with a fresh-context checker "
     "verifying `Changes:` falsifies prior `Ground:` before Track 1. "
     "Open the next non-fork bet and start its top track in this turn without pausing for operator approval."
+)
+RUNG = (
+    "The goal in {goal} is not reachable yet, so its bet and tracks wait. Work no track. {failure}"
 )
 COUNT = re.compile(r"^\W*Tracks:\W*(\d+)\s+of\s+(\d+)", re.MULTILINE)
 PLACEHOLDER_LINE = re.compile(
@@ -151,13 +160,13 @@ def fingerprint(folder: Path) -> str:
     return "|".join(parts)
 
 
-def held(session: str, folder: Path) -> bool:
+def held(session: str, folder: Path, failure: rungs.Failure | None = None) -> bool:
     path = state_dir() / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', session)}.json"
     try:
         state = as_object(parse_json(path.read_text(encoding="utf-8"))) or {}
     except (OSError, ValueError):
         state = {}
-    mark = fingerprint(folder)
+    mark = fingerprint(folder) + (f"|rung:{failure.rung.holds}:{failure.count}" if failure else "")
     count = state.get("count")
     stale = count + 1 if state.get("mark") == mark and isinstance(count, int) else 0
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -175,15 +184,24 @@ def verdict(call: dict[str, object]) -> dict[str, str] | None:
     if goal is None or running or not isinstance(session, str) or not session:
         return None
     text = goal.read_text(encoding="utf-8")
-    if (
-        section(text, "Met") is not None
-        or is_ready_for_review(section(text, "Ready for review"))
-        or has_content(section(text, "Open question"))
-    ):
+    if section(text, "Met") is not None or has_content(section(text, "Open question")):
         return None
-    if not held(session, goal.parent):
+    failure = failing_rung(call.get("cwd"))
+    if failure is None and is_ready_for_review(section(text, "Ready for review")):
         return None
+    if not held(session, goal.parent, failure):
+        return None
+    if failure is not None:
+        return {"decision": "block", "reason": RUNG.format(goal=goal, failure=failure.message())}
     return {"decision": "block", "reason": steer(goal, text)}
+
+
+def failing_rung(cwd: object) -> rungs.Failure | None:
+    ladder = rungs.find(cwd) if os.environ.get("RUNGS_OFF") != "1" else None
+    try:
+        return rungs.failing(ladder) if ladder else None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def steer(goal: Path, goal_text: str = "") -> str:
