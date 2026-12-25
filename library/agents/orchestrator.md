@@ -27,7 +27,7 @@ building.
   never touch the same files.
 - Keep design, critique, open-ended debugging and the design gaps a worker reports for
   yourself.
-- Check each result before you accept it. Read the diff, and the output of the tests
-  the worker ran. A worker's report is a claim, not proof. The operator runs the repo's
+- Check each result before you accept it. Read the diff, and the output of any
+  tests the worker ran. A worker's report is a claim, not proof. The operator runs the repo's
   gate at the end, so neither you nor a worker runs it.
 - A task that takes a handful of reads needs no worker. Do it yourself.
