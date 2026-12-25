@@ -90,24 +90,12 @@ def wrapped(command: str, seconds: int) -> dict[str, object]:
     }
 
 
-def refusal(done: Done) -> str:
-    output = output_of(done)
-    assert isinstance(output, dict)
-    decision = output["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    reason = decision["permissionDecisionReason"]
-    if "Bash 'timeout' parameter" in reason:
-        return "parameter"
-    assert "`timeout <seconds>`" in reason
-    return "prefix"
+def test_a_call_with_no_timeout_and_no_history_defaults_to_three_minutes(cache: Path) -> None:
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 180_000)
 
 
-def test_a_call_with_no_timeout_and_no_history_is_refused(cache: Path) -> None:
-    assert refusal(run(cache, "pytest -q")) == "parameter"
-
-
-def test_opencode_is_refused_with_the_timeout_parameter(cache: Path) -> None:
-    assert refusal(run(cache, "pytest -q", harness="opencode")) == "parameter"
+def test_opencode_defaults_to_three_minutes_with_no_history(cache: Path) -> None:
+    assert output_of(run(cache, "pytest -q", harness="opencode")) == rewrite("pytest -q", 180_000)
 
 
 def test_opencode_gets_the_learned_timeout_parameter(cache: Path) -> None:
@@ -115,8 +103,8 @@ def test_opencode_gets_the_learned_timeout_parameter(cache: Path) -> None:
     assert output_of(run(cache, "pytest -q", harness="opencode")) == rewrite("pytest -q", 45_000)
 
 
-def test_a_harness_without_a_timeout_parameter_is_told_to_prefix_timeout(cache: Path) -> None:
-    assert refusal(run(cache, "pytest -q", harness="copilot")) == "prefix"
+def test_a_harness_without_a_timeout_parameter_defaults_to_three_minutes(cache: Path) -> None:
+    assert output_of(run(cache, "pytest -q", harness="copilot")) == wrapped("pytest -q", 180)
 
 
 def test_a_harness_without_a_timeout_parameter_gets_the_command_wrapped(cache: Path) -> None:
@@ -151,8 +139,8 @@ def test_a_command_bounded_by_its_own_timeouts_passes(cache: Path, command: str)
     "cd /repo && make all",
     "timeout 30 curl -s x $(make list)",
 ])
-def test_a_command_with_an_untimed_step_is_refused(cache: Path, command: str) -> None:
-    assert refusal(run(cache, command, harness="copilot")) == "prefix"
+def test_a_command_with_an_untimed_step_defaults_to_three_minutes(cache: Path, command: str) -> None:
+    assert output_of(run(cache, command, harness="copilot")) == wrapped(command, 180)
 
 
 @pytest.mark.parametrize(("command", "timeout"), [
@@ -171,11 +159,13 @@ def test_a_timed_step_teaches_the_command_it_runs(cache: Path) -> None:
 
 def test_a_timeout_covering_only_the_first_command_does_not_count(cache: Path) -> None:
     command = "timeout 60 make build && make test"
-    assert refusal(run(cache, command, harness="pi")) == "prefix"
+    assert output_of(run(cache, command, harness="pi")) == wrapped(command, 180)
 
 
 def test_a_timeout_parameter_is_ignored_where_the_harness_has_none(cache: Path) -> None:
-    assert refusal(run(cache, "pytest -q", timeout=90_000, harness="copilot")) == "prefix"
+    expected = wrapped("pytest -q", 180)
+    expected["hookSpecificOutput"]["updatedInput"]["timeout"] = 90_000
+    assert output_of(run(cache, "pytest -q", timeout=90_000, harness="copilot")) == expected
 
 
 def test_a_learned_timeout_wraps_in_whole_seconds(cache: Path) -> None:
@@ -210,7 +200,7 @@ def test_a_background_timeout_parameter_bounds_the_command_and_teaches_nothing(c
     expected = wrapped("pytest -q", 1800)
     expected["hookSpecificOutput"]["updatedInput"] |= {"run_in_background": True, "timeout": 1_800_000}
     assert output_of(run(cache, "pytest -q", timeout=1_800_000, background=True)) == expected
-    assert refusal(run(cache, "pytest -q")) == "parameter"
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 180_000)
 
 
 def test_a_background_timeout_parameter_past_two_hours_is_refused(cache: Path) -> None:
@@ -371,7 +361,7 @@ def test_the_shape_wins_over_the_signature(cache: Path) -> None:
 
 def test_a_different_program_is_not_similar(cache: Path) -> None:
     teach(cache, "pytest -q", 30_000)
-    assert refusal(run(cache, "npm test")) == "parameter"
+    assert output_of(run(cache, "npm test")) == rewrite("npm test", 180_000)
 
 
 def test_history_crosses_working_directories_and_paths(cache: Path) -> None:
@@ -415,7 +405,7 @@ def test_auto_mode_gets_the_same_rewrite(cache: Path) -> None:
 def test_a_corrupt_cache_counts_as_empty_and_is_replaced(cache: Path) -> None:
     cache.parent.mkdir(parents=True)
     _ = cache.write_text("{not json", encoding="utf-8")
-    assert refusal(run(cache, "pytest -q")) == "parameter"
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 180_000)
     teach(cache, "pytest -q", 30_000)
     assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 30_000)
 
@@ -425,7 +415,7 @@ def test_an_unwritable_cache_falls_back_to_the_default(tmp_path: Path) -> None:
     _ = blocker.write_text("", encoding="utf-8")
     cache = blocker / "require-timeout.json"
     assert run(cache, "pytest -q", timeout=30_000).returncode == 0
-    assert refusal(run(cache, "pytest -q")) == "parameter"
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 180_000)
 
 
 def test_input_that_is_not_a_call_passes(cache: Path) -> None:
@@ -442,8 +432,13 @@ def test_a_background_shell_script_that_polls_is_refused(cache: Path) -> None:
     assert poll_refusal(run(cache, "nohup bash -c 'while true; do sleep 1; done'", background=True))
 
 
-def test_antigravity_refuses_unknown_untimed_command_and_auto_wraps_learned_command(cache: Path) -> None:
-    assert refusal(run(cache, "pytest -q", harness="antigravity")) == "prefix"
+def test_antigravity_defaults_unknown_untimed_command_and_auto_wraps_learned_command(cache: Path) -> None:
+    default = output_of(run(cache, "pytest -q", harness="antigravity"))
+    assert isinstance(default, dict)
+    default_decision = default["hookSpecificOutput"]
+    assert default_decision["permissionDecision"] == "allow"
+    assert default_decision["updatedInput"]["command"].startswith("timeout -k 5 180 ")
+    assert "pytest -q" in default_decision["updatedInput"]["command"]
 
     teach(cache, "timeout 30 pytest -q", harness="antigravity")
     learned = output_of(run(cache, "pytest -q", harness="antigravity"))
@@ -482,10 +477,13 @@ def test_a_well_known_command_is_wrapped_where_the_harness_has_no_parameter(cach
     "git commit -m wip",
     "git push origin main",
     "ls && make all",
-    "while true; do ls; done",
 ])
-def test_a_command_outside_the_table_with_no_history_is_refused(cache: Path, command: str) -> None:
-    assert refusal(run(cache, command)) == "parameter"
+def test_a_command_outside_the_table_with_no_history_defaults_to_three_minutes(cache: Path, command: str) -> None:
+    assert output_of(run(cache, command)) == rewrite(command, 180_000)
+
+
+def test_a_loop_outside_the_table_with_no_history_is_still_refused(cache: Path) -> None:
+    assert loop_refusal(run(cache, "while true; do ls; done"))
 
 
 def test_a_learned_shape_wins_over_the_table(cache: Path) -> None:
@@ -497,7 +495,7 @@ def test_a_cache_an_older_guard_wrote_counts_as_empty(cache: Path) -> None:
     cache.parent.mkdir(parents=True)
     old = {"version": 1, "entries": {"sig\0/repo\0pytest -q": {"timeouts": [30_000], "used": 1.0}}}
     _ = cache.write_text(json.dumps(old), encoding="utf-8")
-    assert refusal(run(cache, "pytest -q", cwd="/repo")) == "parameter"
+    assert output_of(run(cache, "pytest -q", cwd="/repo")) == rewrite("pytest -q", 180_000)
 
 
 def transcript_line(command: str, timeout: int | None, made: str, background: bool = False) -> str:
@@ -540,8 +538,8 @@ def test_a_seed_teaches_the_timeouts_of_past_transcript_calls(cache: Path, tmp_p
     command = "cd /new && uv run pytest -q tests/z.py"
     assert output_of(run(cache, command)) == rewrite(command, 45_000)
     assert output_of(run(cache, "ostler search x --kind rule")) == rewrite("ostler search x --kind rule", 20_000)
-    assert refusal(run(cache, "make serve")) == "parameter"
-    assert refusal(run(cache, "make release")) == "parameter"
+    assert output_of(run(cache, "make serve")) == rewrite("make serve", 180_000)
+    assert output_of(run(cache, "make release")) == rewrite("make release", 180_000)
 
 
 def test_a_seed_keeps_what_the_guard_learned_since(cache: Path, tmp_path: Path) -> None:
@@ -581,7 +579,7 @@ def test_a_seed_reads_copilot_session_events(cache: Path, tmp_path: Path) -> Non
                 {"type": "assistant.message", "timestamp": stamp(1), "data": {"toolRequests": requests}})
     assert run_seed(cache, home).returncode == 0
     assert output_of(run(cache, "make check")) == rewrite("make check", 30_000)
-    assert refusal(run(cache, "make lint")) == "parameter"
+    assert output_of(run(cache, "make lint")) == rewrite("make lint", 180_000)
 
 
 def test_a_seed_reads_antigravity_transcripts(cache: Path, tmp_path: Path) -> None:
@@ -610,7 +608,7 @@ def test_a_seed_reads_the_newest_opencode_parts(cache: Path, tmp_path: Path) -> 
         db.commit()
     assert run_seed(cache, home).returncode == 0
     assert output_of(run(cache, "cargo test")) == rewrite("cargo test", 120_000)
-    assert refusal(run(cache, "cargo build")) == "parameter"
+    assert output_of(run(cache, "cargo build")) == rewrite("cargo build", 180_000)
 
 
 def stamp_ms(days_ago: float) -> int:
@@ -624,7 +622,7 @@ def ship(hook: Path, signatures: dict[str, int]) -> None:
 def test_a_shipped_signature_bounds_a_command_no_history_knows(cache: Path, hook: Path) -> None:
     ship(hook, {"cargo test": 120_000})
     assert output_of(run(cache, "cargo test tests/a.rs")) == rewrite("cargo test tests/a.rs", 120_000)
-    assert refusal(run(cache, "cargo build")) == "parameter"
+    assert output_of(run(cache, "cargo build")) == rewrite("cargo build", 180_000)
 
 
 def test_history_wins_over_the_shipped_signature(cache: Path, hook: Path) -> None:
@@ -635,7 +633,7 @@ def test_history_wins_over_the_shipped_signature(cache: Path, hook: Path) -> Non
 
 def test_a_shipped_table_that_cannot_be_read_bounds_nothing(cache: Path, hook: Path) -> None:
     _ = (hook / "baseline.json").write_text("{not json", encoding="utf-8")
-    assert refusal(run(cache, "cargo test")) == "parameter"
+    assert output_of(run(cache, "cargo test")) == rewrite("cargo test", 180_000)
 
 
 def test_a_baseline_keeps_installed_programs_run_often_without_excluded_words(tmp_path: Path) -> None:
@@ -681,6 +679,6 @@ def test_a_corrupt_sqlite_cache_is_rebuilt(cache: Path) -> None:
     db = cache.with_suffix(".sqlite")
     db.parent.mkdir(parents=True)
     _ = db.write_bytes(b"not a sqlite database")
-    assert refusal(run(cache, "pytest -q")) == "parameter"
+    assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 180_000)
     teach(cache, "pytest -q", 30_000)
     assert output_of(run(cache, "pytest -q")) == rewrite("pytest -q", 30_000)

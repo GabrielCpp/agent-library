@@ -30,8 +30,7 @@ each simple command and adds the bounds up. A builtin such as ``cd`` bounds to n
 ``timeout <duration>`` prefix bounds to its duration. A well-known quick command, such as
 ``ls``, ``grep`` or ``git status``, bounds to its value in a fixed table. Any other command
 bounds to the largest recent timeout of its signature, else to the timeout the hook ships for
-that signature in ``baseline.json``. A call with a command nothing bounds is refused, so the
-agent estimates its own timeout and retries.
+that signature in ``baseline.json``. A call with a command nothing bounds defaults to 3 minutes.
 
 ``--baseline OUT`` writes that shipped table from the last 60 days of shell history. It keeps a
 signature that ran at least 10 times, with the 90th percentile of its timeouts. It drops a shell,
@@ -89,6 +88,7 @@ from hookkit.values import as_list, as_object, parse_json
 T = TypeVar("T")
 
 MAX_TIMEOUT_MS = 600_000
+DEFAULT_TIMEOUT_MS = 180_000
 BACKGROUND_MAX_MS = 7_200_000
 UNCAPPED_MS = sys.maxsize
 KILL_AFTER_SECONDS = 5
@@ -765,10 +765,6 @@ def rewrite(updated: dict[str, object], *, allow: bool = False) -> Output:
     return {"hookSpecificOutput": output}
 
 
-NATIVE_REFUSAL = (
-    "Blocked: estimate how long this command will take and set the Bash 'timeout' parameter (ms)"
-    " to ~2x that estimate (max 600000), or use run_in_background for long jobs. Then retry."
-)
 READ_REFUSAL = (
     "Blocked: this background command polls (while read) and could wait forever."
     " Wrap the loop as `timeout <duration> bash -c '...'`, set to the longest wait you accept."
@@ -791,10 +787,6 @@ WAIT_REFUSAL = (
     " A command already in the background needs no second wait. For a process you did not start, use"
     " `timeout <duration> tail --pid=<pid> -f /dev/null`. For a server to come up, poll in the"
     " foreground with a short timeout."
-)
-WRAPPED_REFUSAL = (
-    "Blocked: estimate how long this command will take and start it with `timeout <seconds>`"
-    " set to ~2x that estimate (max 600), or run it in the background for long jobs. Then retry."
 )
 BACKGROUND_REFUSAL = (
     "Blocked: a background command may run for 2 hours at most. Start it with `timeout 2h`"
@@ -860,7 +852,7 @@ def decide(call: dict[str, object], cache: Cache, harness: str = "claude") -> Ou
         return None
     timeout = cache.lookup(plan(command))
     if timeout is None:
-        return refuse(WRAPPED_REFUSAL if program else NATIVE_REFUSAL)
+        timeout = DEFAULT_TIMEOUT_MS
     if program is None:
         return rewrite(dict(tool_input, timeout=timeout))
     return rewrite(
