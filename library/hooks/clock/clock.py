@@ -53,7 +53,7 @@ MESSAGE = (
     "and name who would feel the change this work makes. "
     "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
     "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
-    "Load whole-first, then vet-proposal, when the work in hand is something the request did not name. "
+    "Load vet-proposal when the work in hand is something the request did not name. "
     "{closing}{waited}Then retry the call."
 )
 MESSAGE_INJECT = (
@@ -62,7 +62,7 @@ MESSAGE_INJECT = (
     "and name who would feel the change this work makes. "
     "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
     "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
-    "Load whole-first, then vet-proposal, when the work in hand is something the request did not name. "
+    "Load vet-proposal when the work in hand is something the request did not name. "
     "{closing}{waited}"
 )
 CLOSING_REQUEST = (

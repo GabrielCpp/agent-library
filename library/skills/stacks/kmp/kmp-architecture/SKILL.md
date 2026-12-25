@@ -8,7 +8,7 @@ tags: [kmp, mobile, standards]
 
 # Architecture
 
-The generic contracts are {{ skill_link("hexagonal-architecture") }} and {{ skill_link("vertical-slicing") }}. This skill states how they land in a Kotlin Multiplatform app.
+The generic contracts are {{ skill_link("code-structure") }} and {{ skill_link("vertical-slicing") }}. This skill states how they land in a Kotlin Multiplatform app.
 
 ## Package layout
 

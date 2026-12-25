@@ -1,4 +1,4 @@
-description: Generic TypeScript React Router web app instructions. Pair with the `general` pack. react-router-design-system builds on the generic ui-design-system methodology.
+description: Generic TypeScript React Router web app instructions. Pair with the `general` pack. react-router-design-system builds on the generic ui methodology.
 skills:
   - stacks/react-router/*
 scaffolds:

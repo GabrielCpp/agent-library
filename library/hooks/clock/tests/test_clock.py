@@ -71,7 +71,7 @@ def test_the_nudge_routes_to_the_judging_skills(tmp_path: Path, transcript: Path
     assert done.returncode == 2
     assert "load self-reflect with the Skill tool. Its purpose is the user's request." in done.stderr
     assert "Load step-back when the same kind of attempt has repeated" in done.stderr
-    assert "Load whole-first, then vet-proposal, when the work in hand is something the request did not name" in done.stderr
+    assert "Load vet-proposal when the work in hand is something the request did not name" in done.stderr
     assert done.stderr.rstrip().endswith("Then retry the call.")
 
 

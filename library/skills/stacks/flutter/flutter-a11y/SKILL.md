@@ -9,7 +9,7 @@ tags: [flutter, mobile, standards]
 # Accessibility in a Flutter App
 
 The universal obligations — role, name, keyboard, focus, perceivable state — are defined once in
-the `ui-accessibility` skill. **Read that first.** In Flutter the contract surface is the
+the `ui` skill. **Read that first.** In Flutter the contract surface is the
 **semantics tree**: what TalkBack/VoiceOver announce, what `flutter_test`'s semantics matchers
 assert, and what a semantics dump (`debugDumpSemanticsTree()`) shows are all the *same* tree. A
 control that isn't in that tree, or is in it without a role and label, does not exist for assistive

@@ -9,7 +9,7 @@ tags: [react-router, web, tests]
 # React Router web — writing Playwright specs
 
 This skill is the Playwright mechanics for the generic E2E contract in
-{{ skill_link("testing-e2e") }} — read that for
+{{ skill_link("testing") }} — read that for
 *why* each rule exists; this file is *how* it's done in this stack. It is the writing-side
 companion to {{ skill_link("react-router-qa") }}:
 that skill is the **run** workflow (boot the stack, walk the journey, capture evidence); this one

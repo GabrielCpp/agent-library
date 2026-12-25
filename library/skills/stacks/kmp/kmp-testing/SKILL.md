@@ -8,7 +8,7 @@ tags: [kmp, mobile, tests]
 
 # Testing
 
-The methodology is {{ skill_link("testing-component") }}. Tests live in `shared/src/commonTest` and run with `./gradlew :shared:jvmTest` on any host in seconds.
+The methodology is {{ skill_link("testing") }}. Tests live in `shared/src/commonTest` and run with `./gradlew :shared:jvmTest` on any host in seconds.
 
 ## Where a test goes
 

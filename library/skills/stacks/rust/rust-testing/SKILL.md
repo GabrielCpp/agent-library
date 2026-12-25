@@ -8,7 +8,7 @@ tags: [rust, backend, cli, tests]
 
 # Testing
 
-The methodology is {{ skill_link("testing-design") }} and {{ skill_link("testing-component") }}. This skill states where each test lives in a Cargo workspace and how it is written.
+The methodology is {{ skill_link("testing") }} and {{ skill_link("testing") }}. This skill states where each test lives in a Cargo workspace and how it is written.
 
 ## Where a test goes
 

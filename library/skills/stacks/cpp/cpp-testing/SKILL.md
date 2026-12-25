@@ -8,7 +8,7 @@ tags: [cpp, backend, tests]
 
 # Testing
 
-The methodology is {{ skill_link("testing-design") }}. This skill states where each test lives in a C++ project and how it is written with GoogleTest.
+The methodology is {{ skill_link("testing") }}. This skill states where each test lives in a C++ project and how it is written with GoogleTest.
 
 ## Where a test goes
 

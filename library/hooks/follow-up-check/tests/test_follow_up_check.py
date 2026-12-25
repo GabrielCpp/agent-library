@@ -56,7 +56,7 @@ def test_an_offer_holds_the_turn(tmp_path: Path, closing: str) -> None:
     reason = held(run(tmp_path, [user("fix it"), reply(f"Fixed the parser.\n\n{closing}")]))
     assert reason is not None
     assert closing[:30] in reason
-    assert "Load whole-first" in reason
+    assert "Load vet-proposal" in reason
 
 
 def test_a_follow_up_holds_the_turn(tmp_path: Path) -> None:
@@ -111,9 +111,9 @@ def test_a_follow_up_label_quoted_in_code_passes(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("load", [
-    skill_load("whole-first"),
+    skill_load("vet-proposal"),
     {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read",
-     "input": {"file_path": "/home/u/.claude/skills/whole-first/SKILL.md"}}]}},
+     "input": {"file_path": "/home/u/.claude/skills/vet-proposal/SKILL.md"}}]}},
 ])
 def test_a_follow_up_holds_even_after_whole_first_loaded(tmp_path: Path, load: dict[str, object]) -> None:
     entries = [user("plan"), load, reply("ok"), user("fix it"),
@@ -122,7 +122,7 @@ def test_a_follow_up_holds_even_after_whole_first_loaded(tmp_path: Path, load: d
 
 
 def test_an_offer_holds_even_after_whole_first_loaded(tmp_path: Path) -> None:
-    entries = [user("plan"), skill_load("whole-first"), reply("ok"), user("fix it"),
+    entries = [user("plan"), skill_load("vet-proposal"), reply("ok"), user("fix it"),
                reply("Fixed.\n\nWant me to add the cache too?")]
     assert held(run(tmp_path, entries)) is not None
 
@@ -178,7 +178,7 @@ def agy_skill_read(path: str) -> dict[str, object]:
 def test_antigravity_offer_and_follow_up_hold_the_turn(tmp_path: Path) -> None:
     offer = held(run(tmp_path, [agy_user("fix it"), agy_reply("Fixed.\n\nWant me to add tests too?")]))
     assert offer is not None
-    assert "Load whole-first" in offer
+    assert "Load vet-proposal" in offer
 
     follow_up = held(run(tmp_path, [agy_user("fix it"), agy_reply("Fixed.\n\nFollow-up: move cache to SQLite.")]))
     assert follow_up is not None
@@ -187,7 +187,7 @@ def test_antigravity_offer_and_follow_up_hold_the_turn(tmp_path: Path) -> None:
 def test_antigravity_follow_up_holds_after_whole_first_read_or_slash(tmp_path: Path) -> None:
     read_entries = [
         agy_user("plan"),
-        agy_skill_read("/home/u/.agents/skills/whole-first/SKILL.md"),
+        agy_skill_read("/home/u/.agents/skills/vet-proposal/SKILL.md"),
         agy_reply("ok"),
         agy_user("fix it"),
         agy_reply("Fixed.\n\nFollow-up: move cache to SQLite."),
@@ -202,7 +202,7 @@ def test_antigravity_follow_up_holds_after_whole_first_read_or_slash(tmp_path: P
 
     offer_entries = [
         agy_user("plan"),
-        agy_skill_read("/home/u/.agents/skills/whole-first/SKILL.md"),
+        agy_skill_read("/home/u/.agents/skills/vet-proposal/SKILL.md"),
         agy_user("fix it"),
         agy_reply("Fixed.\n\nShall I add the cache too?"),
     ]

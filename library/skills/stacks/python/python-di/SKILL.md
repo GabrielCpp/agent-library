@@ -7,7 +7,7 @@ tags: [python, backend, standards]
 
 # Dependency Injection
 
-The port and composition root contract is {{ skill_link("hexagonal-architecture") }}. This skill states how it is wired in Python. The constructor takes the dependencies and one function per host builds the graph, with no container library.
+The port and composition root contract is {{ skill_link("code-structure") }}. This skill states how it is wired in Python. The constructor takes the dependencies and one function per host builds the graph, with no container library.
 
 ## Services
 

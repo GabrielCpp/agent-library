@@ -62,9 +62,9 @@ description: "The personal rules every coding agent follows on this machine."
 ## Task contract
 - Before work with real choices, run the method that answers the question.
   Routing: why → isolating-causes. Fix reaches the origin → root-cause. Should
-  this exist → whole-first, then vet-proposal. No plan → brainstorm. Open
+  this exist → vet-proposal. No plan → brainstorm. Open
   branches → grill. Design across modules → decompose. Behaviour a person meets
-  → manual-first. UI change → ui-design-system, ui-accessibility, proof-of-work.
+  → self-grill. UI change → ui, proof-of-work.
   Three failed attempts or a line past its worth → step-back.
 - Before the first edit, write the ledger: one line per part the request needs,
   reading the request as the whole it names. "All callers" is every caller a

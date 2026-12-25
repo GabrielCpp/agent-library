@@ -9,7 +9,7 @@ tags: [python, backend, standards]
 
 This skill is the Python spelling of two language-neutral contracts. Read them first, because the reasons live there:
 
-- {{ skill_link("hexagonal-architecture") }}: dependency direction, domain purity, port purity, the generic engine.
+- {{ skill_link("code-structure") }}: dependency direction, domain purity, port purity, the generic engine.
 - {{ skill_link("code-structure") }}: when functions become an object, when a module becomes two, data at boundaries.
 
 ## Layers

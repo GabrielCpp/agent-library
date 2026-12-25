@@ -7,7 +7,7 @@ tags: [rust, backend, standards]
 
 # Architecture
 
-The generic contracts are {{ skill_link("hexagonal-architecture") }} and {{ skill_link("code-structure") }}. This skill states how they land in a Cargo workspace. The crate map is in {{ skill_link("rust") }}.
+The generic contracts are {{ skill_link("code-structure") }} and {{ skill_link("code-structure") }}. This skill states how they land in a Cargo workspace. The crate map is in {{ skill_link("rust") }}.
 
 ## Dependency direction
 

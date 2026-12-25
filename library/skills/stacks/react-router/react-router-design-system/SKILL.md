@@ -7,7 +7,7 @@ tags: [react-router, web, standards]
 
 # Design System in a React Router + MUI App
 
-{{ skill_link("ui-design-system") }} holds the token taxonomy and the rules that refuse raw
+{{ skill_link("ui") }} holds the token taxonomy and the rules that refuse raw
 colours, pixel spacing and raw font sizes. This skill says what each token becomes in MUI and
 Emotion, and how a screen is built from them. A product's own choices, such as which roles
 exist and how dense a table is, live in that product's design skill or book.
@@ -105,6 +105,6 @@ region keeps the size of what it replaces. `Chip` shows the state of one row, wi
 
 ## Done
 
-- The commit rules of {{ skill_link("ui-design-system") }} pass with no new waiver.
+- The commit rules of {{ skill_link("ui") }} pass with no new waiver.
 - A test computes the contrast of every text and background pair of the theme.
 - The screen has no sideways scroll at 390px, and Tab shows a mark on every control.

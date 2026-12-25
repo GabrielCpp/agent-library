@@ -61,7 +61,7 @@ Never edit production code for a reproducible correctness finding before watchin
 
 Fix written rule breaks in the repository's instruction files, installed skills, service books or `ostler` decisions unless a named story owns the migration. Fix comments or docs that state behavior the code lacks. Quote the violated rule or contradicting line.
 
-Judge every structural finding, `unproven` claim and human reviewer comment with `whole-first`, `isolating-causes` and `root-cause`:
+Judge every structural finding, `unproven` claim and human reviewer comment with `vet-proposal`, `isolating-causes` and `root-cause`:
 
 - **Verify the premise first.** Read the code, tests, docs and sibling repositories the comment or finding cites. Check whether the claim holds in this framework, runtime and architecture.
 - **Weigh long-run tech debt.** Fix root-cause structural debt in files this pull request already reshapes when the fix is bounded and makes the module simpler, rather than leaving half-migrated patterns or filing micro follow-ups nobody will schedule. Refuse changes that add a symptom workaround, duplicate an abstraction, weaken a boundary or split a cohesive refactor into artificial micro pull requests.

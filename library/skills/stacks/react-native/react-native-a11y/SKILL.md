@@ -9,7 +9,7 @@ tags: [react-native, mobile, standards]
 # Accessibility in a React Native App
 
 The universal obligations — role, name, keyboard, focus, perceivable state — are defined once in
-the `ui-accessibility` skill. **Read that first.** There is no DOM here: the contract surface is
+the `ui` skill. **Read that first.** There is no DOM here: the contract surface is
 the `accessibility*` prop family, which feeds TalkBack/VoiceOver, React Native Testing Library's
 role/label queries, and any automated scan alike. A touchable with no `accessibilityRole` is this
 stack's clickable `div` — it may respond to taps, but for a screen-reader user it's either

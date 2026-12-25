@@ -8,7 +8,7 @@ tags: [kmp, mobile, standards]
 
 # Accessibility
 
-The contract is {{ skill_link("ui-accessibility") }}. Compose semantics are the one surface that feeds TalkBack on Android, VoiceOver on iOS, the desktop accessibility bridge, UI tests and Maestro. A node that a screen reader cannot name is a node that a test cannot find.
+The contract is {{ skill_link("ui") }}. Compose semantics are the one surface that feeds TalkBack on Android, VoiceOver on iOS, the desktop accessibility bridge, UI tests and Maestro. A node that a screen reader cannot name is a node that a test cannot find.
 
 ## Rules
 

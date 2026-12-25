@@ -1,4 +1,4 @@
-description: Generic Flutter repository skills. Pair with the `general` pack. flutter-design-system builds on the generic ui-design-system methodology.
+description: Generic Flutter repository skills. Pair with the `general` pack. flutter-design-system builds on the generic ui methodology.
 skills:
   - stacks/flutter/*
 scaffolds:

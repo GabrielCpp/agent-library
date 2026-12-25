@@ -7,7 +7,7 @@ tags: [cpp, backend, standards]
 
 # Concurrency
 
-C++ compiles a data race without a word, and the race then fails one run in a thousand. This skill keeps threads few and their shared state small. The race method is {{ skill_link("testing-races") }}.
+C++ compiles a data race without a word, and the race then fails one run in a thousand. This skill keeps threads few and their shared state small. The race method is {{ skill_link("testing") }}.
 
 ## One thread first
 

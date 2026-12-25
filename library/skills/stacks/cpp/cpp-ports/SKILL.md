@@ -7,7 +7,7 @@ tags: [cpp, backend, standards]
 
 # Ports and Wiring
 
-The port and composition root contract is {{ skill_link("hexagonal-architecture") }}. This skill states how it is wired in C++. C++ wires by hand: a constructor or a call takes its dependencies, and one place per host builds the graph. A missing dependency fails the build.
+The port and composition root contract is {{ skill_link("code-structure") }}. This skill states how it is wired in C++. C++ wires by hand: a constructor or a call takes its dependencies, and one place per host builds the graph. A missing dependency fails the build.
 
 ## Ports
 

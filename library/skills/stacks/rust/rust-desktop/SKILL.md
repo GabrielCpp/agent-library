@@ -8,7 +8,7 @@ tags: [rust, mobile, standards, tests, entrypoint]
 
 # Desktop App
 
-The generic contracts are {{ skill_link("ui-design-system") }}, {{ skill_link("ui-accessibility") }} and {{ skill_link("ui-context-ownership") }}. This skill states how they land in a GPUI app. Load {{ skill_link("rust") }} first for the crate map.
+The generic contracts are {{ skill_link("ui") }}, {{ skill_link("ui") }} and {{ skill_link("ui") }}. This skill states how they land in a GPUI app. Load {{ skill_link("rust") }} first for the crate map.
 
 GPUI is the GPU-drawn UI framework of the Zed editor. gpui-component, from Longbridge, adds the widgets, the theme and the `Root` that hosts dialogs and popovers. The app ships as one native binary with no browser engine inside.
 

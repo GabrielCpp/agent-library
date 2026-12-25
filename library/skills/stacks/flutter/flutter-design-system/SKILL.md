@@ -8,7 +8,7 @@ tags: [flutter, mobile, standards]
 # Design System in a Flutter App
 
 This is the **Flutter-specific concretization** of
-{{ skill_link("ui-design-system") }}.
+{{ skill_link("ui") }}.
 Read that first for the token taxonomy, provenance, and "extend, don't inline"
 discipline. For day-to-day token *usage* (which token to read in a widget, dark-mode
 rules, Material 3 component conventions) see

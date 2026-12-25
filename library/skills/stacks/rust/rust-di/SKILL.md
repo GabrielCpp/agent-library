@@ -8,7 +8,7 @@ tags: [rust, backend, standards]
 
 # Dependency Injection
 
-The port and composition root contract is {{ skill_link("hexagonal-architecture") }}. This skill states how it is wired in Rust. Rust projects wire by hand: `new` takes the dependencies and one function per host builds the graph. No container resolves types at run time, so a missing dependency fails the build.
+The port and composition root contract is {{ skill_link("code-structure") }}. This skill states how it is wired in Rust. Rust projects wire by hand: `new` takes the dependencies and one function per host builds the graph. No container resolves types at run time, so a missing dependency fails the build.
 
 ## Ports
 

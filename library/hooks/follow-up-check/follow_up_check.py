@@ -40,7 +40,7 @@ CODE_SPAN = re.compile(r"`[^`\n]*`")
 HAND_BACK = re.compile(r"\b(?:push|merge|force|publish|release|deploy|delete|remove|rm|send|post)\w*\b", re.IGNORECASE)
 REASON = (
     "Your reply ends by offering or proposing more work: \"{line}\". Is that work part of what "
-    "the request asked for? Load whole-first with the Skill tool and screen it against the request. "
+    "the request asked for? Load vet-proposal with the Skill tool and screen it against the request. "
     "Work that belongs to the request is yours to do now, not to offer or list. Work that does not "
     "belongs on one plain line with no question, or nowhere. Then end the turn."
 )

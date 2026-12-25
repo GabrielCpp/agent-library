@@ -9,7 +9,7 @@ tags: [go, backend, standards]
 # Go Backend — Architecture & Conventions
 
 This skill is the **Go mechanics** for the ports-and-adapters contract. Read
-{{ skill_link("hexagonal-architecture") }}
+{{ skill_link("code-structure") }}
 first — it defines the invariants (dependency direction, domain purity, port purity, generic-engine-
 vs-port, testability). This file says how each is spelled in Go; the *why* and the cross-language
 rules live there.

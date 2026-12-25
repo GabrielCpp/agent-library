@@ -8,7 +8,7 @@ tags: [react-router, web, tests]
 
 # React Router web: component tests in jsdom
 
-This skill is the Vitest and jsdom mechanics for {{ skill_link("testing-component") }}, which owns
+This skill is the Vitest and jsdom mechanics for {{ skill_link("testing") }}, which owns
 the line against end-to-end specs, the state matrix and held answers. Its held-answer example is
 written for this stack. {{ skill_link("react-router-playwright") }} owns browser specs.
 

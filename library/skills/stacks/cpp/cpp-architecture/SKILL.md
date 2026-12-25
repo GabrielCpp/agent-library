@@ -7,7 +7,7 @@ tags: [cpp, backend, standards]
 
 # Architecture
 
-The generic contracts are {{ skill_link("hexagonal-architecture") }} and {{ skill_link("code-structure") }}. This skill states how they land in a C++ project. The target map is in {{ skill_link("cpp") }}.
+The generic contracts are {{ skill_link("code-structure") }} and {{ skill_link("code-structure") }}. This skill states how they land in a C++ project. The target map is in {{ skill_link("cpp") }}.
 
 ## Dependency direction
 

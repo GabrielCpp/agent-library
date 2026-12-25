@@ -180,7 +180,7 @@ rules:
       filters in the store. Then retry the edit. This check fires once per session.
 
   - id: ui-design-system-surface
-    skill: ui-design-system
+    skill: ui
     when: edit
     paths:
       - "**/*.css"
@@ -202,12 +202,12 @@ rules:
       - "**/*.test.*"
       - "**/*.spec.*"
     message: >-
-      This edit touches UI file {path}. Load ui-design-system before styling or modifying
+      This edit touches UI file {path}. Load ui (references/design-system.md) before styling or modifying
       UI surfaces so tokens, dark-theme native controls, and contrast stay consistent.
       Then retry the edit. This check fires once per session.
 
   - id: ui-accessibility-surface
-    skill: ui-accessibility
+    skill: ui
     when: edit
     paths:
       - "**/*.html"
@@ -227,12 +227,12 @@ rules:
       - "**/*.test.*"
       - "**/*.spec.*"
     message: >-
-      This edit touches UI file {path}. Load ui-accessibility before changing interactive
+      This edit touches UI file {path}. Load ui (references/accessibility.md) before changing interactive
       markup or widgets so roles, names, focus, keyboard use, and contrast are built in.
       Then retry the edit. This check fires once per session.
 
   - id: ui-context-ownership-async
-    skill: ui-context-ownership
+    skill: ui
     when: edit
     paths:
       - "**/*.jsx"
@@ -251,7 +251,7 @@ rules:
       - what: an async UI flow
         pattern: '\bfetch\(|\basync\b|\bawait\b|\baddEventListener\('
     message: >-
-      This edit adds {what} in {path}. Load ui-context-ownership before writing async UI
+      This edit adds {what} in {path}. Load ui (references/context-ownership.md) before writing async UI
       handlers or write locks so stale responses and split locks cannot slip in. Then
       retry the edit. This check fires once per session.
 

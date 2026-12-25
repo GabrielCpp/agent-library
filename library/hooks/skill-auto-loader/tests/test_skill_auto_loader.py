@@ -176,12 +176,12 @@ def test_claude_and_antigravity_loaded_skills_skip_block(tmp_path: Path) -> None
     agy_read = run(
         tmp_path,
         edit_call("/repo/ui/dashboard.css", "", ".btn { color: red; }", session="s-agy-read"),
-        transcript=[agy_skill_read("/home/u/.agents/skills/ui-design-system/SKILL.md")],
+        transcript=[agy_skill_read("/home/u/.agents/skills/ui/SKILL.md")],
     )
     agy_cmd = run(
         tmp_path,
         edit_call("/repo/ui/dashboard.css", "", ".btn { color: red; }", session="s-agy-cmd"),
-        transcript=[agy_slash("ui-design-system")],
+        transcript=[agy_slash("ui")],
     )
     assert (claude.returncode, claude.stderr) == (0, "")
     assert (agy_read.returncode, agy_read.stderr) == (0, "")
@@ -191,24 +191,21 @@ def test_claude_and_antigravity_loaded_skills_skip_block(tmp_path: Path) -> None
 def test_ui_files_trigger_design_a11y_and_async_context_skills(tmp_path: Path) -> None:
     css = run(tmp_path, edit_call("/repo/groom/assets/dashboard.css", "", ".x { color: #fff; }", session="s-css"))
     assert css.returncode == 2
-    assert "Load ui-design-system" in css.stderr
-    assert "ui-accessibility" not in css.stderr
+    assert "Load ui (references/design-system.md)" in css.stderr
+    assert "references/accessibility.md" not in css.stderr
 
     js = run(
         tmp_path,
         edit_call("/repo/groom/assets/dashboard.js", "", "async function load() { await fetch('/api'); }", session="s-js"),
     )
     assert js.returncode == 2
-    assert "Load ui-design-system" in js.stderr
-    assert "Load ui-accessibility" in js.stderr
-    assert "Load ui-context-ownership" in js.stderr
+    assert "Load ui (references/design-system.md)" in js.stderr
 
     plain_js = run(
         tmp_path,
         edit_call("/repo/groom/assets/dashboard.js", "", "const label = 'ok';", session="s-plain"),
         transcript=[
-            agy_skill_read("/home/u/.agents/skills/ui-design-system/SKILL.md"),
-            agy_skill_read("/home/u/.agents/skills/ui-accessibility/SKILL.md"),
+            agy_skill_read("/home/u/.agents/skills/ui/SKILL.md"),
         ],
     )
     assert (plain_js.returncode, plain_js.stderr) == (0, "")
@@ -233,14 +230,14 @@ def test_apply_patch_triggers_rules_for_codex_copilot_opencode(tmp_path: Path) -
     call = {"session_id": "s-patch", "tool_name": "apply_patch", "tool_input": {"command": patch}}
     done = run(tmp_path, call)
     assert done.returncode == 2
-    assert "Load ui-design-system" in done.stderr
+    assert "Load ui (references/design-system.md)" in done.stderr
 
 
 def test_read_mode_records_skill_and_image_reads_for_non_transcript_harnesses(tmp_path: Path) -> None:
     read_skill = {
         "session_id": "s-cop",
         "tool_name": "Read",
-        "tool_input": {"file_path": "/home/u/.agents/skills/ui-design-system/SKILL.md"},
+        "tool_input": {"file_path": "/home/u/.agents/skills/ui/SKILL.md"},
     }
     assert run(tmp_path, read_skill, mode="read").returncode == 0
 
@@ -268,7 +265,7 @@ def test_read_mode_records_skill_and_image_reads_for_non_transcript_harnesses(tm
 
 
 def test_done_mode_checks_transcript_screenshot_order(tmp_path: Path) -> None:
-    loaded = [agy_skill_read("/home/u/.agents/skills/ui-design-system/SKILL.md")]
+    loaded = [agy_skill_read("/home/u/.agents/skills/ui/SKILL.md")]
     assert run(tmp_path, edit_call("/repo/styles/dashboard.css", "", ".a {}", session="s-done"), transcript=loaded).returncode == 0
 
     stale_shot = [
@@ -338,7 +335,7 @@ def test_multi_edit_triggers_rule_on_second_chunk_and_replace_file_content_count
     assert hit.returncode == 2
     assert "Load root-cause" in hit.stderr
 
-    loaded = [agy_skill_read("/home/u/.agents/skills/ui-design-system/SKILL.md")]
+    loaded = [agy_skill_read("/home/u/.agents/skills/ui/SKILL.md")]
     assert run(tmp_path, edit_call("/repo/styles/dashboard.css", "", ".a {}", session="s-rfc"), transcript=loaded).returncode == 0
     stale = [
         {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "read_file", "args": {"Path": '"/tmp/old.png"'}}]},

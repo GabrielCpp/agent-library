@@ -6,7 +6,7 @@ description: "Turn a free-form request into a one-off ostler story under a follo
 
 The request describes one unit of work to hand to `coder`. It may also name an epic, a base branch, a target environment, an operator mode, or ask to fire and forget.
 
-Read {{ skill_link("ostler") }}, {{ skill_link("story-writing") }}, {{ skill_link("commit") }}, and {{ skill_link("workhorse") }} as each step calls for them.
+Read {{ skill_link("ostler") }}, {{ skill_link("milestone-writing") }}, {{ skill_link("commit") }}, and {{ skill_link("workhorse") }} as each step calls for them.
 
 ## 1. Ground the request in the book
 
@@ -46,7 +46,7 @@ ostler create story <epic> <story-slug> --title "<subject and change>" --json
 ostler path story <story-id>
 ```
 
-Keep the returned `<story-id>`. Write `story.md` to the bar of {{ skill_link("story-writing") }} (`Context`, `Acceptance criteria`, and `Technical notes`), linking the book elements or design pages from step 1 and leaving `## Dependencies` as `(none)`.
+Keep the returned `<story-id>`. Write `story.md` to the bar of {{ skill_link("milestone-writing") }} (`Context`, `Acceptance criteria`, and `Technical notes`), linking the book elements or design pages from step 1 and leaving `## Dependencies` as `(none)`.
 
 ```bash
 ostler doctor --epic <epic>

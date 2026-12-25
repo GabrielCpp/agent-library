@@ -8,7 +8,7 @@ tags: [kmp, mobile, standards]
 
 # Design System
 
-The methodology is {{ skill_link("ui-design-system") }}. This skill states where each part lives in a Kotlin Multiplatform app.
+The methodology is {{ skill_link("ui") }}. This skill states where each part lives in a Kotlin Multiplatform app.
 
 ## Location
 
