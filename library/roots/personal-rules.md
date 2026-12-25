@@ -94,17 +94,21 @@ description: "The personal rules every coding agent follows on this machine."
 - Start from what the person using the product needs to get done, and build that
   path well. Another case earns code when many of them would meet it, or when it
   costs them something they cannot get back.
-- Each surface handles errors once, in one blanket handler. HTTP answers problem
-  details (RFC 9457) with the right status code. A UI shows one generic error
-  state with a way to try again, and keeps what the person typed. A CLI prints
-  the error and exits non-zero. A job fails and logs its cause once. Code below
-  lets the error rise to that handler.
-- A step gets its own error handling only when the blanket handler would lose
+- Each surface has one error mechanism, built once and reused by every feature.
+  HTTP answers problem details (RFC 9457) with the right status code. A UI has
+  one error component with a way to try again, and keeps what the person typed.
+  A CLI prints the error and exits non-zero. A job fails and logs its cause once.
+- The mechanism is shared, the message is not. Each error says what failed and
+  what the person can do, in their words. Never "Something went wrong".
+- An error that reuses a mechanism is one line on its feature: the trigger and
+  the message. It adds no use case, no route and no design of its own. The
+  mechanism has its use case once, where it is defined.
+- A new mechanism needs a failure the existing ones cannot carry: it would lose
   the person's work, show them something false, repeat a write that may have
-  landed or expose something private, or when they must do something different
-  to go on, such as correct a field.
-- A skill that lists failure modes or lenses starts from the blanket handler.
-  List only the exceptions to it, never a row for a mode it already covers.
+  landed or expose something private.
+- A skill that lists failure modes or lenses follows the same split. A mode an
+  existing mechanism carries gets its one line, and only a new mechanism gets
+  the full treatment.
 - Before building, write the simplifying assumptions and tradeoffs, one line
   each: what is assumed or left out, and what the person meets when it does not
   hold. They go in the plan or where the repo keeps its decisions. A design with
