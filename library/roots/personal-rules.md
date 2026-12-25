@@ -19,6 +19,8 @@ description: "The personal rules every coding agent follows on this machine."
 - `worker` ({{ power_model("medium") }}) takes measurements and written plans. `lookup` ({{ power_model("low") }})
   takes narrow read-only questions. The main model keeps design, critique,
   open-ended debugging, plan writing and the design gaps a worker reports.
+- Every subagent runs at or below {{ power_model("medium") }}. Pass the subagent
+  model on every call so no subagent inherits a stronger main model.
 
 ## Step cost
 - Every step resends the whole conversation, so a session costs its steps times
