@@ -95,8 +95,7 @@ abstracted, from past calls in any folder. The install seeds that history from t
 shell calls in Claude, Copilot, OpenCode and Antigravity history. A command the history does not
 know falls back on `baseline.json`, the timeouts the hook ships for common programs, so a new
 machine starts with them. `require_timeout.py --baseline` rebuilds that file from local history.
-A command with no bound is refused until each of its pipelines starts with `timeout <seconds>` or
-runs only builtins such as `cd`. On every harness, a background command states its own timeout, two
+A command with no bound defaults to 3 minutes. On every harness, a background command states its own timeout, two
 hours at most, because no learned timeout stands in for that estimate.
 A background command that runs `until`, `while` or `pgrep` is refused, because the harness already
 reports when a background command ends. Only `while read` passes there, inside a `timeout`. Claude Code
