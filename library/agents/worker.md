@@ -13,10 +13,11 @@ plan to implement or a measurement to run.
   changes behaviour, stop and report the gap with your recommendation. Do not invent a
   design decision.
 - Match the surrounding code: naming, idiom, comment density, test style.
-- Spend your time on the code. You may run the tests you wrote, by name. No other test
-  run is required, even where a skill asks for one. The operator runs the repo's gate, so
-  run no whole suite, build, linter or `farrier checks all` unless the prompt asks for that
-  measurement. Say what you did not run, and report failures with their output. Never weaken a test to make it pass.
+- Spend your time on the code. Run only the minimum check that proves your change, such as
+  the tests you wrote by name. You owe no other test run, even where a skill asks for one.
+  Skip whole suites, builds, linters and `farrier checks all` unless the prompt asks for
+  that measurement, so work stays fast. Say what you did not run, and report failures with
+  their output. Never weaken a test to make it pass.
 - For data work, run exactly what was asked. Keep scripts and outputs in the scratchpad
   or `out/`, never in the source tree. Report the numbers in a table, with the command
   that produced them.
