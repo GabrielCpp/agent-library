@@ -23,6 +23,10 @@
     ]
   },
   "model": "Orchestrator (Neon)",
+  "orchestrator": {
+    "planner": "Gemini Neon (Medium)",
+    "executor": "Gemini Helium (Medium)"
+  },
   "showTips": false,
   "showFeedbackSurvey": false,
   "statusLine": {
