@@ -6,7 +6,7 @@ description: "Turn a free-form request into a one-off ostler story under a follo
 
 The request describes one unit of work to hand to `coder`. It may also name an epic, a base branch, a target environment, an operator mode, or ask to fire and forget.
 
-Read {{ skill_link("ostler-cli") }}, {{ skill_link("story-writing") }}, {{ skill_link("commit") }}, and {{ skill_link("workhorse-operate") }} as each step calls for them.
+Read {{ skill_link("ostler") }}, {{ skill_link("story-writing") }}, {{ skill_link("commit") }}, and {{ skill_link("workhorse") }} as each step calls for them.
 
 ## 1. Ground the request in the book
 
@@ -87,6 +87,6 @@ Done when `enqueue` exits 0 and returns `run_id`.
 
 ## 6. Watch the run or hand back
 
-Attend the run through the `groom` MCP channel as {{ skill_link("workhorse-operate") }} describes: call `watch(run_id, every_minutes=30)` once, then `await_update()` until the run ends. On each wake, inspect `groom status --run <run_id>` and answer gates through `reply(run_id, text, gate_path=...)`.
+Attend the run through the `groom` MCP channel as {{ skill_link("workhorse") }} describes: call `watch(run_id, every_minutes=30)` once, then `await_update()` until the run ends. On each wake, inspect `groom status --run <run_id>` and answer gates through `reply(run_id, text, gate_path=...)`.
 
 When the request asks to fire and forget, skip watching and report the story ID, epic, `story.md` path, and `run_id`.

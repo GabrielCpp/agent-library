@@ -24,8 +24,8 @@ The library is the single source of truth. Never hand-edit a generated adapter
 (`.claude/`, `.codex/`, `.github/`, `.agents/`, or a generated local
 `AGENTS.md`) — change the library, then re-install.
 
-{% if has_skill("farrier-agent-library") -%}
-Read {{ skill_link("farrier-agent-library") }} before you touch anything —
+{% if has_skill("farrier") -%}
+Read {{ skill_link("farrier") }} before you touch anything —
 it is the authority on layout, the `skill_link` cross-link helper, packs, and
 the install/verify loop.
 {%- else -%}
