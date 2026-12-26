@@ -29,6 +29,12 @@ IMAGE_EXT = re.compile(r"\.(?:png|jpe?g|webp|gif)\b", re.IGNORECASE)
 IMAGE_BINARY_LINE = "Showing binary file of type image/"
 SKILL_PATH_RE = re.compile(r"(?:^|[/\\])([^/\\]+)[/\\]SKILL\.md$", re.IGNORECASE)
 PATCH_HEADER = re.compile(r"^\*\*\* (Update|Add) File:\s*(.+?)\s*$")
+SHELL_WRAPPER_RE = re.compile(
+    r"^\s*(?:(?:timeout\s+\d+|env(?:\s+\w+=\S+)*|uv\s+run(?:\s+--[^\s]+)*|cd\s+[^&;]+&&)\s*)+"
+)
+SHELL_FAIL_RE = re.compile(
+    r"Traceback \(most recent call last\)|AssertionError|\bFAILED\b|\bpanic:|Command exited with code [1-9]|Exit code [1-9]|\bFAIL\s"
+)
 READ_LINE_MARKERS = (
     '"read_file"', '"view_file"', '"Read"', '"view"', '"function_call"',
     '"Skill"', "<command-name>", "USER_INPUT",
@@ -49,6 +55,8 @@ class Rule:
     paths: tuple[re.Pattern[str], ...]
     exclude_paths: tuple[re.Pattern[str], ...]
     moves: tuple[Move, ...]
+    commands: tuple[re.Pattern[str], ...]
+    min_failures: int
     ignore_write: bool
     image_read: bool
     message: str
@@ -211,7 +219,7 @@ def parse_rule(raw: dict[str, object]) -> Rule | None:
     skill = text(raw.get("skill")).strip()
     when = text(raw.get("when")).strip() or "edit"
     message = text(raw.get("message")).strip()
-    if not rule_id or not skill or when not in ("edit", "done") or not message:
+    if not rule_id or not skill or when not in ("edit", "done", "shell", "after") or not message:
         return None
     paths = tuple(glob_to_regex(text(p)) for p in as_list(raw.get("paths")) if text(p))
     excludes = tuple(glob_to_regex(text(p)) for p in as_list(raw.get("exclude_paths")) if text(p))
@@ -233,6 +241,17 @@ def parse_rule(raw: dict[str, object]) -> Rule | None:
             moves.append(Move(what=what, pattern=re.compile(pat, flags)))
         except re.error:
             continue
+    commands: list[re.Pattern[str]] = []
+    for item in as_list(raw.get("commands")):
+        pat = text(item)
+        if not pat:
+            continue
+        try:
+            commands.append(re.compile(pat, re.IGNORECASE))
+        except re.error:
+            continue
+    raw_min = raw.get("min_failures")
+    min_failures = raw_min if isinstance(raw_min, int) and raw_min > 0 else 1
     evidence = as_object(raw.get("evidence")) or {}
     return Rule(
         id=rule_id,
@@ -241,6 +260,8 @@ def parse_rule(raw: dict[str, object]) -> Rule | None:
         paths=paths,
         exclude_paths=excludes,
         moves=tuple(moves),
+        commands=tuple(commands),
+        min_failures=min_failures,
         ignore_write=bool(raw.get("ignore_write")),
         image_read=bool(evidence.get("image_read")),
         message=message,
@@ -530,6 +551,103 @@ def handle_edit(call: dict[str, object]) -> str | None:
     return None
 
 
+def strip_shell_wrappers(command: str) -> str:
+    return SHELL_WRAPPER_RE.sub("", command).strip()
+
+
+def shell_command_of(tool_input: dict[str, object]) -> str:
+    return text(tool_input.get("command") or tool_input.get("CommandLine")).strip()
+
+
+def shell_failed(call: dict[str, object]) -> bool:
+    for key in ("tool_response", "tool_output", "output", "result"):
+        raw = call.get(key)
+        if isinstance(raw, dict):
+            code = raw.get("exit_code") if "exit_code" in raw else raw.get("returncode")
+            if isinstance(code, int) and code != 0:
+                return True
+            if raw.get("is_error") is True:
+                return True
+            blob = json.dumps(raw)
+        elif isinstance(raw, str):
+            blob = raw
+        else:
+            continue
+        if SHELL_FAIL_RE.search(blob):
+            return True
+    return False
+
+
+def handle_shell(call: dict[str, object]) -> str | None:
+    tool_input = as_object(call.get("tool_input"))
+    session = text(call.get("session_id"))
+    if tool_input is None or not session:
+        return None
+    raw_cmd = shell_command_of(tool_input)
+    if not raw_cmd:
+        return None
+    cleaned = strip_shell_wrappers(raw_cmd)
+    max_per_block, shell_rules = load_config("shell")
+    if not shell_rules:
+        return None
+    state = read_state(session)
+    warned = {text(x) for x in as_list(state.get("warned")) if text(x)}
+    matched: list[tuple[str, str]] = []
+    seen_skills: set[str] = set()
+    for rule in shell_rules:
+        if rule.skill in seen_skills or rule.skill in warned:
+            continue
+        if not rule.commands or not any(pat.search(cleaned) or pat.search(raw_cmd) for pat in rule.commands):
+            continue
+        seen_skills.add(rule.skill)
+        matched.append((rule.skill, rule.message.format(what=cleaned[:60], path=cleaned[:60])))
+    if not matched:
+        return None
+    loaded = loaded_skills(call.get("transcript_path"), state, {s for s, _ in matched})
+    due = [(skill, msg) for skill, msg in matched if skill not in loaded][:max_per_block]
+    if not due:
+        return None
+    state["warned"] = sorted(warned | {skill for skill, _ in due})
+    write_state(session, state)
+    return "\n\n".join(msg for _, msg in due)
+
+
+def handle_after(call: dict[str, object]) -> dict[str, str] | None:
+    session = text(call.get("session_id"))
+    if not session:
+        return None
+    max_per_block, after_rules = load_config("after")
+    if not after_rules:
+        return None
+    state = read_state(session)
+    raw_fails = state.get("shell_failures")
+    failures = raw_fails if isinstance(raw_fails, int) else 0
+    if not shell_failed(call):
+        if failures != 0:
+            state["shell_failures"] = 0
+            write_state(session, state)
+        return None
+    failures += 1
+    state["shell_failures"] = failures
+    warned = {text(x) for x in as_list(state.get("warned")) if text(x)}
+    matched = [
+        (rule.skill, rule.message.format(failures=failures))
+        for rule in after_rules
+        if rule.skill not in warned and failures >= rule.min_failures
+    ]
+    if not matched:
+        write_state(session, state)
+        return None
+    loaded = loaded_skills(call.get("transcript_path"), state, {s for s, _ in matched})
+    due = [(skill, msg) for skill, msg in matched if skill not in loaded][:max_per_block]
+    if not due:
+        write_state(session, state)
+        return None
+    state["warned"] = sorted(warned | {skill for skill, _ in due})
+    write_state(session, state)
+    return {"decision": "block", "reason": "\n\n".join(msg for _, msg in due)}
+
+
 def handle_done(call: dict[str, object]) -> dict[str, str] | None:
     if call.get("stop_hook_active"):
         return None
@@ -592,12 +710,20 @@ def main(argv: list[str]) -> int:
             return 0
         if mode == "read":
             return handle_read(call)
+        if mode == "after":
+            decision = handle_after(call)
+            if decision is not None:
+                print(json.dumps(decision))
+            return 0
         if mode == "done":
             decision = handle_done(call)
             if decision is not None:
                 print(json.dumps(decision))
             return 0
-        message = handle_edit(call)
+        if mode == "shell":
+            message = handle_shell(call)
+        else:
+            message = handle_edit(call)
     except (OSError, ValueError, TypeError):
         return 0
     if message:

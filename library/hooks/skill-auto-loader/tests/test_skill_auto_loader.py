@@ -378,3 +378,80 @@ def test_compile_rules_writes_json_bundle(tmp_path: Path) -> None:
     assert isinstance(compiled, dict)
     assert isinstance(compiled.get("rules"), list)
     assert compiled["rules"]
+
+
+def test_http_design_ignores_bare_limit_parameter(tmp_path: Path) -> None:
+    bare = run(tmp_path, edit_call("/repo/script.py", "", "def scan(limit: int = 120):\n    return limit\n", session="s-h1"))
+    assert (bare.returncode, bare.stderr) == (0, "")
+
+    query = run(tmp_path, edit_call("/repo/api.py", "", "url = '/orders?limit=20'\n", session="s-h2"))
+    assert query.returncode == 2
+    assert "Load http-design" in query.stderr
+
+
+@pytest.mark.parametrize(("path", "new"), [
+    ("/repo/app/plan.py", "def apply(target: str, dry_run: bool = False):\n    return target\n"),
+    ("/repo/tests/test_plan.py", 'monkeypatch.setattr(mod, "_helper", lambda: 1)'),
+])
+def test_code_structure_triggers_on_contracts_and_private_patch(tmp_path: Path, path: str, new: str) -> None:
+    done = run(tmp_path, edit_call(path, "", new, session="s-cs"))
+    assert done.returncode == 2
+    assert "Load code-structure" in done.stderr
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("/repo/services/billing/spec.md", "Load ostler-book"),
+    ("/repo/epics/E1/stories/S1/story.md", "Load ostler-book"),
+    ("/repo/agents.yml", "Load farrier-agent-library"),
+    ("/repo/packs/core.yml", "Load farrier-agent-library"),
+])
+def test_tool_path_rules_route_to_skill(tmp_path: Path, path: str, expected: str) -> None:
+    done = run(tmp_path, edit_call(path, "", "updated\n", session="s-tp"))
+    assert done.returncode == 2
+    assert expected in done.stderr
+
+
+@pytest.mark.parametrize(("key", "cmd", "expected"), [
+    ("command", "timeout 30 uv run ostler book check", ["Load ostler-cli", "Load ostler-book"]),
+    ("CommandLine", "env FOO=1 farrier install --user", ["Load farrier-agent-library"]),
+    ("command", "paddock run bench", ["Load paddock"]),
+    ("command", "groom status --run abc", ["Load groom-commands"]),
+    ("command", "workhorse launch coder", ["Load workhorse-operate"]),
+    ("command", "saddlebag guard --hook", ["Load saddlebag"]),
+    ("command", "git commit -m 'feat: hi'", ["Load commit"]),
+])
+def test_shell_mode_strips_wrappers_and_routes_by_tool(tmp_path: Path, key: str, cmd: str, expected: list[str]) -> None:
+    payload = {"session_id": "s-sh", "tool_name": "Bash", "tool_input": {key: cmd}}
+    done = run(tmp_path, payload, mode="shell")
+    assert done.returncode == 2
+    for phrase in expected:
+        assert phrase in done.stderr
+
+
+def test_shell_mode_ignores_git_log(tmp_path: Path) -> None:
+    payload = {"session_id": "s-git", "tool_name": "Bash", "tool_input": {"command": "git log -n 5 --oneline"}}
+    done = run(tmp_path, payload, mode="shell")
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_after_mode_fires_isolating_causes_on_second_consecutive_failure(tmp_path: Path) -> None:
+    fail_call = {"session_id": "s-af", "tool_name": "Bash", "tool_response": {"exit_code": 1, "stderr": "FAILED test_x"}}
+    ok_call = {"session_id": "s-af", "tool_name": "Bash", "tool_response": {"exit_code": 0, "stdout": "passed"}}
+
+    first = run(tmp_path, fail_call, mode="after")
+    assert (first.returncode, first.stdout) == (0, "")
+
+    passed = run(tmp_path, ok_call, mode="after")
+    assert (passed.returncode, passed.stdout) == (0, "")
+
+    red_again = run(tmp_path, fail_call, mode="after")
+    assert (red_again.returncode, red_again.stdout) == (0, "")
+
+    second = run(tmp_path, fail_call, mode="after")
+    assert second.returncode == 0
+    decision = json.loads(second.stdout)
+    assert decision["decision"] == "block"
+    assert "isolating-causes" in decision["reason"]
+
+    third = run(tmp_path, fail_call, mode="after")
+    assert (third.returncode, third.stdout) == (0, "")

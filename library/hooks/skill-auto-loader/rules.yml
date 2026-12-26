@@ -172,7 +172,7 @@ rules:
         pattern: '@\w+\.(?:get|post|put|patch|delete|route)\(|\b\w+\.(?:Get|Post|Put|Patch|Delete|Handle|HandleFunc|GET|POST|PUT|PATCH|DELETE)\(\s*"|\bRoute::(?:get|post|put|patch|delete)\(|\b(?:app|router)\.(?:get|post|put|patch|delete)\(\s*[''"`]/|^\s{2}/[\w/{}.-]*:\s*$'
         multiline: true
       - what: a paged or searched list
-        pattern: '\b(?:limit|offset|cursor|page_size|per_page|page_token|next_token)\b'
+        pattern: '(?:[?&]|Query\(|params\b[^:\n]*|args\b[^:\n]*|SELECT\b[^\n]*|\.\w+\([^)\n]*)\b(?:limit|offset|cursor|page_size|per_page|page_token|next_token)\b\s*=?|\b(?:page_size|per_page|page_token|next_token)\s*[:=]'
         ignore_case: true
     message: >-
       This edit adds {what} to {path}. Load http-design and scan its trigger table before
@@ -284,3 +284,136 @@ rules:
       last UI edit. Load proof-of-work (references/surfaces.md, Interactive UI), capture
       and inspect screenshots at 1920x1080 and 1280x720 with populated data, verify modal
       bounds and dark-theme controls, and run axe on opened states before ending the turn.
+
+  - id: code-structure-contract
+    skill: code-structure
+    when: edit
+    paths: *source_files
+    exclude_paths: *test_files
+    moves:
+      - what: a dry_run or quiet flag parameter
+        pattern: '\bdef\s+\w+\([^)]*\b(?:dry_run|quiet)\s*[:=]'
+    message: >-
+      This edit adds {what} to {path}. Load code-structure (references/contracts.md,
+      rule 7.6) before the edit: consider returning a plan instead of splitting behavior
+      with a mode flag. Then retry the edit. This check fires once per session.
+
+  - id: code-structure-private-patch
+    skill: code-structure
+    when: edit
+    paths:
+      - "**/tests/**"
+      - "**/test/**"
+      - "**/test_*"
+      - "**/*_test.*"
+    moves:
+      - what: a patch of a private name
+        pattern: '\bpatch\([^)]*\._[A-Za-z]|\bmonkeypatch\.setattr\([^)]*,\s*[''"]_[A-Za-z]'
+    message: >-
+      This edit adds {what} to {path}. Load code-structure (rule 5) before the edit:
+      prefer adding an explicit injection point instead of patching a private name.
+      Then retry the edit. This check fires once per session.
+
+  - id: path-ostler-book
+    skill: ostler-book
+    when: edit
+    paths:
+      - "**/services/**/*.md"
+      - "**/epics/**/story.md"
+    message: >-
+      This edit touches {path}. Load ostler-book before changing service books or story
+      claims so structure and cross-book links stay valid. Then retry the edit. This
+      check fires once per session.
+
+  - id: path-farrier-agent-library
+    skill: farrier-agent-library
+    when: edit
+    paths:
+      - "**/agents.yml"
+      - "**/packs/*.yml"
+    message: >-
+      This edit touches {path}. Load farrier-agent-library before changing agent or pack
+      configuration. Then retry the edit. This check fires once per session.
+
+  - id: tool-ostler-cli
+    skill: ostler-cli
+    when: shell
+    commands:
+      - '^\s*ostler\b'
+    message: >-
+      This command runs ostler. Load ostler-cli before driving ostler workflows. Then
+      retry the command. This check fires once per session.
+
+  - id: tool-ostler-book
+    skill: ostler-book
+    when: shell
+    commands:
+      - '^\s*ostler\s+(?:book|service|check)\b'
+    message: >-
+      This command checks or edits ostler books. Load ostler-book before proceeding.
+      Then retry the command. This check fires once per session.
+
+  - id: tool-farrier
+    skill: farrier-agent-library
+    when: shell
+    commands:
+      - '^\s*farrier\b'
+    message: >-
+      This command runs farrier. Load farrier-agent-library before modifying or
+      reinstalling packs and adapters. Then retry the command. This check fires once
+      per session.
+
+  - id: tool-paddock
+    skill: paddock
+    when: shell
+    commands:
+      - '^\s*paddock\b'
+    message: >-
+      This command runs paddock. Load paddock before running or scoring benchmark tasks.
+      Then retry the command. This check fires once per session.
+
+  - id: tool-groom
+    skill: groom-commands
+    when: shell
+    commands:
+      - '^\s*groom\b'
+    message: >-
+      This command runs groom. Load groom-commands before querying or acting on live
+      runs. Then retry the command. This check fires once per session.
+
+  - id: tool-workhorse
+    skill: workhorse-operate
+    when: shell
+    commands:
+      - '^\s*workhorse\b'
+    message: >-
+      This command runs workhorse. Load workhorse-operate before launching or tending
+      workflows. Then retry the command. This check fires once per session.
+
+  - id: tool-saddlebag
+    skill: saddlebag
+    when: shell
+    commands:
+      - '^\s*saddlebag\b'
+    message: >-
+      This command runs saddlebag. Load saddlebag before handling logins, secrets, or
+      guarded commands. Then retry the command. This check fires once per session.
+
+  - id: tool-git-commit
+    skill: commit
+    when: shell
+    commands:
+      - '\bgit\s+commit\b'
+    message: >-
+      This command commits changes. Load commit before staging or committing so each
+      commit stays scoped with a Conventional Commits subject. Then retry the command.
+      This check fires once per session.
+
+  - id: bug-isolating-causes
+    skill: isolating-causes
+    when: after
+    min_failures: 2
+    message: >-
+      {failures} consecutive shell commands failed. Load isolating-causes: state the
+      effect in one sentence and build one tight pass/fail repro before editing again.
+      This check fires once per session.
