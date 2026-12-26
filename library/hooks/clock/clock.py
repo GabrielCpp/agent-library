@@ -48,23 +48,33 @@ from hookkit.values import as_list, as_object, parse_json
 
 DEFAULT_MINUTES = 45
 MESSAGE = (
-    "Clock: {elapsed} since the request ({start}). {goal}Before this call, load self-reflect with the "
-    "Skill tool. Its purpose is {purpose}. Its topic is the work in hand: run the four linked whys "
-    "and name who would feel the change this work makes. "
+    "Clock: {elapsed} since the request ({start}). {goal}Before this call, load root-cause with the "
+    "Skill tool. Its purpose is {purpose}. Write the 3-step causal chain for the work in hand: "
+    "(1) what you observed, (2) the decision that caused it, and (3) how to prevent it. "
     "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
     "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
     "Load vet-proposal when the work in hand is something the request did not name. "
-    "{closing}{waited}Then retry the call."
+    "{closing}{churn}{waited}Then retry the call."
 )
 MESSAGE_INJECT = (
-    "Clock: {elapsed} since the request ({start}). {goal}Before your next step, load self-reflect. "
-    "Its purpose is {purpose}. Its topic is the work in hand: run the four linked whys "
-    "and name who would feel the change this work makes. "
+    "Clock: {elapsed} since the request ({start}). {goal}Before your next step, load root-cause. "
+    "Its purpose is {purpose}. Write the 3-step causal chain for the work in hand: "
+    "(1) what you observed, (2) the decision that caused it, and (3) how to prevent it. "
     "Load step-back when the same kind of attempt has repeated, when the next {interval} buy "
     "nothing new toward that purpose, or when a sub-task has outgrown the task it serves. "
     "Load vet-proposal when the work in hand is something the request did not name. "
-    "{closing}{waited}"
+    "{closing}{churn}{waited}"
 )
+CHURN_FAIL_MIN = 2
+CHURN_EDIT_MIN = 3
+CHURN_LINE = "Churn: {detail}. "
+FAIL_MARKER = re.compile(
+    r'"is_error"\s*:\s*true|Command exited with code [1-9]|Exit code [1-9]|Traceback \(most recent call last\)|AssertionError|\bFAILED\b|\bpanic:'
+)
+EDIT_TOOLS = frozenset({
+    "Edit", "MultiEdit", "Write", "apply_patch",
+    "edit_file", "write_file", "replace_file_content", "multi_replace_file_content", "write_to_file",
+})
 CLOSING_REQUEST = (
     "Then write one line: continue, cut scope, or stop and report. Stopping with the outcome "
     "delivered and the rest named is a finished turn. "
@@ -468,6 +478,48 @@ def human(seconds: float) -> str:
     return f"{hours} h {rest} min" if hours else f"{rest} min"
 
 
+def churn_detail(transcript: object, since: float) -> tuple[bool, str]:
+    failures = 0
+    edits: dict[str, int] = {}
+    for line, entry in entries(transcript):
+        stamp = entry.get("timestamp") or entry.get("created_at")
+        if isinstance(stamp, str):
+            try:
+                if parse_time(stamp) < since:
+                    continue
+            except ValueError:
+                pass
+        if entry.get("type") != "PLANNER_RESPONSE" and FAIL_MARKER.search(line):
+            failures += 1
+        blocks: list[dict[str, object]] = []
+        if entry.get("type") == "PLANNER_RESPONSE":
+            blocks = [item for item in as_list(entry.get("tool_calls")) if isinstance(item, dict)]
+        else:
+            message = as_object(entry.get("message")) or {}
+            blocks = [
+                item for item in as_list(message.get("content"))
+                if isinstance(item, dict) and item.get("type") == "tool_use"
+            ]
+        for block in blocks:
+            tool = str(block.get("name") or "")
+            if tool not in EDIT_TOOLS:
+                continue
+            args = as_object(block.get("args") or block.get("input")) or {}
+            raw = args.get("file_path") or args.get("Path") or args.get("TargetFile")
+            if isinstance(raw, str) and raw:
+                path = raw.strip('"')
+                edits[path] = edits.get(path, 0) + 1
+    top_path, top_count = max(edits.items(), key=lambda pair: pair[1], default=("", 0))
+    parts: list[str] = []
+    if failures >= CHURN_FAIL_MIN:
+        parts.append(f"{failures} failing tool outputs")
+    if top_count >= CHURN_EDIT_MIN:
+        parts.append(f"{top_count} edits to {Path(top_path).name}")
+    if not parts:
+        return False, ""
+    return True, CHURN_LINE.format(detail=", ".join(parts))
+
+
 def decide(call: dict[str, object], harness: str = "claude", *, inject: bool = False) -> str | None:
     session = call.get("session_id")
     if not isinstance(session, str) or not session:
@@ -492,7 +544,12 @@ def decide(call: dict[str, object], harness: str = "claude", *, inject: bool = F
     if number(state.get("request_ts")) != start:
         last = None
     elapsed = current - start
-    nudge = elapsed >= interval and (last is None or current - last >= interval)
+    due = elapsed >= interval and (last is None or current - last >= interval)
+    churning = False
+    churn = ""
+    if due and harness in ("claude", "antigravity"):
+        churning, churn = churn_detail(call.get("transcript_path"), last if last is not None else start)
+    nudge = due and (last is None or harness not in ("claude", "antigravity") or churning)
     if nudge:
         last = current
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -505,6 +562,7 @@ def decide(call: dict[str, object], harness: str = "claude", *, inject: bool = F
         purpose=GOAL_PURPOSE.format(path=goal) if goal else REQUEST_PURPOSE,
         goal=goal_line(goal, work) if goal and work else "",
         closing=CLOSING_GOAL if goal else CLOSING_REQUEST,
+        churn=churn,
         waited=waited,
         elapsed=human(elapsed),
         start=datetime.fromtimestamp(start).strftime("%H:%M"),

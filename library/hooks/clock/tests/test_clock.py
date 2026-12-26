@@ -69,7 +69,8 @@ def test_past_the_interval_blocks_with_the_elapsed_time(tmp_path: Path, transcri
 def test_the_nudge_routes_to_the_judging_skills(tmp_path: Path, transcript: Path) -> None:
     done = run(tmp_path, START + 50 * MIN, transcript)
     assert done.returncode == 2
-    assert "load self-reflect with the Skill tool. Its purpose is the user's request." in done.stderr
+    assert "load root-cause with the Skill tool. Its purpose is the user's request." in done.stderr
+    assert "Write the 3-step causal chain for the work in hand:" in done.stderr
     assert "Load step-back when the same kind of attempt has repeated" in done.stderr
     assert "Load vet-proposal when the work in hand is something the request did not name" in done.stderr
     assert done.stderr.rstrip().endswith("Then retry the call.")
@@ -86,10 +87,22 @@ def test_the_call_after_a_nudge_passes(tmp_path: Path, transcript: Path) -> None
     assert run(tmp_path, START + 50 * MIN + 1, transcript).returncode == 0
 
 
-def test_another_interval_later_blocks_again(tmp_path: Path, transcript: Path) -> None:
+def test_another_interval_later_blocks_again_on_churn(tmp_path: Path, transcript: Path) -> None:
     assert run(tmp_path, START + 50 * MIN, transcript).returncode == 2
+    write(transcript, [
+        user(START),
+        {"type": "user", "timestamp": stamp(START + 60 * MIN), "message": {"content": [{"type": "tool_result", "is_error": True, "content": "boom"}]}},
+        {"type": "user", "timestamp": stamp(START + 70 * MIN), "message": {"content": [{"type": "tool_result", "is_error": True, "content": "boom"}]}},
+    ])
     assert run(tmp_path, START + 94 * MIN, transcript).returncode == 0
-    assert run(tmp_path, START + 96 * MIN, transcript).returncode == 2
+    done = run(tmp_path, START + 96 * MIN, transcript)
+    assert done.returncode == 2
+    assert "Churn: 2 failing tool outputs." in done.stderr
+
+
+def test_no_repeat_nudge_without_churn(tmp_path: Path, transcript: Path) -> None:
+    assert run(tmp_path, START + 50 * MIN, transcript).returncode == 2
+    assert run(tmp_path, START + 96 * MIN, transcript).returncode == 0
 
 
 def test_a_new_human_prompt_resets(tmp_path: Path, transcript: Path) -> None:
