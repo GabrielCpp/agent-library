@@ -1,5 +1,5 @@
 ---
-description: Take a plan as the goal, cut a git worktree for it under the machine's configured worktree directory, branch there, and start implementing — leaving the current checkout untouched
+description: "Take a plan as the goal, cut a git worktree under the configured worktree directory, branch there, and drive the plan while leaving the current checkout untouched."
 ---
 
 # Implement a plan, on a branch, in its own worktree
@@ -99,28 +99,22 @@ From here on, **every** command runs in the worktree. Confirm it once
 under the original checkout by absolute path — it is the same repo, and nothing will
 warn you.
 
-## 5. Work the plan
+## 5. Drive the plan
 
-Implement it step by step, in the order you wrote down. As each concern becomes
-complete, commit it on this branch — one concern per commit, staged by explicit path,
-subject in the repo's convention. That is the commit procedure already resident in this
-repo's root instructions, and it applies here unchanged.
+Load {{ skill_link("drive-plan") }} and follow all six steps inside the new worktree:
+interrogate the plan against the live tree, lock slices and cases, build red to green, run
+fresh-context adversarial verification, run the bounded repair loop with fresh re-review, and
+cut the diff with boundary proof before handoff.
 
-Push the branch when the first commit lands, then keep pushing as you go. A branch that
-exists only in a worktree on one machine is invisible to review and to CI, and it dies
-with the machine. Push the way those instructions say to — over HTTPS with `gh` holding
-the credential, never the remote's `git@` URL, which is the human's SSH key and hangs on
-a passphrase prompt no agent can answer.
-
-Verify against the definition of done from step 1 — the real checks, not a plausible
-argument that it should work. When a step turns out to be blocked, finish everything
-that does not depend on it and say plainly which part you left and why.
+Commit each finished slice on this branch by explicit path under {{ skill_link("commit") }}.
+Push the branch when the first commit lands and keep pushing as you go, over HTTPS with `gh`
+holding the credential, never the remote's `git@` URL.
 
 ## 6. Hand back
 
-When the plan is done, report: the worktree path, the branch, whether it is pushed, what
-the gate says, and anything the plan asked for that you did not do. Leave the worktree in
-place — it is where the review happens. Removing it is the operator's call:
+Include the traceable handoff from {{ skill_link("drive-plan") }} step 6, plus the worktree
+path, the branch, and whether it is pushed. Leave the worktree in place for review. Removing
+it is the operator's call:
 
 ```bash
 git worktree remove <path>          # only when asked, and only if it is clean

@@ -1,5 +1,5 @@
 ---
-description: Take a plan as the goal and implement it right here — on the branch already checked out, in this checkout, with no worktree and no branch switch
+description: "Take a plan as the goal and implement it right here on the checked-out branch with no worktree and no branch switch."
 ---
 
 # Implement a plan, here, on the branch you are on
@@ -63,28 +63,19 @@ On the unmodified tree, now. A green baseline is what makes the first red result
 something. If the baseline is already red, say so and decide deliberately whether to
 proceed — you cannot otherwise tell your breakage from the one that was already there.
 
-## 4. Work the plan
+## 4. Drive the plan
 
-Implement it step by step, in the order you wrote down.
+Load {{ skill_link("drive-plan") }} and follow all six steps on this branch: interrogate the
+plan against the live tree, lock slices and cases, build red to green, run fresh-context
+adversarial verification, run the bounded repair loop with fresh re-review, and cut the diff
+with boundary proof before handoff.
 
-As each concern becomes complete, commit it on this branch — **one concern per commit,
-staged by explicit path**, subject in the repo's convention. Staging by path is not
-tidiness here; it is the only thing keeping a `git add -A` from sweeping up the
-uncommitted work you found in step 2. That is the commit procedure already resident in
-this repo's root instructions, and it applies here unchanged, including how to push:
-over HTTPS with `gh` holding the credential, never the remote's `git@` URL.
-
-Push as you go, right after each commit. A local commit is invisible to review and to
-CI, and it dies with the machine.
-
-Verify against the definition of done from step 1 — the real checks, not a plausible
-argument that it should work. When a step turns out to be blocked, finish everything
-that does not depend on it and say plainly which part you left and why.
+When committing green slices on this branch, stage by explicit path under {{ skill_link("commit") }}.
+Staging by explicit path keeps `git add -A` from sweeping up the uncommitted work from step 2.
+Push over HTTPS with `gh` holding the credential, never the remote's `git@` URL.
 
 ## 5. Hand back
 
-When the plan is done, report: the branch, the commits you landed, whether they are
-pushed, what the gate says, and anything the plan asked for that you did not do. Report
-separately anything still uncommitted in the tree, saying which of it is yours — after
-working in place, that distinction is the operator's next decision and only you can
-still make it.
+Include the traceable handoff from {{ skill_link("drive-plan") }} step 6, plus the branch,
+the commits landed, whether they are pushed, and any uncommitted files remaining in the tree
+with which ones are yours.

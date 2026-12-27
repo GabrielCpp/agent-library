@@ -63,8 +63,8 @@ description: "The personal rules every coding agent follows on this machine."
 - Before work with real choices, run the method that answers the question.
   Routing: why → isolating-causes. Fix reaches the origin → root-cause. Should
   this exist → vet-proposal. No plan → brainstorm. Open
-  branches → grill. Design across modules → decompose. Behaviour a person meets
-  → self-grill. UI change → ui, proof-of-work.
+  branches → grill. Written plan → drive-plan. Design across modules → decompose.
+  Behaviour a person meets → self-grill. UI change → ui, proof-of-work.
   Three failed attempts or a line past its worth → step-back.
 - Before the first edit, write the ledger: one line per part the request needs,
   reading the request as the whole it names. "All callers" is every caller a
