@@ -574,3 +574,73 @@ def test_inject_mode_caps_idle_gaps_and_warns_once_at_twice_worth(tmp_path: Path
 
     quiet = run(tmp_path, START + 4 * 60 * MIN + 3 * MIN, path, harness="antigravity", inject=True)
     assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, "", "")
+
+
+def test_compactions_and_task_notifications_do_not_reset_nudge_or_drop_goal_spend(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "Worth: 2 h\n")
+    assert run(tmp_path, START + MIN, path).returncode == 0
+    write(path, [
+        user(START),
+        skill_use("pursue-goal", START + 1),
+        touch(str(goal), START + 2),
+        user(START + 15 * MIN, "<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>"),
+        user(START + 30 * MIN, "This session is being continued from a previous conversation.", isCompactSummary=True, isVisibleInTranscriptOnly=True),
+        user(START + 40 * MIN, [{"type": "text", "text": "[Request interrupted by user for tool use]"}]),
+    ])
+    # 50 min after original request: nudge MUST fire (not reset by synthetic entries)
+    # and goal spend MUST include the full 49 min across compactions/notifications.
+    nudge = run(tmp_path, START + 50 * MIN, path)
+    assert nudge.returncode == 2
+    assert "Clock: 50 min since the request" in nudge.stderr
+    assert "has taken 49 min of work" in nudge.stderr
+    # 62 min after request (61 min of goal work): half-worth checkpoint MUST fire.
+    half = run(tmp_path, START + 62 * MIN, path)
+    assert half.returncode == 2
+    assert "Goal clock: 1 h 1 min of work" in half.stderr
+    assert "half of it is spent" in half.stderr
+
+
+def test_goal_spend_carries_across_machines_via_goal_folder_ledger(tmp_path: Path) -> None:
+    machine_a = tmp_path / "machine_a"
+    machine_b = tmp_path / "machine_b"
+    machine_a.mkdir()
+    machine_b.mkdir()
+    goal_dir = tmp_path / "synced_notes" / "my-goal"
+    goal_dir.mkdir(parents=True)
+    goal = goal_dir / "GOAL.md"
+    goal.write_text("Worth: 2 h\n", encoding="utf-8")
+
+    # Machine A logs 40 min of work in session s1.
+    t_a = write(machine_a / "a.jsonl", [user(START), skill_use("pursue-goal", START + 1), touch(str(goal), START + 2)])
+    assert run(machine_a, START + MIN, t_a, session="s1").returncode == 0
+    assert run(machine_a, START + 41 * MIN, t_a, session="s1").returncode == 0
+    assert (goal_dir / ".clock.json").is_file()
+
+    # Copy goal folder to a different path to simulate a second machine with fresh state dir and different absolute path.
+    moved_dir = machine_b / "other_mount" / "my-goal"
+    moved_dir.mkdir(parents=True)
+    for item in goal_dir.iterdir():
+        (moved_dir / item.name).write_bytes(item.read_bytes())
+    moved_goal = moved_dir / "GOAL.md"
+
+    day = 24 * 60 * MIN
+    t_b = write(machine_b / "b.jsonl", [user(START + day), skill_use("pursue-goal", START + day + 1), touch(str(moved_goal), START + day + 2)])
+    assert run(machine_b, START + day + MIN, t_b, session="s2").returncode == 0
+    # 21 more min on Machine B -> total 61 min -> half of 2 h worth MUST fire!
+    done = run(machine_b, START + day + 22 * MIN, t_b, session="s2")
+    assert done.returncode == 2
+    assert "Goal clock: 1 h 1 min of work" in done.stderr
+    assert "across 2 sessions" in done.stderr
+    assert "half of it is spent" in done.stderr
+
+
+def test_read_only_goal_folder_still_tracks_spend_locally(tmp_path: Path) -> None:
+    goal, path = goal_session(tmp_path, "a", "Worth: 2 h\n")
+    goal.parent.chmod(0o555)
+    try:
+        assert run(tmp_path, START + MIN, path).returncode == 0
+        done = run(tmp_path, START + 62 * MIN, path)
+        assert done.returncode == 2
+        assert "Goal clock: 1 h 1 min of work" in done.stderr
+    finally:
+        goal.parent.chmod(0o755)

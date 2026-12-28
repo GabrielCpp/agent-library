@@ -16,7 +16,8 @@ is ``$CLOCK_HOOK_MINUTES``, default 45. In a Claude session that loaded pursue-g
 message names the newest ``GOAL.md`` the session touched as the purpose self-reflect tests. ``$CLOCK_HOOK_NOW`` overrides the clock in epoch seconds.
 
 That session also runs the goal clock. The hook adds the time between two calls of one request
-to the goal's work, in ``goals/`` of the state folder, so the total outlives the session. A line
+to the goal's work, in ``goals/`` of the state folder and mirrored in ``.clock.json`` beside
+``GOAL.md`` when writable, so the total outlives the session and carries across machines. A line
 ``Worth: <n> h`` or ``Worth: <n> min`` in ``GOAL.md`` is the work the operator accepts for the
 goal. At half the worth and at the whole of it the hook blocks one call with the work so far,
 the first and the latest bullet of ``## Figure``, the last bullet of ``## Forecasts`` and the
@@ -202,13 +203,15 @@ def account(
     folder = state_dir() / "goals"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{hashlib.sha256(str(goal).encode()).hexdigest()[:16]}.json"
+    portable_path = goal.parent / ".clock.json"
     with open(path.with_suffix(".lock"), "w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        kept = load(path)
-        ticks = as_object(kept.get("ticks")) or {}
+        local = load(path)
+        portable = load(portable_path)
+        ticks = {**(as_object(portable.get("ticks")) or {}), **(as_object(local.get("ticks")) or {})}
         last = as_object(ticks.get(session)) or {}
         at = number(last.get("at"))
-        spent = number(kept.get("spent")) or 0.0
+        spent = max(number(local.get("spent")) or 0.0, number(portable.get("spent")) or 0.0)
         if at is not None and number(last.get("request")) == start and current > at:
             held = number(last.get("limit"))
             delta = current - at
@@ -219,9 +222,18 @@ def account(
             spent += delta
         ticks[session] = {"at": current, "request": start, "limit": limit}
         worth = worth_of(text)
-        raises = int(number(kept.get("raises")) or 0)
-        passed = number(kept.get("passed")) or 0.0
-        before = number(kept.get("worth"))
+        raises = max(int(number(local.get("raises")) or 0), int(number(portable.get("raises")) or 0))
+        local_worth = number(local.get("worth"))
+        portable_worth = number(portable.get("worth"))
+        local_passed = number(local.get("passed")) or 0.0
+        portable_passed = number(portable.get("passed")) or 0.0
+        if local_worth == worth and portable_worth != worth:
+            before, passed = local_worth, local_passed
+        elif portable_worth == worth and local_worth != worth:
+            before, passed = portable_worth, portable_passed
+        else:
+            before = local_worth if local_worth is not None else portable_worth
+            passed = max(local_passed, portable_passed)
         if worth != before:
             if worth is not None and before is not None and worth > before:
                 raises += 1
@@ -240,9 +252,15 @@ def account(
                 due, passed = "all", FULL
             elif share >= HALF and passed < HALF:
                 due, passed = "half", HALF
-        first = number(kept.get("first")) or current
-        path.write_text(json.dumps({"goal": str(goal), "first": first, "spent": spent, "ticks": ticks,
-                                    "worth": worth, "raises": raises, "passed": passed}), encoding="utf-8")
+        first_seen = [t for t in (number(local.get("first")), number(portable.get("first"))) if t is not None]
+        first = min(first_seen) if first_seen else current
+        payload = json.dumps({"goal": str(goal), "first": first, "spent": spent, "ticks": ticks,
+                              "worth": worth, "raises": raises, "passed": passed})
+        path.write_text(payload, encoding="utf-8")
+        try:
+            portable_path.write_text(payload, encoding="utf-8")
+        except OSError:
+            pass
     figures = bullets(text, "Figure")
     forecasts = bullets(text, "Forecasts")
     return {
