@@ -270,3 +270,244 @@ def test_bets_md_change_resets_stale_limit(tmp_path: Path) -> None:
     run(tmp_path, entries)
     (goal.parent / "BETS.md").write_text("# Bets\n\n- Bet 1 ended.\n", encoding="utf-8")
     assert run(tmp_path, entries) is not None
+
+
+def test_duplicate_bet_heading_uses_the_last_bet_section(tmp_path: Path) -> None:
+    tracks = (
+        "## Bet\n\nOld closed bet.\n- Tracks: 3 of 3\n\n"
+        "## Bet (Bet 60)\n\nNew active bet.\n- Tracks: 0 of 2\n\n"
+        "## Open tracks\n\n- T1. Run the new check\n"
+    )
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks=tracks)))
+    assert held is not None and held["decision"] == "block"
+    assert 'top open track is: "T1. Run the new check"' in held["reason"]
+
+
+def test_duplicate_bet_heading_with_empty_last_bet_returns_no_bet(tmp_path: Path) -> None:
+    tracks = (
+        "## Bet\n\nOld closed bet.\n- Tracks: 3 of 3\n\n"
+        "## Bet\n\n## Open tracks\n\n- T1. Stray track\n"
+    )
+    held = run(tmp_path, pursuing(folder(tmp_path, tracks=tracks)))
+    assert held is not None and "has no `## Bet`" in held["reason"]
+
+
+def test_three_ended_bets_without_moving_figure_triggers_plateau_then_releases(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T1. Try A\n\n## Spent bets\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None
+
+    # End 3 bets while Figure only changes date, not value.
+    spent_lines: list[str] = []
+    for n in (1, 2, 3):
+        spent_lines.append(f"- Bet {n}: 0/10 wins, failed.")
+        (goal.parent / "GOAL.md").write_text(
+            f"# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n- 2026-12-2{n}: 0/10 wins\n",
+            encoding="utf-8",
+        )
+        (goal.parent / "TRACKS.md").write_text(
+            f"## Bet\n\nBet {n + 1}.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T{n + 1}. Try next\n\n"
+            "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+            encoding="utf-8",
+        )
+        out = run(tmp_path, entries)
+        if n < 3:
+            assert out is not None and f'top open track is: "T{n + 1}. Try next"' in out["reason"]
+        else:
+            assert out is not None and "has not moved `## Figure`" in out["reason"]
+            assert "3 ended bets" in out["reason"]
+
+    # Next stop without moving Figure or writing Open question releases the turn.
+    (goal.parent / "TRIED.md").write_text("- Still flat\n", encoding="utf-8")
+    assert run(tmp_path, entries) is None
+
+
+def test_moving_figure_resets_plateau_counter_and_warning(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T1. Try A\n\n## Spent bets\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None
+
+    spent_lines = [f"- Bet {n}: flat." for n in (1, 2, 3)]
+    (goal.parent / "TRACKS.md").write_text(
+        "## Bet\n\nBet 4.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T4. Try D\n\n"
+        "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+        encoding="utf-8",
+    )
+    warned = run(tmp_path, entries)
+    assert warned is not None and "has not moved `## Figure`" in warned["reason"]
+
+    # Now Figure improves -> plateau clears and steering resumes normally.
+    (goal.parent / "GOAL.md").write_text(
+        "# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n- 2026-12-24: 3/10 wins\n",
+        encoding="utf-8",
+    )
+    resumed = run(tmp_path, entries)
+    assert resumed is not None and 'top open track is: "T4. Try D"' in resumed["reason"]
+
+
+def test_five_doc_churn_stops_without_track_advance_triggers_plateau_then_releases(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T1. Stuck track\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None  # initial stop
+
+    for i in range(1, 6):
+        (goal.parent / "TRIED.md").write_text(f"- Churn edit {i}\n", encoding="utf-8")
+        out = run(tmp_path, entries)
+        if i < 5:
+            assert out is not None and 'top open track is: "T1. Stuck track"' in out["reason"]
+        else:
+            assert out is not None and "has not moved `## Figure`" in out["reason"]
+            assert "5 stops" in out["reason"]
+
+    (goal.parent / "TRIED.md").write_text("- Churn edit 6\n", encoding="utf-8")
+    assert run(tmp_path, entries) is None
+
+
+def test_advancing_tracks_across_a_bet_does_not_trigger_churn_plateau(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 8\n\n## Open tracks\n\n- T1. Step 1\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None
+
+    for n in range(2, 8):
+        (goal.parent / "TRACKS.md").write_text(
+            f"## Bet\n\nBet 1.\n- Tracks: {n - 1} of 8\n\n## Open tracks\n\n- T{n}. Step {n}\n",
+            encoding="utf-8",
+        )
+        out = run(tmp_path, entries)
+        assert out is not None
+        assert "has not moved `## Figure`" not in out["reason"]
+        assert f'top open track is: "T{n}. Step {n}"' in out["reason"]
+
+
+def test_delivery_mode_is_unaffected_by_improve_plateau_guard(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\nMode: delivery\n",
+        tracks="## Open tracks\n\n- S1. Build feature\n",
+    )
+    entries = pursuing(goal)
+    for i in range(7):
+        (goal.parent / "TRIED.md").write_text(f"- Note {i}\n", encoding="utf-8")
+        out = run(tmp_path, entries)
+        assert out is not None and 'top open track is: "S1. Build feature"' in out["reason"]
+
+
+def test_open_question_after_plateau_warning_clears_plateau_state_on_resume(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T1. Try A\n\n## Spent bets\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None
+
+    spent_lines = [f"- Bet {n}: flat." for n in (1, 2, 3)]
+    (goal.parent / "TRACKS.md").write_text(
+        "## Bet\n\nBet 4.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T4. Try D\n\n"
+        "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+        encoding="utf-8",
+    )
+    warned = run(tmp_path, entries)
+    assert warned is not None and "has not moved `## Figure`" in warned["reason"]
+
+    # Agent obeys the plateau warning: writes ## Open question and ends the turn.
+    (goal.parent / "GOAL.md").write_text(
+        "# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n\n## Open question\n\nSwitch to mechanism B?\n",
+        encoding="utf-8",
+    )
+    assert run(tmp_path, entries) is None
+
+    # Operator answers in the same session; agent clears ## Open question and starts Bet 5.
+    (goal.parent / "GOAL.md").write_text(
+        "# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n\n## Open question\n",
+        encoding="utf-8",
+    )
+    (goal.parent / "TRACKS.md").write_text(
+        "## Bet\n\nBet 5.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T5. Build mechanism B\n\n"
+        "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+        encoding="utf-8",
+    )
+    resumed = run(tmp_path, entries)
+    assert resumed is not None and 'top open track is: "T5. Build mechanism B"' in resumed["reason"]
+
+
+def test_plateau_release_syncs_seen_spent_so_resumed_session_starts_at_zero_flat_bets(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T1. Try A\n\n## Spent bets\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None
+
+    # Trigger 3-bet plateau warning.
+    spent_lines = [f"- Bet {n}: flat." for n in (1, 2, 3)]
+    (goal.parent / "TRACKS.md").write_text(
+        "## Bet\n\nBet 4.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T4. Try D\n\n"
+        "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+        encoding="utf-8",
+    )
+    warned = run(tmp_path, entries)
+    assert warned is not None and "has not moved `## Figure`" in warned["reason"]
+
+    # Agent wraps up Bet 4 into ## Spent bets and hits the release stop.
+    spent_lines.append("- Bet 4: flat.")
+    (goal.parent / "TRACKS.md").write_text(
+        "## Bet\n\nBet 5.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T5. Try E\n\n"
+        "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+        encoding="utf-8",
+    )
+    assert run(tmp_path, entries) is None
+
+    # Operator resumes the same session; ending only 2 new bets (Bet 5, Bet 6) must NOT trigger 3-bet plateau.
+    for n in (5, 6):
+        spent_lines.append(f"- Bet {n}: flat.")
+        (goal.parent / "TRACKS.md").write_text(
+            f"## Bet\n\nBet {n + 1}.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T{n + 1}. Try next\n\n"
+            "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+            encoding="utf-8",
+        )
+        out = run(tmp_path, entries)
+        assert out is not None and f'top open track is: "T{n + 1}. Try next"' in out["reason"]
+
+
+def test_plateau_release_without_folder_edit_resets_stale_count_for_resume(tmp_path: Path) -> None:
+    goal = folder(
+        tmp_path,
+        goal="# Goal\n\n## Figure\n\n- 2026-12-20: 0/10 wins\n",
+        tracks="## Bet\n\nBet 1.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T1. Try A\n\n## Spent bets\n",
+    )
+    entries = pursuing(goal)
+    assert run(tmp_path, entries) is not None
+
+    spent_lines = [f"- Bet {n}: flat." for n in (1, 2, 3)]
+    (goal.parent / "TRACKS.md").write_text(
+        "## Bet\n\nBet 4.\n- Tracks: 0 of 2\n\n## Open tracks\n\n- T4. Try D\n\n"
+        "## Spent bets\n\n" + "\n".join(spent_lines) + "\n",
+        encoding="utf-8",
+    )
+    warned = run(tmp_path, entries)
+    assert warned is not None and "has not moved `## Figure`" in warned["reason"]
+
+    # Next stop with folder unchanged releases on plateau_warned.
+    assert run(tmp_path, entries) is None
+
+    # Operator resumes the same session; first stop before editing goal docs should still hold.
+    resumed = run(tmp_path, entries)
+    assert resumed is not None and 'top open track is: "T4. Try D"' in resumed["reason"]

@@ -16,9 +16,10 @@ from the folder's files, never from the reply:
 - Otherwise the bet has no track: the turn holds, asking for tracks, a new bet or a question.
 
 The third stop in a row with the goal folder unchanged ends the turn, so a run that cannot act
-is never trapped. State lives in
-``$GOAL_STEER_STATE_DIR``, else ``~/.local/state/goal-steer``. ``GOAL_STEER_OFF=1`` disables the
-hook. Any failure lets the turn end.
+is never trapped. In Improve mode, ending three bets or churning through five stops without
+moving ``## Figure`` triggers one plateau warning and then releases on the next flat stop.
+State lives in ``$GOAL_STEER_STATE_DIR``, else ``~/.local/state/goal-steer``. ``GOAL_STEER_OFF=1``
+disables the hook. Any failure lets the turn end.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ import sys
 from pathlib import Path
 
 from hookkit.cli import answer_stop
-from hookkit.goal import GoalTrail, bullets, section
+from hookkit.goal import GoalTrail, bullets, section, sections
 from hookkit.state import state_dir as kept_state_dir
 from hookkit.transcript import entries
 from hookkit.values import as_list, as_object, parse_json
@@ -45,7 +46,17 @@ ENDED = re.compile(
 LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully",
                    '{"success":true,"message":"Resuming agent')
 STALE_LIMIT = 3
+PLATEAU_BETS = 3
+CHURN_LIMIT = 5
 FILES = ("GOAL.md", "TRACKS.md", "TRIED.md", "PROFILE.md", "BETS.md")
+FIGURE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\S+)?\s*[:—–-]\s*")
+PLATEAU = (
+    "The goal in {goal} has not moved `## Figure` across {cause}. Stop opening more local "
+    "variants and step back. Either prove a missing mechanism at a smaller boundary, or write "
+    "under `## Open question` in GOAL.md what failed, the current figure, and the options for "
+    "the operator — then end the turn. A further stop without moving `## Figure` will release "
+    "the turn."
+)
 WORK_TRACK = (
     "The goal in {goal} is not met and its top open track is: \"{track}\". Work it now. "
     "Before you start, check it against the means in GOAL.md: a track that reaches the use cases "
@@ -151,18 +162,66 @@ def fingerprint(folder: Path) -> str:
     return "|".join(parts)
 
 
-def held(session: str, folder: Path) -> bool:
-    path = state_dir() / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', session)}.json"
+def figure_mark(goal_text: str) -> str:
+    readings = [item for item in bullets(goal_text, "Figure") if not PLACEHOLDER_LINE.match(item.strip())]
+    if not readings:
+        return ""
+    return FIGURE_DATE.sub("", readings[-1].strip()).strip()
+
+
+def spent_bets(tracks_text: str) -> list[str]:
+    return [item.strip() for item in bullets(tracks_text, "Spent bets") if not PLACEHOLDER_LINE.match(item.strip())]
+
+
+def load_state(path: Path) -> dict[str, object]:
     try:
-        state = as_object(parse_json(path.read_text(encoding="utf-8"))) or {}
+        return as_object(parse_json(path.read_text(encoding="utf-8"))) or {}
     except (OSError, ValueError):
-        state = {}
-    mark = fingerprint(folder)
-    count = state.get("count")
-    stale = count + 1 if state.get("mark") == mark and isinstance(count, int) else 0
+        return {}
+
+
+def save_state(path: Path, state: dict[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"mark": mark, "count": stale}), encoding="utf-8")
-    return stale < STALE_LIMIT - 1
+    path.write_text(json.dumps(state), encoding="utf-8")
+
+
+def reset_state(
+    goal: Path,
+    mark: str,
+    figure: str,
+    spent: list[str],
+    track: str | None,
+) -> dict[str, object]:
+    return {
+        "mark": mark,
+        "count": 0,
+        "goal": str(goal),
+        "figure": figure,
+        "seen_spent": spent,
+        "flat_bets": 0,
+        "churn": 0,
+        "track": track,
+        "plateau_warned": False,
+    }
+
+
+def classify(goal: Path, goal_text: str, tracks: str) -> tuple[str, str | None, str]:
+    if DELIVERY_MODE.search(goal_text):
+        track = top_track(tracks)
+        if track:
+            return "delivery_track", track, WORK_TRACK.format(goal=goal, track=track)
+        return "delivery_done", None, DELIVERY_DONE.format(goal=goal)
+    bets = sections(tracks, "Bet")
+    bet = bets[-1] if bets else None
+    if not has_content(bet):
+        return "no_bet", None, NO_BET.format(goal=goal)
+    count = COUNT.search(bet)
+    if count and int(count.group(1)) >= int(count.group(2)):
+        return "spent_bet", None, SPENT_BET.format(goal=goal, ended=count.group(1), allowed=count.group(2))
+    track = top_track(tracks)
+    if track:
+        return "work_track", track, WORK_TRACK.format(goal=goal, track=track)
+    return "no_track", None, NO_TRACK.format(goal=goal)
 
 
 def verdict(call: dict[str, object]) -> dict[str, str] | None:
@@ -175,33 +234,71 @@ def verdict(call: dict[str, object]) -> dict[str, str] | None:
     if goal is None or running or not isinstance(session, str) or not session:
         return None
     text = goal.read_text(encoding="utf-8")
+    try:
+        tracks = (goal.parent / "TRACKS.md").read_text(encoding="utf-8")
+    except OSError:
+        tracks = ""
+    path = state_dir() / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', session)}.json"
+    mark = fingerprint(goal.parent)
     if (
         section(text, "Met") is not None
         or is_ready_for_review(section(text, "Ready for review"))
         or has_content(section(text, "Open question"))
     ):
+        if path.exists():
+            if DELIVERY_MODE.search(text):
+                save_state(path, {"mark": mark, "count": 0})
+            else:
+                save_state(path, reset_state(goal, mark, figure_mark(text), spent_bets(tracks), top_track(tracks)))
         return None
-    if not held(session, goal.parent):
+    kind, track, reason = classify(goal, text, tracks)
+    state = load_state(path)
+    count = state.get("count")
+    folder_changed = state.get("mark") != mark
+    stale = 0 if folder_changed or not isinstance(count, int) else count + 1
+    state["mark"] = mark
+    state["count"] = stale
+    if stale >= STALE_LIMIT - 1:
+        save_state(path, state)
         return None
-    return {"decision": "block", "reason": steer(goal, text)}
-
-
-def steer(goal: Path, goal_text: str = "") -> str:
-    try:
-        tracks = (goal.parent / "TRACKS.md").read_text(encoding="utf-8")
-    except OSError:
-        tracks = ""
-    if DELIVERY_MODE.search(goal_text):
-        track = top_track(tracks)
-        return WORK_TRACK.format(goal=goal, track=track) if track else DELIVERY_DONE.format(goal=goal)
-    bet = section(tracks, "Bet")
-    if not has_content(bet):
-        return NO_BET.format(goal=goal)
-    count = COUNT.search(bet)
-    if count and int(count.group(1)) >= int(count.group(2)):
-        return SPENT_BET.format(goal=goal, ended=count.group(1), allowed=count.group(2))
-    track = top_track(tracks)
-    return WORK_TRACK.format(goal=goal, track=track) if track else NO_TRACK.format(goal=goal)
+    if DELIVERY_MODE.search(text):
+        save_state(path, {"mark": mark, "count": stale})
+        return {"decision": "block", "reason": reason}
+    fig = figure_mark(text)
+    spent = spent_bets(tracks)
+    if "figure" not in state or state.get("goal") != str(goal) or fig != state.get("figure"):
+        fresh = reset_state(goal, mark, fig, spent, track)
+        fresh["count"] = stale
+        save_state(path, fresh)
+        return {"decision": "block", "reason": reason}
+    if state.get("plateau_warned") is True:
+        save_state(path, reset_state(goal, mark, fig, spent, track))
+        return None
+    seen = [item for item in as_list(state.get("seen_spent")) if isinstance(item, str)]
+    seen_set = set(seen)
+    new_spent = [item for item in spent if item not in seen_set]
+    seen.extend(new_spent)
+    flat_bets = (state.get("flat_bets") if isinstance(state.get("flat_bets"), int) else 0) + len(new_spent)
+    churn = state.get("churn") if isinstance(state.get("churn"), int) else 0
+    if folder_changed:
+        if kind == "work_track" and track != state.get("track"):
+            churn = 0
+        else:
+            churn += 1
+    state.update(seen_spent=seen, flat_bets=flat_bets, churn=churn, track=track)
+    if flat_bets >= PLATEAU_BETS:
+        state["plateau_warned"] = True
+        save_state(path, state)
+        return {"decision": "block", "reason": PLATEAU.format(goal=goal, cause=f"{flat_bets} ended bets")}
+    if churn >= CHURN_LIMIT:
+        state["plateau_warned"] = True
+        save_state(path, state)
+        return {
+            "decision": "block",
+            "reason": PLATEAU.format(goal=goal, cause=f"{churn} stops without advancing a track"),
+        }
+    save_state(path, state)
+    return {"decision": "block", "reason": reason}
 
 
 def main() -> int:
