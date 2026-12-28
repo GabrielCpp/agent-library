@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from hookkit.cli import answer_stop, harness
-from hookkit.goal import GoalTrail
+from hookkit.goal import GoalTrail, sections
 from hookkit.state import state_dir
 from hookkit.transcript import entries, is_human_prompt
 
@@ -47,12 +47,33 @@ def test_entries_of_a_missing_transcript_are_none(transcript_path: object) -> No
         ({"type": "user", "message": {"content": [{"type": "tool_result"}]}}, False),
         ({"type": "user", "message": {"content": []}}, False),
         ({"type": "user", "isMeta": True, "message": {"content": "note"}}, False),
+        ({"type": "user", "isCompactSummary": True, "message": {"content": "This session is being continued from a previous conversation."}}, False),
+        ({"type": "user", "isVisibleInTranscriptOnly": True, "message": {"content": "summary"}}, False),
+        ({"type": "user", "message": {"content": "<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>"}}, False),
+        ({"type": "user", "message": {"content": "<system-reminder>remember this</system-reminder>"}}, False),
+        ({"type": "user", "message": {"content": "<bash-stdout>ok</bash-stdout><bash-stderr></bash-stderr>"}}, False),
+        ({"type": "user", "message": {"content": "<local-command-stdout>ok</local-command-stdout>"}}, False),
+        ({"type": "user", "message": {"content": "<local-command-caveat>caveat</local-command-caveat>"}}, False),
+        ({"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}}, False),
+        ({"type": "user", "message": {"content": "This session is being continued from a previous conversation that ran out of context."}}, False),
+        ({"type": "user", "promptSource": "system", "origin": {"kind": "task-notification"}, "message": {"content": 'Background agent "x" was stopped by the user.'}}, False),
+        ({"type": "user", "origin": {"kind": "peer", "handback": True}, "message": {"content": "Subagent report."}}, False),
+        ({"type": "user", "promptSource": "typed", "origin": {"kind": "human"}, "message": {"content": "fix it"}}, True),
+        ({"type": "user", "message": {"content": "<command-name>/pursue-goal</command-name>"}}, True),
+        ({"type": "user", "message": {"content": "<command-message>step-back</command-message>"}}, True),
+        ({"type": "user", "message": {"content": "<bash-input>git status</bash-input>"}}, True),
         ({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "fix it"}, True),
         ({"type": "assistant", "message": {"content": "done"}}, False),
     ],
 )
 def test_a_human_prompt_is_what_a_person_typed(entry: dict[str, object], human: bool) -> None:
     assert is_human_prompt(entry) is human
+
+
+def test_sections_returns_every_matching_heading_in_order() -> None:
+    text = "## Bet\n\nClosed bet.\n\n## Bet (Bet 2)\n\nActive bet.\n\n## Open tracks\n\n- T1\n"
+    assert sections(text, "Bet") == ["Closed bet.", "Active bet."]
+    assert sections(text, "Missing") == []
 
 
 def goal_call(path: Path) -> dict[str, object]:

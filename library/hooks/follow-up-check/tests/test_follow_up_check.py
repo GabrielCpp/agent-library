@@ -212,3 +212,13 @@ def test_antigravity_follow_up_holds_after_whole_first_read_or_slash(tmp_path: P
 def test_antigravity_only_reply_after_latest_user_input_counts(tmp_path: Path) -> None:
     entries = [agy_user("one"), agy_reply("Want me to add tests?"), agy_user("no, fix it"), agy_reply("Fixed.")]
     assert held(run(tmp_path, entries)) is None
+
+
+def test_synthetic_harness_user_entries_do_not_clear_the_last_reply(tmp_path: Path) -> None:
+    entries = [
+        user("fix it"),
+        reply("Fixed.\n\nWant me to add tests too?"),
+        user("<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>"),
+        {"type": "user", "isCompactSummary": True, "message": {"role": "user", "content": "This session is being continued from a previous conversation."}},
+    ]
+    assert held(run(tmp_path, entries)) is not None

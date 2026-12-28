@@ -77,10 +77,18 @@ class GoalTrail:
         return path if path and path.is_file() else None
 
 
+def sections(text: str, heading: str) -> list[str]:
+    """Every body under a `## heading` of *text*, in order."""
+    return [
+        match.group(1).strip()
+        for match in re.finditer(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    ]
+
+
 def section(text: str, heading: str) -> str | None:
     """The body under the `## heading` of *text*, None when the heading is missing."""
-    match = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
-    return match.group(1).strip() if match else None
+    found = sections(text, heading)
+    return found[0] if found else None
 
 
 def bullets(text: str, heading: str) -> list[str]:
