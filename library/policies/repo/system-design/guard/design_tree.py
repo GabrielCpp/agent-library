@@ -418,6 +418,23 @@ def _is_group_index(root: Path, path: Path) -> bool:
     return len(parts) in (2, 3) and parts[-2] != "manuals" and parts[-1] == "index.md"
 
 
+def _is_technical_spec(root: Path, path: Path) -> bool:
+    """True for promoted milestone `target/systems/` specs carrying YAML `kind: technical` frontmatter."""
+    parts = path.resolve().relative_to(root.resolve()).parts if path.resolve().is_relative_to(root.resolve()) else ()
+    if len(parts) < 2 or path.suffix != ".md":
+        return False
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return False
+    for line in lines[1:25]:
+        stripped = line.strip()
+        if stripped == "---":
+            return False
+        if stripped == "kind: technical":
+            return True
+    return False
+
+
 def _cited(line: str) -> list[str]:
     match = DEFINITION.match(line)
     text = match.group(2) if match else ANCHOR.sub("", LIST_MARK.sub("", line))
@@ -576,7 +593,7 @@ def parse_tree(root: Path) -> Tree:
     nodes: dict[str, Node] = {}
     findings: list[str] = []
     for path in sorted(root.rglob("*.md")):
-        if _is_manual(root, path) or _is_group_index(root, path):
+        if _is_manual(root, path) or _is_group_index(root, path) or _is_technical_spec(root, path):
             continue
         node, found = parse_node(root, path, path.read_text(encoding="utf-8"))
         nodes[node.name] = node

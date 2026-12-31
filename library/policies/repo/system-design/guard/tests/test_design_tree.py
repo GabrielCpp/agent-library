@@ -210,6 +210,16 @@ def test_a_header_line_outside_the_keys_is_refused(tree: Path) -> None:
     assert "ostler.md:2: a page starts at its `# ` heading" in out
 
 
+def test_promoted_technical_spec_coexists_with_design_tree(tree: Path) -> None:
+    spec_dir = tree / "matching"
+    spec_dir.mkdir(parents=True, exist_ok=True)
+    (spec_dir / "ranker.md").write_text(
+        "---\ndate: 2026-12-31\nstatus: active\nkind: technical\n---\n\n# Ranker\n\nScores items.\n",
+        encoding="utf-8",
+    )
+    assert run("check", str(tree)).returncode == 0
+
+
 def test_an_acronym_after_the_first_word_is_a_concept(tree: Path) -> None:
     (tree / "ostler.md").write_text(
         page(
