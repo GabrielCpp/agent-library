@@ -511,3 +511,53 @@ def test_plateau_release_without_folder_edit_resets_stale_count_for_resume(tmp_p
     # Operator resumes the same session; first stop before editing goal docs should still hold.
     resumed = run(tmp_path, entries)
     assert resumed is not None and 'top open track is: "T4. Try D"' in resumed["reason"]
+
+
+def agy_pursuing(goal: Path, *extra: dict[str, object]) -> list[dict[str, object]]:
+    return [
+        {"type": "USER_INPUT", "content": f"/pursue-goal {goal}"},
+        {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "read_file", "args": {"Path": str(goal)}}]},
+        *extra,
+    ]
+
+
+def test_antigravity_running_background_task_ends(tmp_path: Path) -> None:
+    launched = {
+        "type": "GENERIC",
+        "content": "Created At: 2026-12-30T16:06:50-05:00\nTool is running as a background task with task id: conv-1/task-4\n",
+    }
+    assert run(tmp_path, agy_pursuing(folder(tmp_path), launched)) is None
+
+
+def test_antigravity_finished_background_task_holds_again(tmp_path: Path) -> None:
+    launched = {
+        "type": "GENERIC",
+        "content": "Created At: 2026-12-30T16:06:50-05:00\nTool is running as a background task with task id: conv-1/task-4\n",
+    }
+    ended = {
+        "type": "SYSTEM_MESSAGE",
+        "content": "<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-30T21:06:59Z sender=conv-1/task-4 priority=MESSAGE_PRIORITY_HIGH content=Task id \"conv-1/task-4\" finished\n</SYSTEM_MESSAGE>",
+    }
+    assert run(tmp_path, agy_pursuing(folder(tmp_path), launched, ended)) is not None
+
+
+def test_antigravity_running_subagent_ends_until_reply(tmp_path: Path) -> None:
+    launched = {
+        "type": "GENERIC",
+        "content": 'Created At: 2026-12-30T23:00:27-05:00\nCompleted At: 2026-12-30T23:00:27-05:00\nCreated the following subagent:\n{\n  "conversationId":  "b9f87520-55df-45ad-a4c7-fedb9f2d8199",\n  "logAbsoluteUri":  "file:///x"\n}',
+    }
+    replied = {
+        "type": "SYSTEM_MESSAGE",
+        "content": "<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-31T04:00:28Z sender=b9f87520-55df-45ad-a4c7-fedb9f2d8199 priority=MESSAGE_PRIORITY_HIGH content=done\n</SYSTEM_MESSAGE>",
+    }
+    goal = folder(tmp_path)
+    assert run(tmp_path, agy_pursuing(goal, launched)) is None
+    assert run(tmp_path, agy_pursuing(goal, launched, replied)) is not None
+
+
+def test_antigravity_quoted_launch_text_is_not_a_launch(tmp_path: Path) -> None:
+    quoted = {
+        "type": "GENERIC",
+        "content": "Created At: 2026-12-30T16:06:50-05:00\nCommand output:\nTool is running as a background task with task id: conv-1/task-99\n",
+    }
+    assert run(tmp_path, agy_pursuing(folder(tmp_path), quoted)) is not None

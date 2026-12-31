@@ -45,6 +45,14 @@ ENDED = re.compile(
 )
 LAUNCH_OPENINGS = ("Command running in background with ID:", "Async agent launched successfully",
                    '{"success":true,"message":"Resuming agent')
+AGY_TASK_LAUNCHED = re.compile(
+    r"^Created At:[^\n]*\nTool is running as a background task with task id: ([A-Za-z0-9_./-]+)"
+)
+AGY_SUBAGENT_LAUNCHED = re.compile(
+    r"^Created At:[^\n]*\nCompleted At:[^\n]*\nCreated the following subagent:\s*\{[^}]*\"conversationId\"\s*:\s*\"([A-Za-z0-9-]+)\"",
+    re.DOTALL,
+)
+AGY_SENDER = re.compile(r"\[Message\][^\n]*?\bsender=([A-Za-z0-9_./-]+)")
 STALE_LIMIT = 3
 PLATEAU_BETS = 3
 CHURN_LIMIT = 5
@@ -133,6 +141,18 @@ def read_transcript(transcript: object) -> tuple[Path | None, set[str]]:
         if kind == "user":
             message = as_object(entry.get("message")) or {}
             running.update(launched(message.get("content")))
+        elif kind == "GENERIC":
+            content = entry.get("content")
+            if isinstance(content, str):
+                if match := AGY_TASK_LAUNCHED.match(content):
+                    running.add(match.group(1))
+                elif match := AGY_SUBAGENT_LAUNCHED.match(content):
+                    running.add(match.group(1))
+        elif kind == "SYSTEM_MESSAGE":
+            content = entry.get("content")
+            if isinstance(content, str):
+                for sender in AGY_SENDER.findall(content):
+                    running.discard(sender)
         trail.see(entry)
     return trail.path, running
 
