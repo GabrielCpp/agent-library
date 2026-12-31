@@ -11,12 +11,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import tree_sitter_go
+import tree_sitter_kotlin
 import tree_sitter_rust
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
 GRAMMARS = {
     ".go": tree_sitter_go.language,
+    ".kt": tree_sitter_kotlin.language,
     ".rs": tree_sitter_rust.language,
     ".ts": tree_sitter_typescript.language_typescript,
     ".mts": tree_sitter_typescript.language_typescript,

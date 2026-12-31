@@ -59,10 +59,40 @@ from contract_code import (
 from design_tree import Tree, parse_tree, unknown_words
 from public_types import public_types
 
-TEST_FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs", "integration_test"})
+TEST_FOLDERS = frozenset(
+    {
+        "tests",
+        "test",
+        "__tests__",
+        "e2e",
+        "spec",
+        "specs",
+        "integration_test",
+        "commonTest",
+        "desktopTest",
+        "jvmTest",
+        "androidUnitTest",
+        "androidInstrumentedTest",
+        "iosTest",
+        "nativeTest",
+        "appleTest",
+    }
+)
 LINE_NUMBER = re.compile(r":\d+")
 STATED_ITEM = re.compile(r"`[^`]+` states (?:the command )?`[^`(]+")
-TEST_ENDINGS = ("_test.py", "_test.go", "_test.rs", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.mts", ".spec.mts")
+TEST_ENDINGS = (
+    "_test.py",
+    "_test.go",
+    "_test.rs",
+    ".test.ts",
+    ".spec.ts",
+    ".test.tsx",
+    ".spec.tsx",
+    ".test.mts",
+    ".spec.mts",
+    "Test.kt",
+    "Tests.kt",
+)
 
 
 def _git(cwd: str | Path, *args: str) -> str | None:

@@ -17,9 +17,13 @@ import ast
 from collections.abc import Iterator
 
 import tree_sitter_go
+import tree_sitter_kotlin
 import tree_sitter_rust
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
+
+KOTLIN_KINDS = frozenset({"class_declaration", "object_declaration", "type_alias"})
+KOTLIN_NON_PUBLIC = frozenset({"private", "protected"})
 
 TS_KINDS = frozenset(
     {
@@ -89,11 +93,31 @@ def _python(text: str) -> set[str]:
     return {node.name for node in tree.body if isinstance(node, ast.ClassDef) and not node.name.startswith("_")}
 
 
+def _kotlin(root: Node) -> Iterator[str]:
+    for item in root.named_children:
+        if item.type not in KOTLIN_KINDS:
+            continue
+        visibility = "public"
+        for child in item.named_children:
+            if child.type == "modifiers":
+                for mod in child.named_children:
+                    if mod.type == "visibility_modifier" and mod.text is not None:
+                        visibility = mod.text.decode("utf-8").strip()
+        if visibility in KOTLIN_NON_PUBLIC:
+            continue
+        for child in item.named_children:
+            if child.type == "identifier" and child.text is not None:
+                yield child.text.decode("utf-8")
+                break
+
+
 def public_types(suffix: str, text: str) -> set[str]:
     if suffix == ".py":
         return _python(text)
     if suffix == ".go":
         return set(_go(_parse(tree_sitter_go.language(), text)))
+    if suffix == ".kt":
+        return set(_kotlin(_parse(tree_sitter_kotlin.language(), text)))
     if suffix in (".ts", ".mts"):
         return set(_typescript(_parse(tree_sitter_typescript.language_typescript(), text)))
     if suffix == ".tsx":

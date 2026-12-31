@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Literal
 
 import contract_go
+import contract_kotlin
 import contract_rust
 import contract_typescript
 from code_model import Code, Owner
@@ -42,6 +43,7 @@ from code_model import Code, Owner
 PYTHON = (".py",)
 READERS = {
     (".go",): contract_go,
+    (".kt",): contract_kotlin,
     (".rs",): contract_rust,
     (".ts", ".tsx", ".mts"): contract_typescript,
 }

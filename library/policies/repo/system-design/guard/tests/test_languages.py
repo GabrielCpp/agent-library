@@ -18,6 +18,7 @@ world = guard.world
 
 LANGUAGES = [
     ("checks.go", "Judge(work string, lap int)", "package coder\n\nfunc Judge(work string{more}) int {{ return 0 }}\n", ", lap int"),
+    ("checks.kt", "judge(work: String, lap: Int)", "package coder\n\nfun judge(work: String{more}): Int = 0\n", ", lap: Int"),
     ("checks.rs", "judge(work: &str, lap: u32)", "pub fn judge(work: &str{more}) -> u32 {{ 0 }}\n", ", lap: u32"),
     ("checks.ts", "judge(work: string, lap?: number)", "export function judge(work: string{more}): number {{ return 0; }}\n", ", lap?: number"),
 ]
