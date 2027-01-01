@@ -395,6 +395,10 @@ def parse_node(root: Path, path: Path, text: str) -> tuple[Node, list[str]]:
                     if not target.is_file():
                         findings.append(f"{rel}:{number}: `{link}` is no index of a group folder")
                     continue
+                if _is_product_page(root, target):
+                    if not target.is_file():
+                        findings.append(f"{rel}:{number}: `{link}` is no product page on disk")
+                    continue
                 if target.suffix != ".md" or not target.is_relative_to(root.resolve()):
                     findings.append(f"{rel}:{number}: `{link}` is no page of the tree")
                     continue
@@ -416,6 +420,18 @@ def _is_manual(root: Path, path: Path) -> bool:
 def _is_group_index(root: Path, path: Path) -> bool:
     parts = path.resolve().relative_to(root.resolve()).parts if path.resolve().is_relative_to(root.resolve()) else ()
     return len(parts) in (2, 3) and parts[-2] != "manuals" and parts[-1] == "index.md"
+
+
+def _is_product_page(root: Path, path: Path) -> bool:
+    """True for a product page, manual, or milestone doc under a sibling `products/` tree."""
+    target = path.resolve()
+    if target.suffix != ".md":
+        return False
+    for ancestor in root.resolve().parents[:4]:
+        products = ancestor / "products"
+        if products.is_dir() and target.is_relative_to(products):
+            return True
+    return False
 
 
 def _is_technical_spec(root: Path, path: Path) -> bool:

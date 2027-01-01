@@ -472,3 +472,53 @@ def test_a_shape_claim_cites_a_skill_and_names_a_family_no_page_defines(tree: Pa
     system.write_text(system.read_text(encoding="utf-8") + claim, encoding="utf-8")
 
     assert run("check", str(tree)).returncode == 0
+
+
+def test_a_system_page_can_link_to_sibling_product_pages_and_manuals(tmp_path: Path) -> None:
+    root = tmp_path / "services" / "acme" / "systems"
+    (root / "acme").mkdir(parents=True)
+    product_feature = tmp_path / "products" / "acme" / "features" / "scoring.md"
+    product_manual = tmp_path / "products" / "acme" / "manuals" / "journey.md"
+    product_feature.parent.mkdir(parents=True)
+    product_manual.parent.mkdir(parents=True)
+    product_feature.write_text("# Scoring Know-How\n\nHow scoring works.\n", encoding="utf-8")
+    product_manual.write_text("# Journey\n\n## U1. Start\n\nSteps.\n", encoding="utf-8")
+    (root / "acme.md").write_text(
+        page(
+            "Acme",
+            "Runs acme.",
+            "\n## Flow\n\nSee [Scoring](../../../products/acme/features/scoring.md) and "
+            "[U1](../../../products/acme/manuals/journey.md#u1-start) via [Play](acme/play.md).\n\n"
+            "## Interfaces\n\n| From, to | What crosses | Stated on |\n| --- | --- | --- |\n"
+            "| operator to play | one element | [Play](acme/play.md) |\n",
+        ),
+        encoding="utf-8",
+    )
+    (root / "acme" / "play.md").write_text(page("Play", "One run of an element."), encoding="utf-8")
+    (root / "acme" / "index.md").write_text(
+        "# Acme\n\nWhat runs acme.\n\n- [Play](play.md): one run. Read it when a play failed.\n",
+        encoding="utf-8",
+    )
+    assert run("check", str(root)).returncode == 0
+
+
+def test_a_broken_product_page_link_is_refused(tmp_path: Path) -> None:
+    root = tmp_path / "services" / "acme" / "systems"
+    (root / "acme").mkdir(parents=True)
+    (tmp_path / "products" / "acme").mkdir(parents=True)
+    (root / "acme.md").write_text(
+        page(
+            "Acme",
+            "Runs acme.",
+            "\n## Flow\n\nSee [Missing](../../../products/acme/features/missing.md) via [Play](acme/play.md).\n\n"
+            "## Interfaces\n\n| From, to | What crosses | Stated on |\n| --- | --- | --- |\n"
+            "| operator to play | one element | [Play](acme/play.md) |\n",
+        ),
+        encoding="utf-8",
+    )
+    (root / "acme" / "play.md").write_text(page("Play", "One run of an element."), encoding="utf-8")
+    (root / "acme" / "index.md").write_text(
+        "# Acme\n\nWhat runs acme.\n\n- [Play](play.md): one run. Read it when a play failed.\n",
+        encoding="utf-8",
+    )
+    assert "is no product page on disk" in findings(root)
