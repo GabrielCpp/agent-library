@@ -479,15 +479,19 @@ def test_a_system_page_can_link_to_sibling_product_pages_and_manuals(tmp_path: P
     (root / "acme").mkdir(parents=True)
     product_feature = tmp_path / "products" / "acme" / "features" / "scoring.md"
     product_manual = tmp_path / "products" / "acme" / "manuals" / "journey.md"
+    product_mockup = tmp_path / "products" / "acme" / "mockups" / "screen.html"
     product_feature.parent.mkdir(parents=True)
     product_manual.parent.mkdir(parents=True)
+    product_mockup.parent.mkdir(parents=True)
     product_feature.write_text("# Scoring Know-How\n\nHow scoring works.\n", encoding="utf-8")
     product_manual.write_text("# Journey\n\n## U1. Start\n\nSteps.\n", encoding="utf-8")
+    product_mockup.write_text("<html><body>Mockup</body></html>\n", encoding="utf-8")
     (root / "acme.md").write_text(
         page(
             "Acme",
             "Runs acme.",
-            "\n## Flow\n\nSee [Scoring](../../../products/acme/features/scoring.md) and "
+            "\n## Flow\n\nSee [Scoring](../../../products/acme/features/scoring.md), "
+            "[Screen](../../../products/acme/mockups/screen.html), and "
             "[U1](../../../products/acme/manuals/journey.md#u1-start) via [Play](acme/play.md).\n\n"
             "## Interfaces\n\n| From, to | What crosses | Stated on |\n| --- | --- | --- |\n"
             "| operator to play | one element | [Play](acme/play.md) |\n",

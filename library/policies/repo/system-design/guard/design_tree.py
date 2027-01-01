@@ -423,9 +423,9 @@ def _is_group_index(root: Path, path: Path) -> bool:
 
 
 def _is_product_page(root: Path, path: Path) -> bool:
-    """True for a product page, manual, or milestone doc under a sibling `products/` tree."""
+    """True for a product page, manual, milestone doc, or HTML mockup under a sibling `products/` tree."""
     target = path.resolve()
-    if target.suffix != ".md":
+    if target.suffix not in (".md", ".html"):
         return False
     for ancestor in root.resolve().parents[:4]:
         products = ancestor / "products"
