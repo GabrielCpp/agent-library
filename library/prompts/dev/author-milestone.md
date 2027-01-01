@@ -52,7 +52,7 @@ Keep shipped trunk (`products/<product>/`) untouched. Every change lives strictl
 Work autonomously across the four `M/target/` pillars, following {{ skill_link("contract-writing") }} limits on every page:
 
 1. **Stage 2 — Manual-first journeys and rules:**
-   - Write QA-playable `target/manuals/<flow>.md` first (`services:` frontmatter, `## U<n>.` anchored to Cold Start / Real Sign-In `U0` or `starts_from:` a live-played journey, observable steps, `**Result:**`).
+   - Write QA-playable `target/manuals/<flow>.md` first (`services:` frontmatter, `## U<n>.` anchored to Cold Start / Real Sign-In, observable steps, `**Result:**`). Every cross-reference to another journey (`U0`, `U4`, etc.) MUST be a clickable Markdown link with a descriptive caption (for example `[U0. Sign in from a cold app](entry-and-session.md#u0-sign-in-from-a-cold-app)`), never a bare code or uncaptioned `[U0](...)`.
    - Write `target/features/<area>/<page>.md` with only new/modified `## <Section>` rules strictly cited by manual steps (prune uncited rules).
    - Declare any deleted use case, rule, or system section explicitly with `[REMOVE]` (absence means unchanged from `S_0`).
 2. **Stage 3 — Visual surface (skip for non-UI):**
