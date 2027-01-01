@@ -29,7 +29,7 @@ Done when you know current `S_0` pages, books, and active milestones without rec
 Run {{ skill_link("grill") }} interactively with the owner in frontier rounds:
 
 - Look up every fact from books, pages, and code yourself; ask the owner **only** unblocked product decisions, numbered with a concrete recommendation per question.
-- Probe all dimensions up front: user journeys from cold start, non-goals, any reversal of shipped `S_0` behaviour, UI surfaces, and non-UI backend, AI/ML, or algorithmic systems (models, ranking, budgets, privacy/erasure).
+- Probe all dimensions up front: user journeys from cold start, non-goals, any reversal of shipped `S_0` behaviour, UI surfaces, non-UI backend/AI/ML/algorithmic systems (models, ranking, budgets, privacy/erasure), and **which features require experimentation** (what is empirically uncertain, whether knobs stay operator-configured vs user-selectable, and concrete promotion criteria).
 - Do **not** scaffold `target/` files yet.
 
 Once the frontier is empty, run a fresh **Value & Lever Critic** (`vet-proposal` / `find-levers`), draft the outcomes, and present the **ephemeral Gate 1 Card (≤15 lines)** from {{ skill_link("milestone-writing") }} (`Problem`, `Outcomes R1..Rn`, `Release Boundary` including the Walking-Skeleton Story 1 journey, `Non-Goals`, `Escalated Tradeoffs`).
@@ -57,8 +57,11 @@ Work autonomously across the four `M/target/` pillars, following {{ skill_link("
    - Declare any deleted use case, rule, or system section explicitly with `[REMOVE]` (absence means unchanged from `S_0`).
 2. **Stage 3 — Visual surface (skip for non-UI):**
    - Write one complete `target/mockups/<screen>.html` per changed screen, tagging every changed control/region with `data-delivers="<unit>"` (or `data-delivers-layout` for whole-screen redesigns).
-3. **Stage 4 — System & algorithmic specs (when backend, AI/ML, or algorithms change):**
-   - Write `target/systems/<area>/<page>.md` covering architecture, ranking/scoring or AI runtime, cost/latency/offline-eval budgets, kill-switches, and API/service alignment, plus a receivers check from {{ skill_link("decompose") }}.
+3. **Stage 4 — System design, multi-page domain specs, and public contracts:**
+   - For complex domain/algorithmic/ML features, author domain-named multi-page product design trees (e.g. `ml-matching-system-design.md` + focused sub-pages, never `how-*.md`) that let any fresh reviewer state all four: **Business Goal**, **Concrete Tangible Outcome**, **Dimensions of the Problem**, and **Mechanism**.
+   - For any feature requiring experimentation, enforce the **4-piece Experimentation Pattern**: declarative `Recipe`/`Manifest` behind a `*Provider` port (zero hardcoded weights/thresholds/models), pluggable Strategy/Engine port, offline benchmark `eval` harness, and `off | shadow | active` audit telemetry with explicit promotion criteria.
+   - Write `target/systems/<area>/<page>.md` technical deltas AND update `services/<repo>/systems/<system>.md` + concept pages with {{ skill_link("decompose") }}: every concept page declares **`## Shape`** and **`## Contract`** (public interfaces), and the root `<system>.md` links every manual journey (`## Use Cases`) and every product design page so a reader navigates the entire system from the root in Markdown preview.
+   - Link `services/<repo>/systems/<system>.md` from `milestone.md` under `## Pointers`.
 
 Run {{ skill_link("self-grill") }} with fresh-context read-only challengers:
 - **Cold-Start Walkthrough Critic** (`U0` Auth → Nav → Empty → API/DB → Reload → Handoff)
@@ -73,7 +76,7 @@ Run {{ skill_link("self-grill") }} with fresh-context read-only challengers:
 
 Validate the finished milestone before returning to the owner:
 
-- Run `ostler doctor` on the milestone and `check_page.py` from {{ skill_link("contract-writing") }} on `milestone.md` and every `target/**/*.md`.
+- Run `ostler doctor`, `ostler milestone check-docs <slug>` (crawls from the root and verifies every feature has >=1 manual, >=1 product page, `## Shape`, and a public interface `## Contract`), `design_tree.py check`, and `check_page.py` from {{ skill_link("contract-writing") }} on `milestone.md` and every `target/**/*.md`.
 - Run a fresh **Cold Reader** (reads `milestone.md` alone) and **Join Griller** (cross-flow handoffs, shared records, system-to-feature seams).
 - Present the **ephemeral Gate 2 Approval Card (≤20 lines + rendered target mockup screenshots)** from {{ skill_link("milestone-writing") }}. Never commit the Gate Card as a file.
 
@@ -87,9 +90,10 @@ Done when `ostler doctor` exits 0 on the approved milestone and `git status --po
 
 ## 5. Hand off to Author and Coder (when asked)
 
-Once approved and committed, give the owner (or run if asked) the exact next commands:
+Before launching `workhorse-coder`, verify `[design-guard]` and `file-length` policies are enabled in the code repository's `.agent-checks.toml` so stories cannot bypass domain abstractions or grow god-classes. Then give the owner (or run if asked) the exact next commands:
 
 ```bash
+ostler milestone check-docs <NNNN-slug>
 workhorse-author run --milestone <NNNN-slug> --cli <cli>
 ostler milestone check-split <NNNN-slug>
 workhorse-coder run --mode milestone --milestone <NNNN-slug> --cli <cli>
