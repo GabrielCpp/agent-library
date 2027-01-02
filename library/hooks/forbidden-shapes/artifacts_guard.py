@@ -35,6 +35,8 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _MILESTONE_DIR_RE = re.compile(r"^\d{4}-[a-z0-9][a-z0-9-]*$")
 _ROOT_CONFIG_FILES = frozenset({".agent-checks.toml", ".gitignore", "README.md", "AGENTS.md", "CLAUDE.md"})
 _ROOT_HIDDEN_DIRS = frozenset({".agents", ".claude", ".git", ".github"})
+_SERVICE_BOOK_FILENAMES = frozenset({"STAMPS", "Dockerfile", ".gitignore"})
+_SERVICE_BOOK_SUFFIXES = (".py", ".json", ".yaml", ".yml", ".toml", ".j2", ".txt", ".png", ".jpg", ".sh")
 _REDIRECT_RE = re.compile(r"(?:^|[\s;|&])(?:\d?>>?)\s*(['\"]?)([^\s;|&'\"<>]+)\1")
 _MD_LINK_FULL_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _INLINE_CODE_RE = re.compile(r"`[^`]+`")
@@ -136,6 +138,14 @@ def classify_artifacts_path(rel_posix: str, *, root: Path | None = None) -> Path
         return PathVerdict(clean, "freeform", "tool metadata directory")
     if top == "notes":
         return PathVerdict(clean, "freeform", "untracked working notes")
+    if top in ("company", "team"):
+        if parts[-1].endswith(".md"):
+            return PathVerdict(clean, "managed_markdown", f"{top}-level policy page")
+        return PathVerdict(clean, "forbidden", f"only `.md` pages are allowed under `{top}/`")
+    if top == "backlogs":
+        if len(parts) >= 4 and parts[-1] == "record.md":
+            return PathVerdict(clean, "managed_markdown", "backlog record managed by ostler", "Run `ostler backlog add|adopt|prune`.")
+        return PathVerdict(clean, "forbidden", f"unexpected path `{clean}` under `backlogs/` (expected `backlogs/<repo>/<svc>/<slug>/record.md`)")
 
     if top == "products":
         return _classify_product(clean, parts, root=root)
@@ -147,7 +157,7 @@ def classify_artifacts_path(rel_posix: str, *, root: Path | None = None) -> Path
     return PathVerdict(
         clean,
         "forbidden",
-        f"unknown top-level folder `{top}` in ai-artifacts (allowed: products, services, epics, notes)",
+        f"unknown top-level folder `{top}` in ai-artifacts (allowed: products, services, epics, backlogs, notes, company, team)",
         "Use an `ostler` command so artifacts stay inside the canonical schema.",
     )
 
@@ -310,7 +320,7 @@ def _classify_service(clean: str, parts: list[str]) -> PathVerdict:
                 "Run `ostler system create|edit <path> ...` (pass full body on stdin).",
             )
         return PathVerdict(clean, "forbidden", f"only `.md` pages are allowed under `services/{parts[1]}/systems/`")
-    if parts[-1].endswith((".py", ".json", ".yaml", ".yml", ".toml", ".j2", ".txt", ".png", ".jpg")):
+    if parts[-1] in _SERVICE_BOOK_FILENAMES or parts[-1].endswith(_SERVICE_BOOK_SUFFIXES):
         return PathVerdict(clean, "freeform", "executable service book file")
     if "decisions" in parts and parts[-1].endswith(".md"):
         return PathVerdict(clean, "freeform", "service book decision record")
@@ -327,6 +337,8 @@ def _classify_epic(clean: str, parts: list[str]) -> PathVerdict:
             "epic file is managed by ostler",
             "Run `ostler create epic` / `ostler update epic`.",
         )
+    if len(parts) == 5 and parts[2] == "stories" and parts[4] == "notes.md":
+        return PathVerdict(clean, "freeform", "story working notes")
     if len(parts) == 5 and parts[2] == "stories" and parts[4] in ("story.md", "context.md"):
         return PathVerdict(
             clean,
