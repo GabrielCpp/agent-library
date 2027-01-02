@@ -42,7 +42,8 @@ def test_allows_freeform_html_mockup_and_service_book_python(guard: Any, artifac
 
 def test_denies_direct_managed_markdown_writes_with_ostler_hints(guard: Any, artifacts: Path) -> None:
     manual = artifacts / "products" / "acme" / "manuals" / "login" / "manual.md"
-    feature = artifacts / "products" / "acme" / "features" / "auth" / "session-design.md"
+    feature = artifacts / "products" / "acme" / "features" / "auth" / "session-design" / "page.md"
+    nested_feature = artifacts / "products" / "acme" / "features" / "auth" / "session-design" / "tokens" / "page.md"
     system = artifacts / "services" / "api-service" / "systems" / "acme" / "auth.md"
     milestone = artifacts / "products" / "acme" / "milestones" / "0001-mvp" / "milestone.md"
     story = artifacts / "epics" / "ACME-001" / "stories" / "ACME-001-01" / "story.md"
@@ -52,6 +53,9 @@ def test_denies_direct_managed_markdown_writes_with_ostler_hints(guard: Any, art
 
     r_feature = guard.hook_decision(edit(feature, "old", "new"))
     assert r_feature is not None and "ostler feature" in r_feature
+
+    r_nested = guard.hook_decision(write(nested_feature, "# Tokens\n"))
+    assert r_nested is not None and "ostler feature" in r_nested
 
     r_system = guard.hook_decision(write(system, "# Auth\n"))
     assert r_system is not None and "ostler system" in r_system
@@ -63,14 +67,16 @@ def test_denies_direct_managed_markdown_writes_with_ostler_hints(guard: Any, art
     assert r_story is not None and "ostler" in r_story
 
 
-def test_denies_forbidden_paths_flat_manual_flat_mockup_target_and_stray(guard: Any, artifacts: Path) -> None:
+def test_denies_forbidden_paths_flat_manual_flat_mockup_flat_feature_target_and_stray(guard: Any, artifacts: Path) -> None:
     flat_manual = artifacts / "products" / "acme" / "manuals" / "login.md"
     flat_mockup = artifacts / "products" / "acme" / "mockups" / "login.html"
+    flat_feature_top = artifacts / "products" / "acme" / "features" / "auth.md"
+    flat_feature_area = artifacts / "products" / "acme" / "features" / "auth" / "session.md"
     retired_target = artifacts / "products" / "acme" / "milestones" / "0001-mvp" / "target" / "manuals" / "login.md"
     stray_milestone = artifacts / "products" / "acme" / "milestones" / "0001-mvp" / "extra.md"
     unknown_top = artifacts / "random" / "file.md"
 
-    for path in (flat_manual, flat_mockup, retired_target, stray_milestone, unknown_top):
+    for path in (flat_manual, flat_mockup, flat_feature_top, flat_feature_area, retired_target, stray_milestone, unknown_top):
         reason = guard.hook_decision(write(path, "content\n"))
         assert reason is not None, f"expected denial for {path}"
 
