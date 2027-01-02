@@ -90,6 +90,8 @@ Done when `ostler doctor` exits 0 on the approved milestone and `git status --po
 
 ## 5. Hand off to Author and Coder (when asked)
 
+Remember the **Individual Story Shippability Principle**: every vertically sliced story is presumed to be shipped individually to production (including staged **Expand -> Migrate -> Contract** stories and evolving manuals, each keeping its own valid public interface, manual state, and green service book).
+
 Before launching `workhorse-coder`, verify `[design-guard]` and `file-length` policies are enabled in the code repository's `.agent-checks.toml` so stories cannot bypass domain abstractions or grow god-classes. Then give the owner (or run if asked) the exact next commands:
 
 ```bash
