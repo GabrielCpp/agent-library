@@ -88,6 +88,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import artifacts_guard
 import check_no_comments as comments
 
 
@@ -890,6 +891,7 @@ def _snapshot_path(payload: dict[str, object]) -> Path | None:
 
 def snapshot_worktrees(payload: dict[str, object]) -> None:
     """Save the test files a shell command's folders hold apart from HEAD, before it runs."""
+    artifacts_guard.snapshot(payload)
     target = _snapshot_path(payload)
     if target is None or payload.get("tool_name") != "Bash":
         return
@@ -902,6 +904,9 @@ def tool_after_decision(payload: dict[str, object]) -> str | None:
     """The denial for a shell command whose run grew a shape in a test file, however it wrote it."""
     if _off():
         return None
+    artifact_reason = artifacts_guard.tool_after_decision(payload)
+    if artifact_reason is not None:
+        return artifact_reason
     target = _snapshot_path(payload)
     held: dict[str, str] = {}
     if target is not None and target.is_file():
@@ -924,6 +929,9 @@ def hook_decision(payload: dict[str, object]) -> str | None:
     """The `permissionDecisionReason` for a PreToolUse payload, or None to let it through."""
     if _off():
         return None
+    artifact_reason = artifacts_guard.hook_decision(payload)
+    if artifact_reason is not None:
+        return artifact_reason
     tool_input = payload.get("tool_input")
     if payload.get("tool_name") == "Bash" and isinstance(tool_input, dict):
         command = tool_input.get("command")
@@ -1021,7 +1029,8 @@ def after_decision(payload: dict[str, object]) -> str | None:
     if _off() or payload.get("stop_hook_active") or not isinstance(cwd, str):
         return None
     return (
-        grown_shape(worktree_changes(cwd), CHECKS)
+        artifacts_guard.after_decision(payload)
+        or grown_shape(worktree_changes(cwd), CHECKS)
         or grown_shape(worktree_changes(cwd, tests_only=False), SYNTAX_CHECKS)
         or worktree_dropped_errors(cwd)
     )
