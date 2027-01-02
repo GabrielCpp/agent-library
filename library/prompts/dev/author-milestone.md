@@ -36,16 +36,16 @@ Once the frontier is empty, run a fresh **Value & Lever Critic** (`vet-proposal`
 
 **Stop and wait for explicit owner approval of Gate 1.** Iterate at L0 until the owner locks `R1..Rn` and Non-Goals.
 
-## 2. Scaffold the target-only milestone
+## 2. Scaffold the milestone and product folders
 
 After Gate 1 approval, mint the milestone folder and write `milestone.md` (`status: proposed`, leaving `## Epics` empty):
 
 ```bash
-ostler create milestone <slug> --title "<what changes, for whom>" --target --json
+ostler create milestone <slug> --title "<what changes, for whom>" --json
 ostler path milestone <slug>
 ```
 
-Keep shipped trunk (`products/<product>/`) untouched. Every change lives strictly as a delta inside `M/target/`.
+Keep **only** `milestone.md`, `grills/`, and `decisions/` inside the milestone folder. Record all manuals (`products/<product>/manuals/<slug>/manual.md`), mockups (`products/<product>/mockups/<slug>/mockup.html`), feature pages, and system designs directly in their canonical product and system folders. When a story or epic evolves an existing manual or mockup, place the new version next to `manual.md` / `mockup.html` inside its folder and declare `expires_when_done: <story-or-epic-id>` and `replaced_by: <sibling-file>` in frontmatter (or `<!-- ostler: expires_when_done=... replaced_by=... -->` in HTML) so `ostler gc` switches the current file and removes the old version automatically once done.
 
 ## 3. Stages 2–4 — Build `M/target/` and run `self-grill` (autonomous)
 
